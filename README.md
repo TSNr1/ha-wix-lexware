@@ -35,7 +35,7 @@ Jede Rechnung gehört zu einem Kunden in Lexware Office. Die Integration sucht i
 Auf der Geräteseite *Wix → Lexware* gibt es:
 
 - **Zwei Buttons**, *Ticket-Bestellungen abrufen* und *Shop-Bestellungen abrufen*. Ein Klick holt die Bestellungen sofort, auch wenn der automatische Abruf aus ist. Danach erscheint eine Meldung mit der Zahl der neuen Bestellungen.
-- **Den Schalter *Automatisch abrufen*** (nach der Einrichtung aus). Ist er an, holt die Integration Tickets und Shop im eingestellten Abstand selbst (Einstellung *Abstand des automatischen Abrufs*, Vorgabe 15 Minuten, mindestens 5) und beim Einschalten sofort einmal. Der Schalter bleibt nach einem Neustart erhalten. Fällt ein Abruf aus, kommt eine Meldung, und der nächste läuft normal weiter.
+- **Den Schalter *Automatisch abrufen*** (nach der Einrichtung aus). Ist er an, holt die Integration Tickets und Shop im eingestellten Abstand selbst (Einstellung *Abstand des automatischen Abrufs*, Vorgabe 5 Stunden, mindestens 5 Minuten) und beim Einschalten sofort einmal. Der Schalter bleibt nach einem Neustart erhalten. Fällt ein Abruf aus, kommt eine Meldung, und der nächste läuft normal weiter.
 - **Den Sensor *Letzter Abruf*** mit dem Zeitpunkt des letzten erfolgreichen Abrufs.
 
 Den Zeitraum bestimmt die Integration selbst. Im Testmodus gilt der Testzeitraum, im Livebetrieb geht es ab dem letzten erfolgreichen Abruf drei Tage zurück (mindestens ab dem Startdatum). Bekannte Bestellungen werden nie doppelt verarbeitet, und Testmodus, Startdatum und Freigabe gelten wie beim Webhook. Der Webhook bleibt daneben möglich.

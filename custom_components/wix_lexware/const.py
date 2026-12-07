@@ -26,7 +26,7 @@ CONF_WEBHOOK_ID = "webhook_id"
 CONF_SECRET = "secret"
 
 DEFAULT_PAYMENT_DAYS = 14
-DEFAULT_POLL_MINUTES = 15
+DEFAULT_POLL_MINUTES = 300  # alle 5 Stunden; wer will, stellt es öfter ein
 FETCH_OVERLAP_DAYS = 3  # beim Abruf im Livebetrieb einige Tage zurück: bekannte Bestellungen werden ohnehin nicht doppelt verarbeitet
 SECRET_HEADER = "X-Webhook-Secret"
 

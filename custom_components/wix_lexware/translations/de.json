@@ -19,7 +19,7 @@
           "wix_api_key": "Wix-API-Schlüssel",
           "wix_site_id": "Wix-Website-ID",
           "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
-          "poll_minutes": "Abstand des automatischen Abrufs (Minuten)"
+          "poll_minutes": "Abstand des automatischen Abrufs (Minuten, Vorgabe 300 = 5 Stunden)"
         },
         "data_description": {
           "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
@@ -71,7 +71,7 @@
           "wix_api_key": "Wix-API-Schlüssel",
           "wix_site_id": "Wix-Website-ID",
           "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
-          "poll_minutes": "Abstand des automatischen Abrufs (Minuten)"
+          "poll_minutes": "Abstand des automatischen Abrufs (Minuten, Vorgabe 300 = 5 Stunden)"
         },
         "data_description": {
           "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt stattdessen der Testzeitraum.",
