@@ -43,7 +43,7 @@ class BuildInvoice(unittest.TestCase):
     def test_closing_text_comes_last_in_the_remark(self):
         settings = InvoiceSettings(tax_notes=NOTES, closing_text="  Vielen Dank für Ihre Bestellung.  ")
         remark = build_invoice(parse_order(SHOP_PAYPAL), settings)["remark"]
-        self.assertEqual(remark, "Bestellung 10001\nGemäß § 19 UStG keine Umsatzsteuer.\nVielen Dank für Ihre Bestellung.")
+        self.assertEqual(remark, "Gemäß § 19 UStG keine Umsatzsteuer.\nBestellung 10001\nVielen Dank für Ihre Bestellung.")
         self.assertEqual(build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings())["remark"], "Bestellung 10001")
 
     def test_prepayment_that_is_already_paid_says_bank_transfer(self):
@@ -84,8 +84,16 @@ class BuildInvoice(unittest.TestCase):
 
         mixed = dict(BOOKING_PREPAYMENT, items=BOOKING_PREPAYMENT["items"] + [
             {"name": "Buch", "unit_gross": 20, "tax_rate": 7}])
-        self.assertEqual(build_invoice(parse_order(mixed), InvoiceSettings(vatfree_when_zero=True))["taxConditions"],
-                         {"taxType": "gross"})
+        # Der Steuersatz richtet sich nach der Hauptleistung (teuerste Position): hier die 0-%-Buchung, also steuerfrei für alle.
+        result = build_invoice(parse_order(mixed), InvoiceSettings(vatfree_when_zero=True))
+        self.assertEqual(result["taxConditions"], {"taxType": "vatfree"})
+        self.assertEqual({line["unitPrice"]["taxRatePercentage"] for line in result["lineItems"]}, {0.0})
+        # Ist die Position mit Steuer die teuerste, gilt ihr Satz für die ganze Rechnung.
+        main_taxed = dict(BOOKING_PREPAYMENT, items=[
+            {"name": "Buch", "unit_gross": 500, "tax_rate": 7}, {"name": "Kurs", "unit_gross": 20, "tax_rate": 0}])
+        result = build_invoice(parse_order(main_taxed), InvoiceSettings(vatfree_when_zero=True))
+        self.assertEqual(result["taxConditions"], {"taxType": "gross"})
+        self.assertEqual({line["unitPrice"]["taxRatePercentage"] for line in result["lineItems"]}, {7.0})
 
     def test_prices_are_rounded_to_cents(self):
         data = dict(SHOP_PAYPAL, items=[{"name": "X", "unit_gross": "9.995", "tax_rate": 19}])
@@ -122,8 +130,8 @@ class BuildInvoice(unittest.TestCase):
         booking = build_invoice(parse_order(BOOKING_PREPAYMENT), settings)["remark"]
         shop = build_invoice(parse_order(SHOP_PAYPAL), settings)["remark"]
         events = build_invoice(parse_order(dict(SHOP_PAYPAL, source="events")), settings)["remark"]
-        self.assertTrue(booking.endswith("Steuerfrei nach § 4 Nr. 21 a) bb) UStG."))
-        self.assertTrue(shop.endswith("Gemäß § 19 UStG keine Umsatzsteuer."))
+        self.assertTrue(booking.startswith("Steuerfrei nach § 4 Nr. 21 a) bb) UStG."))  # Steuerhinweis steht ganz oben
+        self.assertTrue(shop.startswith("Gemäß § 19 UStG keine Umsatzsteuer."))
         self.assertNotIn("UStG", events)  # für Events ist hier keiner hinterlegt
         self.assertIn("Rechnung bitte an die Praxis.", booking)
 

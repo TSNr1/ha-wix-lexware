@@ -4,10 +4,14 @@ Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Ch
 
 ## [0.6.2] - 2026-12-07
 
-Der Dankestext, den du sonst auf deinen Rechnungen hast, lässt sich jetzt in den Optionen hinterlegen.
+Der Dankestext lässt sich jetzt in den Optionen hinterlegen, der Steuerhinweis steht ganz oben im Schlusstext, und der Steuersatz richtet sich nach der Hauptleistung.
 
 ### Neu
 - **Dankestext am Ende der Rechnung:** Neue Einstellung, zum Beispiel „Vielen Dank für Ihre Bestellung und Ihr Vertrauen.“ Der Text steht ganz unten im Schlusstext, nach Bestellnummer und Steuerhinweis. Hintergrund: Setzt die Integration den Schlusstext (Bestellnummer, Steuerhinweis), übernimmt Lexware den Standardtext der Vorlage nicht mehr. Die Einstellung gilt für alle Quellen gleich; leer gelassen erscheint nichts, wie bisher.
+
+### Geändert
+- **Steuerhinweis ganz oben:** Der Schlusstext beginnt jetzt mit dem Steuerhinweis, dann folgt die Bestellnummer. So steht der Hinweis direkt unter dem Sternchen der Vorlage.
+- **Steuersatz nach der Hauptleistung:** Der Steuersatz der ganzen Rechnung ist der Satz der teuersten Position, Rabattzeilen zählen nicht. Er gilt für alle Zeilen, auch für die Installationsleistung als eigene Zeile. Ob die Rechnung ohne Umsatzsteuer ausgestellt wird, hängt ebenfalls nur noch an dieser Position. Bei Rechnungen, in denen alle Positionen gleich besteuert sind, ändert sich nichts.
 
 ## [0.6.1] - 2026-12-07
 
