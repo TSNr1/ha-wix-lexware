@@ -18,7 +18,8 @@
           "test_to": "Testzeitraum bis",
           "wix_api_key": "Wix-API-Schlüssel",
           "wix_site_id": "Wix-Website-ID",
-          "sync_prices": "Artikelpreise in Lexware an Wix anpassen"
+          "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
+          "poll_minutes": "Abstand des automatischen Abrufs (Minuten)"
         },
         "data_description": {
           "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
@@ -31,7 +32,8 @@
           "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
           "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
           "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
-          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix."
+          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix.",
+          "poll_minutes": "So oft holt die Integration neue Bestellungen aus Wix, wenn der Schalter „Automatisch abrufen“ an ist. Mindestens 5 Minuten."
         }
       },
       "webhook": {
@@ -68,7 +70,8 @@
           "test_to": "Testzeitraum bis",
           "wix_api_key": "Wix-API-Schlüssel",
           "wix_site_id": "Wix-Website-ID",
-          "sync_prices": "Artikelpreise in Lexware an Wix anpassen"
+          "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
+          "poll_minutes": "Abstand des automatischen Abrufs (Minuten)"
         },
         "data_description": {
           "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt stattdessen der Testzeitraum.",
@@ -79,7 +82,8 @@
           "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
           "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
           "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
-          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix."
+          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix.",
+          "poll_minutes": "So oft holt die Integration neue Bestellungen aus Wix, wenn der Schalter „Automatisch abrufen“ an ist. Mindestens 5 Minuten."
         }
       }
     },
@@ -109,11 +113,25 @@
       },
       "last_invoice": {
         "name": "Letzte Rechnung"
+      },
+      "last_fetch": {
+        "name": "Letzter Abruf"
       }
     },
     "switch": {
       "test_mode": {
         "name": "Testmodus"
+      },
+      "auto_fetch": {
+        "name": "Automatisch abrufen"
+      }
+    },
+    "button": {
+      "fetch_events": {
+        "name": "Ticket-Bestellungen abrufen"
+      },
+      "fetch_shop": {
+        "name": "Shop-Bestellungen abrufen"
       }
     }
   },

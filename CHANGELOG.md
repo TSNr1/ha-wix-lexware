@@ -2,6 +2,17 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.6.0] - 2026-12-07
+
+Bestellungen aus Wix lassen sich jetzt auf Knopfdruck oder ganz von selbst abrufen.
+
+### Neu
+- **Schalter „Automatisch abrufen“:** Ist er an, holt die Integration Ticket- und Shop-Bestellungen im eingestellten Abstand aus Wix und verarbeitet sie wie Bestellungen aus dem Webhook. Beim Einschalten läuft sofort ein erster Abruf. Der Schalter ist nach der Einrichtung aus und bleibt nach einem Neustart erhalten. Schlägt ein Abruf fehl, kommt eine Meldung (dieselbe Störung nur einmal), und der nächste Abruf läuft normal weiter.
+- **Zwei Buttons „Ticket-Bestellungen abrufen“ und „Shop-Bestellungen abrufen“:** Sie holen die Bestellungen sofort, auch wenn der automatische Abruf aus ist, und melden danach, wie viele neu übernommen wurden.
+- **Sensor „Letzter Abruf“** mit dem Zeitpunkt des letzten erfolgreichen Abrufs.
+- **Neue Einstellung „Abstand des automatischen Abrufs“** (Vorgabe 15 Minuten, mindestens 5).
+- **Zeitraum automatisch:** Im Testmodus gilt der Testzeitraum. Im Livebetrieb geht jeder Abruf vom letzten erfolgreichen Abruf drei Tage zurück, aber nie vor das Startdatum. Bekannte Bestellungen werden nicht doppelt verarbeitet.
+
 ## [0.5.1] - 2026-12-07
 
 Ein Leerzeichen hinter einer Artikelnummer in Lexware verhindert die Verknüpfung nicht mehr.

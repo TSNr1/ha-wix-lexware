@@ -15,7 +15,7 @@ from .const import DOMAIN
 from .manager import WixLexwareManager
 from .wix_client import WixError
 
-PLATFORMS = ["sensor", "switch"]
+PLATFORMS = ["button", "sensor", "switch"]
 SERVICE_APPROVE = "approve_order"
 SERVICE_REJECT = "reject_order"
 SERVICE_RETRY = "retry_order"

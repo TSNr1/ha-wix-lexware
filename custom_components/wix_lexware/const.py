@@ -7,6 +7,7 @@ CONF_NOTIFY = "notify_service"
 CONF_PAYMENT_DAYS = "payment_term_days"
 CONF_VATFREE = "vatfree_when_zero"
 CONF_SYNC_PRICES = "sync_prices"
+CONF_POLL_MINUTES = "poll_minutes"
 CONF_START_DATE = "start_date"
 CONF_WIX_API_KEY = "wix_api_key"
 CONF_WIX_SITE_ID = "wix_site_id"
@@ -25,6 +26,8 @@ CONF_WEBHOOK_ID = "webhook_id"
 CONF_SECRET = "secret"
 
 DEFAULT_PAYMENT_DAYS = 14
+DEFAULT_POLL_MINUTES = 15
+FETCH_OVERLAP_DAYS = 3  # beim Abruf im Livebetrieb einige Tage zurück: bekannte Bestellungen werden ohnehin nicht doppelt verarbeitet
 SECRET_HEADER = "X-Webhook-Secret"
 
 STORAGE_KEY = f"{DOMAIN}.orders"
