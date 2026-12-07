@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.1.1] - 2026-12-07
+
+Korrigiert die Prüfung des Wix-Schlüssels in der Einrichtung.
+
+### Behoben
+- **Der Wix-Schlüssel wurde abgelehnt, obwohl er gültig war.** Die Einrichtung prüfte ihn mit einem Aufruf der Website-Eigenschaften. Dafür braucht der Schlüssel eine zusätzliche Berechtigung, die für die Integration gar nicht nötig ist und die man beim Anlegen des Schlüssels nicht ohne Weiteres auswählt. Jetzt wird mit genau dem Zugriff geprüft, den die Integration braucht, nämlich dem Lesen von Bestellungen. Damit reichen die Berechtigungen für Wix Stores, Wix eCommerce, Wix Bookings und Wix Events.
+- Meldet Wix einen Fehler, steht die Meldung von Wix (zum Beispiel welche Berechtigung fehlt) jetzt im Protokoll von Home Assistant. Der Schlüssel selbst wird nie protokolliert.
+
 ## [0.1.0]
 ### Neu
 - **Erstes Grundgerüst.** Die Integration nimmt Bestellungen aus Wix an einer Webhook-Adresse entgegen, legt dafür in Lexware Office eine Rechnung an und speichert das PDF unter `config/wix_lexware/rechnungen/`. Sie ist als Dienst-Integration über die Oberfläche einzurichten; dabei prüft sie den Lexware-API-Schlüssel und zeigt dir die Webhook-Adresse samt Geheimnis zum Eintragen in Wix.
