@@ -15,7 +15,9 @@
           "tax_note_events": "Tax note for events",
           "tax_note_shop": "Tax note for shop purchases",
           "test_from": "Test period from",
-          "test_to": "Test period until"
+          "test_to": "Test period until",
+          "wix_api_key": "Wix API key",
+          "wix_site_id": "Wix site ID"
         },
         "data_description": {
           "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
@@ -25,7 +27,9 @@
           "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
           "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
           "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
-          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit."
+          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit.",
+          "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
+          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically."
         }
       },
       "webhook": {
@@ -35,7 +39,10 @@
     },
     "error": {
       "invalid_auth": "Lexware rejects the API key.",
-      "cannot_connect": "Lexware cannot be reached."
+      "cannot_connect": "Lexware cannot be reached.",
+      "invalid_wix_auth": "Wix rejects the key or it lacks permissions.",
+      "wix_site_unknown": "The account has several sites. Please enter the site ID.",
+      "cannot_connect_wix": "Wix cannot be reached."
     },
     "abort": {
       "single_instance_allowed": "The integration is already set up."
@@ -56,7 +63,9 @@
           "tax_note_events": "Tax note for events",
           "tax_note_shop": "Tax note for shop purchases",
           "test_from": "Test period from",
-          "test_to": "Test period until"
+          "test_to": "Test period until",
+          "wix_api_key": "Wix API key",
+          "wix_site_id": "Wix site ID"
         },
         "data_description": {
           "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the test period applies instead.",
@@ -64,9 +73,18 @@
           "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
           "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
           "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
-          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit."
+          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit.",
+          "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
+          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically."
         }
       }
+    },
+    "error": {
+      "invalid_auth": "Lexware rejects the API key.",
+      "cannot_connect": "Lexware cannot be reached.",
+      "invalid_wix_auth": "Wix rejects the key or it lacks permissions.",
+      "wix_site_unknown": "The account has several sites. Please enter the site ID.",
+      "cannot_connect_wix": "Wix cannot be reached."
     }
   },
   "selector": {
@@ -123,6 +141,24 @@
         "order": {
           "name": "Order",
           "description": "Key of the order, for example shop:10001."
+        }
+      }
+    },
+    "fetch_wix_orders": {
+      "name": "Show Wix orders",
+      "description": "Reads orders from Wix and shows them unchanged. Nothing is created or changed.",
+      "fields": {
+        "since": {
+          "name": "From",
+          "description": "First day (purchase date)."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Last day, inclusive. Empty for until now."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "At most this many orders."
         }
       }
     }

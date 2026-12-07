@@ -18,7 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
 from .const import (
-    CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE,
+    CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE,
     CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DOMAIN, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     TAX_NOTES,
 )
@@ -27,6 +27,7 @@ from .core.lexware import InvoiceSettings
 from .core.models import OrderError, parse_order
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
 from .lexware_client import LexwareClient
+from .wix_client import WixClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +39,7 @@ class WixLexwareManager:
         self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self.ledger = Ledger()
         self.processor: Processor | None = None
+        self.wix: WixClient | None = None
 
     @property
     def test_mode(self) -> bool:
@@ -57,6 +59,9 @@ class WixLexwareManager:
         stored = await self._store.async_load()
         self.ledger = Ledger(stored)
         client = LexwareClient(async_get_clientsession(self.hass), config[CONF_API_KEY])
+        if config.get(CONF_WIX_API_KEY):
+            self.wix = WixClient(
+                async_get_clientsession(self.hass), config[CONF_WIX_API_KEY], config.get(CONF_WIX_SITE_ID, ""))
         settings = InvoiceSettings(
             payment_term_days=int(config.get(CONF_PAYMENT_DAYS, DEFAULT_PAYMENT_DAYS)),
             vatfree_when_zero=bool(config.get(CONF_VATFREE, False)),

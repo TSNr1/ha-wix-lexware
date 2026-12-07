@@ -1,0 +1,113 @@
+"""Zugriff auf die Wix-API (https://www.wixapis.com), nur lesend.
+
+Alle Bestellungen aus Stores, Bookings und Events, die über Wix eCommerce laufen, kommen über denselben Endpunkt.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from datetime import datetime, timezone
+from typing import Any
+
+import aiohttp
+
+_LOGGER = logging.getLogger(__name__)
+
+API_URL = "https://www.wixapis.com"
+TIMEOUT = aiohttp.ClientTimeout(total=30)
+PAGE_SIZE = 100
+MAX_PAGES = 50  # Obergrenze, damit eine kaputte Antwort nie zur Endlosschleife wird
+
+# Kennungen der Wix-Apps in catalogReference.appId (siehe Wix-Dokumentation "Apps created by Wix").
+APP_STORES = "215238eb-22a5-4c36-9e7b-e7c08025e04e"
+APP_BOOKINGS = "13d21c63-b5ec-5912-8397-c3a5ddb27a97"
+APP_EVENTS = "140603ad-af8d-84a5-2c80-a0f60cb47351"
+APP_SOURCES = {APP_STORES: "shop", APP_BOOKINGS: "booking", APP_EVENTS: "events"}
+
+
+class WixError(Exception):
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class WixAuthError(WixError):
+    """Der API-Schlüssel wurde abgelehnt oder hat keine Berechtigung."""
+
+
+class WixClient:
+    def __init__(self, session: aiohttp.ClientSession, api_key: str, site_id: str = "") -> None:
+        self._session = session
+        self._api_key = api_key
+        self.site_id = site_id
+
+    async def detect_site(self) -> str:
+        """Website-ID bestimmen: die eingetragene, sonst die einzige Website des Kontos."""
+        if self.site_id:
+            return self.site_id
+        data = await self._json("POST", "/site-list/v2/sites/query", json={}, site=False)
+        sites = [s for s in data.get("sites", []) if isinstance(s, dict) and s.get("id")]
+        if len(sites) != 1:
+            raise WixError("Das Konto hat mehrere Websites oder keine, bitte die Website-ID eintragen")
+        self.site_id = str(sites[0]["id"])
+        return self.site_id
+
+    async def check(self) -> str:
+        """Prüft Schlüssel und Website. Gibt die Website-ID zurück."""
+        site = await self.detect_site()
+        await self._json("GET", "/site-properties/v4/properties")
+        return site
+
+    async def search_orders(self, since: datetime, until: datetime | None = None, *, limit: int | None = None) -> list[dict]:
+        """Bestellungen nach Kaufdatum, älteste zuerst. Stornierte Bestellungen werden mitgeliefert (Status prüfen)."""
+        conditions: list[dict] = [{"purchasedDate": {"$gte": _utc(since)}}]
+        if until is not None:
+            conditions.append({"purchasedDate": {"$lt": _utc(until)}})
+        body: dict[str, Any] = {
+            "search": {
+                "filter": {"$and": conditions},
+                "sort": [{"fieldName": "purchasedDate", "order": "ASC"}],
+                "cursorPaging": {"limit": min(PAGE_SIZE, limit) if limit else PAGE_SIZE},
+            }
+        }
+        orders: list[dict] = []
+        for _ in range(MAX_PAGES):
+            data = await self._json("POST", "/ecom/v1/orders/search", json=body)
+            orders.extend(o for o in data.get("orders", []) if isinstance(o, dict))
+            if limit and len(orders) >= limit:
+                return orders[:limit]
+            meta = data.get("metadata") or {}
+            cursor = (meta.get("cursors") or {}).get("next")
+            if not meta.get("hasNext") or not cursor:
+                return orders
+            # Der Cursor trägt Filter und Sortierung der ersten Anfrage bereits in sich.
+            body = {"search": {"cursorPaging": {"limit": body["search"]["cursorPaging"]["limit"], "cursor": cursor}}}
+        raise WixError("Zu viele Seiten bei der Abfrage der Bestellungen")
+
+    async def _json(self, method: str, path: str, *, site: bool = True, **kwargs: Any) -> dict:
+        headers = {"Authorization": self._api_key, "Accept": "application/json"}
+        if site and self.site_id:
+            headers["wix-site-id"] = self.site_id
+        try:
+            async with self._session.request(
+                method, f"{API_URL}{path}", headers=headers, timeout=TIMEOUT, **kwargs
+            ) as response:
+                body = await response.read()
+                status = response.status
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            raise WixError(f"Wix nicht erreichbar: {type(err).__name__}") from err
+        if status in (401, 403):
+            raise WixAuthError("Der Wix-Schlüssel wurde abgelehnt oder hat keine Berechtigung", status)
+        if status >= 400:
+            raise WixError(f"Wix meldet Fehler {status}: {body[:300].decode('utf-8', 'replace')}", status)
+        try:
+            return json.loads(body) if body else {}
+        except ValueError as err:
+            raise WixError("Wix hat keine gültige Antwort geliefert") from err
+
+
+def _utc(moment: datetime) -> str:
+    if moment.tzinfo is None:
+        raise ValueError("Zeitpunkt braucht eine Zeitzone")
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

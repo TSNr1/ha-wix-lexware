@@ -15,7 +15,9 @@
           "tax_note_events": "Steuerhinweis für Events",
           "tax_note_shop": "Steuerhinweis für Shop-Käufe",
           "test_from": "Testzeitraum ab",
-          "test_to": "Testzeitraum bis"
+          "test_to": "Testzeitraum bis",
+          "wix_api_key": "Wix-API-Schlüssel",
+          "wix_site_id": "Wix-Website-ID"
         },
         "data_description": {
           "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
@@ -25,7 +27,9 @@
           "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
           "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
           "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
-          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze."
+          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
+          "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
+          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden."
         }
       },
       "webhook": {
@@ -35,7 +39,10 @@
     },
     "error": {
       "invalid_auth": "Lexware lehnt den API-Schlüssel ab.",
-      "cannot_connect": "Lexware ist nicht erreichbar."
+      "cannot_connect": "Lexware ist nicht erreichbar.",
+      "invalid_wix_auth": "Wix lehnt den Schlüssel ab oder er hat zu wenige Rechte.",
+      "wix_site_unknown": "Das Konto hat mehrere Websites. Bitte die Website-ID eintragen.",
+      "cannot_connect_wix": "Wix ist nicht erreichbar."
     },
     "abort": {
       "single_instance_allowed": "Die Integration ist schon eingerichtet."
@@ -56,7 +63,9 @@
           "tax_note_events": "Steuerhinweis für Events",
           "tax_note_shop": "Steuerhinweis für Shop-Käufe",
           "test_from": "Testzeitraum ab",
-          "test_to": "Testzeitraum bis"
+          "test_to": "Testzeitraum bis",
+          "wix_api_key": "Wix-API-Schlüssel",
+          "wix_site_id": "Wix-Website-ID"
         },
         "data_description": {
           "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt stattdessen der Testzeitraum.",
@@ -64,9 +73,18 @@
           "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
           "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
           "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
-          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze."
+          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
+          "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
+          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden."
         }
       }
+    },
+    "error": {
+      "invalid_auth": "Lexware lehnt den API-Schlüssel ab.",
+      "cannot_connect": "Lexware ist nicht erreichbar.",
+      "invalid_wix_auth": "Wix lehnt den Schlüssel ab oder er hat zu wenige Rechte.",
+      "wix_site_unknown": "Das Konto hat mehrere Websites. Bitte die Website-ID eintragen.",
+      "cannot_connect_wix": "Wix ist nicht erreichbar."
     }
   },
   "selector": {
@@ -123,6 +141,24 @@
         "order": {
           "name": "Bestellung",
           "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."
+        }
+      }
+    },
+    "fetch_wix_orders": {
+      "name": "Wix-Bestellungen anzeigen",
+      "description": "Liest Bestellungen aus Wix und zeigt sie unverändert an. Es wird nichts angelegt oder verändert.",
+      "fields": {
+        "since": {
+          "name": "Ab",
+          "description": "Erster Tag (Kaufdatum)."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Letzter Tag, einschließlich. Leer für bis jetzt."
+        },
+        "limit": {
+          "name": "Anzahl",
+          "description": "Höchstens so viele Bestellungen."
         }
       }
     }

@@ -16,6 +16,12 @@ Home-Assistant-Integration, die neue Bestellungen aus Wix (Booking, Shop, Events
 
 Die Lexware-API kann einen Entwurf nicht nachträglich fertigstellen. Deshalb findet die Freigabe in Home Assistant *vor* dem Anlegen statt.
 
+## Wix-Anbindung
+
+Trage in der Einrichtung (oder später in den Optionen) einen **Wix-API-Schlüssel** ein. Du legst ihn unter manage.wix.com/account/api-keys an, beschränkt auf deine Website und mit den Berechtigungen für Wix Stores, Wix eCommerce, Wix Bookings und Wix Events. Wix bietet dort nur Pakete mit *Verwalten* an. Die Integration liest damit ausschließlich, behandle den Schlüssel trotzdem wie ein Passwort. Hat dein Konto nur eine Website, findet die Integration die Website-ID selbst, sonst trägst du sie ein.
+
+Der Dienst `wix_lexware.fetch_wix_orders` (Entwicklerwerkzeuge → Aktionen) zeigt Bestellungen eines Zeitraums unverändert an. Er legt nichts an und verändert nichts.
+
 ## Testmodus: erst probieren, dann echt
 
 Der Schalter **Testmodus** (Geräteseite *Wix → Lexware*) ist nach der Einrichtung **an**.

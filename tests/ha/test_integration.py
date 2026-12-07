@@ -259,3 +259,70 @@ async def test_services_report_unknown_orders(hass, aioclient_mock):
     assert await hass.config_entries.async_setup(entry.entry_id)
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "approve_order", {"order": "shop:gibt-es-nicht"}, blocking=True)
+
+
+WIX = "https://www.wixapis.com"
+
+
+async def test_config_flow_checks_wix_key_and_finds_the_site(hass, aioclient_mock):
+    aioclient_mock.get(f"{API}/profile", json={})
+    aioclient_mock.post(f"{WIX}/site-list/v2/sites/query", json={"sites": [{"id": "site-1", "name": "FIEOM"}]})
+    aioclient_mock.get(f"{WIX}/site-properties/v4/properties", json={"properties": {"timeZone": "Europe/Berlin"}})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {
+        "api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": True, "wix_api_key": "wix-key"})
+    assert result["step_id"] == "webhook"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert (result["data"]["wix_api_key"], result["data"]["wix_site_id"]) == ("wix-key", "site-1")
+    # Der Schlüssel geht nur als Authorization-Kopf an Wix, die Website als eigener Kopf.
+    props = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/properties")][0]
+    assert props[3]["Authorization"] == "wix-key" and props[3]["wix-site-id"] == "site-1"
+
+
+async def test_config_flow_rejects_bad_wix_key_and_several_sites(hass, aioclient_mock):
+    aioclient_mock.get(f"{API}/profile", json={})
+    aioclient_mock.post(f"{WIX}/site-list/v2/sites/query", status=403)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    form = {"api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": True, "wix_api_key": "x"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], form)
+    assert result["errors"] == {"base": "invalid_wix_auth"}
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/profile", json={})
+    aioclient_mock.post(f"{WIX}/site-list/v2/sites/query", json={"sites": [{"id": "a"}, {"id": "b"}]})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], form)
+    assert result["errors"] == {"base": "wix_site_unknown"}
+
+
+async def test_fetch_wix_orders_service_sends_the_period_and_site(hass, aioclient_mock):
+    first = {"orders": [{"number": "1"}, {"number": "2"}],
+             "metadata": {"hasNext": True, "cursors": {"next": "CUR"}}}
+    second = {"orders": [{"number": "3"}], "metadata": {"hasNext": False}}
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json=first)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json=first)
+    result = await hass.services.async_call(
+        DOMAIN, "fetch_wix_orders", {"since": "2026-11-15", "until": "2026-12-07", "limit": 2},
+        blocking=True, return_response=True)
+    assert result["count"] == 2
+    call = aioclient_mock.mock_calls[0]
+    body = call[2]["search"]
+    assert body["filter"]["$and"][0]["purchasedDate"]["$gte"] == "2026-11-14T23:00:00Z"  # Mitternacht Berlin
+    assert body["filter"]["$and"][1]["purchasedDate"]["$lt"] == "2026-12-07T23:00:00Z"   # Tag nach "bis"
+    assert call[3]["wix-site-id"] == "site-1"
+
+
+async def test_fetch_wix_orders_needs_a_key(hass, aioclient_mock):
+    from homeassistant.exceptions import ServiceValidationError
+
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "fetch_wix_orders", {"since": "2026-11-15"}, blocking=True, return_response=True)
