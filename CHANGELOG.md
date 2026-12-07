@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.9.0] - 2026-12-07
+
+Du siehst jetzt auf einen Blick, welche Bestellungen bei Home Assistant angekommen sind und wie weit sie sind.
+
+### Neu
+- **Sensor *Bestellübersicht*:** Der Zustand zeigt, wie viele Bestellungen die Integration kennt. In den Attributen stehen die neuesten 100 Bestellungen, die neueste zuerst: Bestellschlüssel, Quelle (Tickets, Shop), Eingang, Kunde, Status (zum Beispiel *Rechnung fertig*, *Entwurf in Lexware*, *Fehler*), Rechnungsnummer, ob die Bezahlung in Wix angekommen ist, ob die Mail verschickt wurde, Testbestellungen und eventuelle Fehlertexte. Die Liste wird nicht in der Datenbank von Home Assistant abgelegt.
+- **Dashboard-Karte:** Im README steht eine fertige Markdown-Karte, die diese Liste als Tabelle zeigt.
 ## [0.8.1] - 2026-12-07
 
 Wenn der Mailversand scheitert, sagt die Meldung jetzt, an welchem Schritt es hakt.

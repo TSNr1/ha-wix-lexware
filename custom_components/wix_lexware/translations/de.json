@@ -180,6 +180,9 @@
       },
       "last_fetch": {
         "name": "Letzter Abruf"
+      },
+      "orders_overview": {
+        "name": "Bestellübersicht"
       }
     },
     "switch": {

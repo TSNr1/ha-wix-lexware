@@ -69,6 +69,24 @@ Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb 
 - **Mailkonto:** Server, Port, Verschlüsselung, Benutzer, Passwort, Absender, Blindkopie, Betreff und Text stehen in den Einstellungen. Platzhalter: `{number}` und `{name}`. Per SMTP landet keine Kopie in *Gesendet*, nutze dafür die Blindkopie.
 - **Stand:** Zeitpunkt, Empfänger und Fehler stehen pro Bestellung in Home Assistant. Lexware erfährt den Versand nicht.
 
+## Bestellübersicht
+
+Der Sensor *Bestellübersicht* kennt alle Bestellungen und ihren Stand. Als Tabelle auf einem Dashboard: neue Karte vom Typ *Markdown*, im Code-Editor einfügen und die Entität (`sensor.…`) durch deine ersetzen. Du findest sie unter Einstellungen → Geräte & Dienste → Wix → Lexware.
+
+```yaml
+type: markdown
+title: Wix → Lexware
+content: |
+  {% set orders = state_attr('sensor.wix_lexware_bestellubersicht', 'orders') or [] %}
+  | Eingang | Quelle | Kunde | Status | Rechnung | Bezahlt | Mail | Hinweis |
+  |---|---|---|---|---|---|---|---|
+  {% for o in orders -%}
+  | {{ o.eingang }} | {{ o.quelle }} | {{ o.kunde }} | {{ o.status }}{{ ' (Test)' if o.test else '' }} | {{ o.rechnung }} | {{ o.bezahlt }} | {{ o.mail }} | {{ (o.fehler | default('')) | replace('|', '/') }} |
+  {% endfor %}
+```
+
+Angezeigt werden die neuesten 100 Bestellungen. Der Bestellschlüssel (`key`) steht in den Attributen des Sensors, falls du ihn für einen Dienst brauchst.
+
 ## Testmodus: erst probieren, dann echt
 
 Der Schalter **Testmodus** (Geräteseite *Wix → Lexware*) ist nach der Einrichtung **an**.
