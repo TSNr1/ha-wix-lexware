@@ -43,6 +43,12 @@ class ArticleNumberTests(unittest.TestCase):
         self.assertEqual(make_number("KGG Zertifikat Beispielstadt 01/2027", "Early Bird KGG"), "KGG-ZERT-BEIS-0127-EB-KGG")
         self.assertEqual(make_number("Schulter Kompakt Hamburg 11/2027", "Standard"), "SCHU-KOMP-HAMB-1127-S")
 
+    def test_umlauts_and_filler_words(self):
+        from core.articles import make_number
+        self.assertEqual(make_number("KGG Zertifikat Mönchengladbach 5/2027", "Early Bird KGG"), "KGG-ZERT-MOEN-0527-EB-KGG")
+        self.assertEqual(make_number("Webinar: Screening in Therapie und Training 02/2027", "Screening Webinar"),
+                         "WEBI-SCRE-THER-TRAI-0227-SW")
+
     def test_different_tickets_give_different_numbers(self):
         from core.articles import make_number
         self.assertNotEqual(make_number("KGG Bonn 01/2027", "Early Bird"), make_number("KGG Bonn 01/2027", "Regulär"))

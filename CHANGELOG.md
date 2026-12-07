@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.4.1] - 2026-12-07
+
+Die Artikelnummern sind kürzer und enthalten nur noch Buchstaben und Ziffern ohne Umlaute.
+
+### Geändert
+- **Artikelnummern:** Umlaute werden zu ae, oe und ue umgeschrieben, aus "Mönchengladbach" wird also MOEN. Füllwörter wie "in", "und", "mal" und "der" fallen weg. Aus "Webinar: Screening in Therapie und Training 02/2027" mit dem Ticket "Screening Webinar" wird so `WEBI-SCRE-THER-TRAI-0227-SW`. Artikel, die mit Version 0.4.0 noch im Livebetrieb entstanden wären, gibt es nicht, weil die Nummern bisher nur im Testmodus berechnet wurden.
+
 ## [0.4.0] - 2026-12-07
 
 Veranstaltungen und Produkte werden als Artikel in Lexware angelegt und auf den Rechnungen verknüpft. Außerdem zeigt das Leistungsdatum nur noch den ersten Tag.

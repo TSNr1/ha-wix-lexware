@@ -13,10 +13,21 @@ def article_type(order: Order) -> str:
     return PRODUCT if order.source == "shop" else SERVICE
 
 
+_TRANSLIT = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})
+_FILLER = {"in", "und", "der", "die", "das", "am", "im", "mal", "fuer", "zur", "zum", "de", "of", "the"}
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[0-9A-Za-z]+", text.translate(_TRANSLIT))
+
+
 def _words(text: str) -> list[str]:
-    """Wörter in Großbuchstaben. Kürzel wie KGG bleiben ganz, andere Wörter werden auf vier Buchstaben gekürzt."""
+    """Wörter in Großbuchstaben, ohne Füllwörter. Kürzel wie KGG bleiben ganz, andere Wörter werden auf vier
+    Buchstaben gekürzt. Umlaute werden zu ae, oe, ue."""
     result = []
-    for word in re.findall(r"[0-9A-Za-zÄÖÜäöüß]+", text):
+    for word in _tokens(text):
+        if word.lower() in _FILLER:
+            continue
         result.append(word.upper() if word.isupper() or word.isdigit() else word[:4].upper())
     return result
 
@@ -29,7 +40,7 @@ def make_number(title: str, ticket: str = "") -> str:
     topic = _words(_DATE.sub(" ", title))
     ticket_part: list[str] = []
     initials = ""
-    for word in re.findall(r"[0-9A-Za-zÄÖÜäöüß]+", ticket):
+    for word in _tokens(ticket):
         if word.isupper() or word.isdigit():
             ticket_part.extend([initials, word.upper()] if initials else [word.upper()])
             initials = ""
