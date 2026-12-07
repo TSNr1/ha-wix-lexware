@@ -20,7 +20,17 @@ Die Lexware-API kann einen Entwurf nicht nachträglich fertigstellen. Deshalb fi
 
 Trage in der Einrichtung (oder später in den Optionen) einen **Wix-API-Schlüssel** ein. Du legst ihn unter manage.wix.com/account/api-keys an, beschränkt auf deine Website und mit den Berechtigungen für Wix Stores, Wix eCommerce, Wix Bookings und Wix Events. Wix bietet dort nur Pakete mit *Verwalten* an. Die Integration liest damit ausschließlich, behandle den Schlüssel trotzdem wie ein Passwort. Hat dein Konto nur eine Website, findet die Integration die Website-ID selbst, sonst trägst du sie ein.
 
-Der Dienst `wix_lexware.fetch_wix_orders` (Entwicklerwerkzeuge → Aktionen) zeigt Bestellungen eines Zeitraums unverändert an. Er legt nichts an und verändert nichts.
+Der Dienst `wix_lexware.fetch_wix_orders` (Entwicklerwerkzeuge → Aktionen) zeigt Bestellungen eines Zeitraums unverändert an. Er legt nichts an und verändert nichts. Mit `source: events` liest er Ticketbestellungen aus Wix Events, mit `summary: true` zeigt er nur Nummer, Datum, Status, Zahlart, Betrag und Positionen ohne Namen und Adressen.
+
+### Ticketbestellungen aus Wix Events übernehmen
+
+`wix_lexware.import_wix_orders` holt die Ticketbestellungen eines Zeitraums und verarbeitet sie wie Bestellungen aus dem Webhook: Testmodus, Testzeitraum, Startdatum und Freigabe gelten unverändert. Bekannte Bestellungen werden nicht doppelt verarbeitet.
+
+- **Übersprungen** werden stornierte, abgelehnte, nicht abgeschlossene und kostenlose Bestellungen.
+- **Zahlart:** `payPal` wird zu PayPal, `offline` zu Vorkasse, jede andere bezahlte Art zu Stripe.
+- **Leistungsdatum** ist der Termin der Veranstaltung, die Position nennt Veranstaltung und Tickettyp.
+- **Rechnungsadresse:** Eine eindeutig erkannte abweichende Adresse aus dem Freitextfeld ersetzt die Adresse aus dem Formular. Steht dort nur ein Hinweis ohne Postleitzahl, gilt die Adresse aus dem Formular und der Hinweis kommt in die Anmerkung. Ist die Angabe nicht eindeutig, entsteht nur ein Entwurf, den du in Lexware prüfst und selbst fertigstellst.
+- **Weitere Gründe für einen Entwurf:** Termin der Veranstaltung nicht ermittelbar, Adresse im Formular fehlt, Wix weist Steuer aus, Zahlart und Status passen nicht zusammen.
 
 ## Testmodus: erst probieren, dann echt
 

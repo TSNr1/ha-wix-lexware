@@ -4,7 +4,7 @@ from __future__ import annotations
 import hmac
 import logging
 import re
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,7 @@ from .const import (
 from .core.ledger import RECEIVED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
 from .core.models import OrderError, parse_order
+from .core.wix_events import convert as convert_event_order
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
 from .lexware_client import LexwareClient
 from .wix_client import WixClient
@@ -141,6 +142,33 @@ class WixLexwareManager:
         if not on:
             extra = f" {len(forgotten)} Testbestellung(en) wurden vergessen; die Entwürfe in Lexware kannst du löschen." if forgotten else ""
             await self._notify("Testmodus aus", f"Ab jetzt entstehen echte Rechnungen.{extra}")
+
+    async def async_import_wix_events(self, since: datetime, until: datetime | None) -> list[dict]:
+        """Holt Ticketbestellungen aus Wix und gibt sie an die Verarbeitung. Bekannte werden nicht doppelt verarbeitet."""
+        assert self.processor is not None and self.wix is not None
+        raw_orders = await self.wix.list_event_orders(since, until)
+        events: dict[str, dict | None] = {}
+        report = []
+        for raw in raw_orders:
+            number = str(raw.get("orderNumber"))
+            event_id = str(raw.get("eventId") or "")
+            if event_id and event_id not in events:
+                events[event_id] = await self.wix.get_event(event_id)
+            payload, why = convert_event_order(raw, events.get(event_id))
+            if payload is None:
+                report.append({"order": number, "result": f"übersprungen: {why}"})
+                continue
+            try:
+                order = parse_order(payload)
+            except OrderError as err:
+                _LOGGER.warning("Event-Bestellung %s nicht übernommen: %s", number, err)
+                report.append({"order": number, "result": f"abgewiesen: {err}"})
+                continue
+            entry, new = await self.processor.receive(order, payload)
+            if new and entry.state == RECEIVED:
+                self._schedule(entry.key)
+            report.append({"order": number, "result": "angenommen" if new else "schon bekannt", "review": order.review})
+        return report
 
     def entry_by_key(self, key: str) -> Entry | None:
         return self.ledger.entries.get(key)

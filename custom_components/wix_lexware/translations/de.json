@@ -163,6 +163,24 @@
         "limit": {
           "name": "Anzahl",
           "description": "Höchstens so viele Bestellungen."
+        },
+        "summary": {
+          "name": "Kurzfassung",
+          "description": "Zeigt nur Nummer, Datum, Status, Zahlart, Betrag und Positionen, ohne Namen und Adressen."
+        }
+      }
+    },
+    "import_wix_orders": {
+      "name": "Wix-Ticketbestellungen übernehmen",
+      "description": "Holt Ticketbestellungen aus Wix Events und verarbeitet sie wie Bestellungen aus dem Webhook. Im Testmodus entstehen nur Entwürfe. Bereits bekannte Bestellungen werden nicht doppelt verarbeitet.",
+      "fields": {
+        "since": {
+          "name": "Ab",
+          "description": "Erster Tag (Bestelldatum)."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Letzter Tag, einschließlich. Leer für bis jetzt."
         }
       }
     }

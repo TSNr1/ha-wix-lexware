@@ -42,6 +42,11 @@ fetch_wix_orders:
           options:
             - shop
             - events
+    summary:
+      required: false
+      default: false
+      selector:
+        boolean:
     limit:
       required: false
       default: 5
@@ -50,3 +55,16 @@ fetch_wix_orders:
           min: 1
           max: 200
           mode: box
+
+import_wix_orders:
+  fields:
+    since:
+      required: true
+      example: "2026-11-26"
+      selector:
+        date:
+    until:
+      required: false
+      example: "2026-12-07"
+      selector:
+        date:

@@ -1,0 +1,152 @@
+"""Bildet eine Ticketbestellung aus Wix Events auf das neutrale Bestellformat ab."""
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime
+from typing import Any, Mapping
+from zoneinfo import ZoneInfo
+
+from .address import ADDRESS, AMBIGUOUS, NOTE, parse_billing_text
+
+_LOGGER = logging.getLogger(__name__)
+
+# Status, bei denen keine Rechnung entstehen soll (storniert, abgelehnt, noch nicht bezahlt am Kassenschalter, ...).
+SKIP_STATUSES = {"CANCELED", "DECLINED", "VOIDED", "INITIATED", "PENDING", "AUTHORIZED", "NA_ORDER_STATUS", "FREE"}
+COUNTRIES = {"deutschland": "DE", "germany": "DE", "österreich": "AT", "austria": "AT", "schweiz": "CH", "switzerland": "CH"}
+METHODS = {"paypal": "paypal", "offline": "prepayment"}
+
+
+def _clean(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _form_values(order: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    tickets = order.get("tickets") or []
+    for ticket in tickets:
+        form = ((ticket.get("guestDetails") or {}).get("form") or {}).get("inputValues")
+        if form:
+            return list(form)
+    return list((order.get("checkoutForm") or {}).get("inputValues") or [])
+
+
+def _input(values: list[Mapping[str, Any]], name: str) -> Mapping[str, Any]:
+    return next((v for v in values if v.get("inputName") == name), {})
+
+
+def event_period(event: Mapping[str, Any] | None) -> tuple[str, str, str]:
+    """(Titel, erster Tag, letzter Tag) aus der Antwort der Events-Schnittstelle. Leere Texte, wenn unbekannt."""
+    if not event:
+        return "", "", ""
+    event = event.get("event", event)
+    settings = event.get("dateAndTimeSettings") or {}
+    zone = settings.get("timeZoneId") or "Europe/Berlin"
+
+    def day(value: Any) -> str:
+        if not isinstance(value, str) or not value:
+            return ""
+        try:
+            moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if moment.tzinfo is not None:
+                moment = moment.astimezone(ZoneInfo(zone))
+            return moment.date().isoformat()
+        except (ValueError, KeyError):
+            return ""
+
+    start, end = day(settings.get("startDate")), day(settings.get("endDate"))
+    return _clean(event.get("title")), start, end or start
+
+
+def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[dict | None, str]:
+    """Neutrale Bestellung und Hinweis. Ohne Bestellung (None) steht im Hinweis, warum übersprungen wird.
+
+    Ein Eintrag "review" in der Bestellung heißt: bitte nur als Entwurf anlegen und von Hand prüfen.
+    """
+    status = str(order.get("status") or "")
+    if status in SKIP_STATUSES:
+        return None, f"Status {status or 'unbekannt'}"
+    invoice = order.get("invoice") or {}
+    items = invoice.get("items") or []
+    if not items:
+        return None, "keine Rechnungspositionen"
+    total = float((invoice.get("grandTotal") or order.get("totalPrice") or {}).get("amount") or 0)
+    if total <= 0:
+        return None, "Betrag 0"
+
+    review: list[str] = []
+    raw_method = str(order.get("method") or (order.get("paymentDetails") or {}).get("transaction", {}).get("method") or "")
+    method = METHODS.get(raw_method.lower())
+    if method is None:
+        method = "stripe"
+        _LOGGER.info("Wix-Zahlart %r wird als Stripe behandelt", raw_method)
+    paid = status == "PAID"
+    if method != "prepayment" and not paid:
+        review.append(f"Zahlart {raw_method or 'unbekannt'} mit Status {status}")
+
+    values = _form_values(order)
+    first = _clean(order.get("firstName")) or _clean(_input(values, "firstName").get("value"))
+    last = _clean(order.get("lastName")) or _clean(_input(values, "lastName").get("value"))
+    guest_name = f"{first} {last}".strip()
+    email = _clean(order.get("email")) or _clean(_input(values, "email").get("value"))
+
+    # Adresse aus dem Teilnehmerformular: Straße, Ort, Bundesland, Land, Postleitzahl.
+    parts = [_clean(p) for p in (_input(values, "address").get("values") or [])]
+    street = city = zip_code = ""
+    country = "DE"
+    if len(parts) >= 5 and re.fullmatch(r"\d{4,5}", parts[4]):
+        street, city, zip_code = parts[0], parts[1], parts[4]
+        country = COUNTRIES.get(parts[3].lower(), "")
+        if not country:
+            review.append(f"Land {parts[3]!r} unbekannt")
+            country = "DE"
+    else:
+        review.append("Adresse im Teilnehmerformular fehlt oder ist unvollständig")
+
+    billing_text = next(
+        (str(v.get("value")) for v in values
+         if str(v.get("inputName", "")).startswith("custom") and "rechnung" in str(v.get("value") or "").lower()), "")
+    billing = parse_billing_text(billing_text)
+    name, company, notes = guest_name, "", []
+    if billing.kind == ADDRESS:
+        name = company = billing.name
+        street, zip_code, city, country = billing.street, billing.zip, billing.city, "DE"
+        if billing.note:
+            notes.append(billing.note)
+        notes.append(f"Teilnehmer: {guest_name}")
+        review = [r for r in review if not r.startswith("Adresse im Teilnehmerformular") and not r.startswith("Land")]
+    elif billing.kind == NOTE:
+        notes.append(f"Hinweis zur Anmeldung: {billing.note}")
+    elif billing.kind == AMBIGUOUS:
+        review.append(f"Rechnungsadresse unklar ({billing.reason}): {_clean(billing_text)}")
+    if not guest_name or "@" not in email:
+        review.append("Name oder E-Mail fehlt")
+
+    title, start, end = event_period(event)
+    if not start:
+        review.append("Termin der Veranstaltung nicht ermittelt")
+
+    neutral_items = []
+    for item in items:
+        tax = item.get("tax") or {}
+        if tax and float((tax.get("amount") or {}).get("amount") or 0) != 0:
+            review.append("Wix weist Steuer aus")
+        price = float((item.get("price") or {}).get("amount") or 0)
+        ticket = _clean(item.get("name"))
+        neutral_items.append({
+            "name": title or ticket, "description": f"Ticket: {ticket}" if title else "",
+            "quantity": item.get("quantity") or 1, "unit_gross": price, "tax_rate": 0})
+
+    payload: dict[str, Any] = {
+        "source": "events", "order_id": str(order.get("orderNumber")), "created": order.get("created"),
+        "payment": {"method": method, "status": "paid" if paid else "unpaid"},
+        "customer": {"name": name or email, "company": company, "email": email,
+                     "street": street, "zip": zip_code, "city": city, "country": country},
+        "items": neutral_items,
+    }
+    if notes:
+        payload["note"] = "\n".join(notes)[:1000]
+    if start:
+        payload["service_from"], payload["service_to"] = start, end
+    if review:
+        payload["review"] = "; ".join(review)[:500]
+    return payload, ""

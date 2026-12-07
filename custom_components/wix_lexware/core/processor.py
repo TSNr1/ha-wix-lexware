@@ -74,7 +74,14 @@ class Processor:
             entry.set(SKIPPED, f"Bestellung vom {day.isoformat()} liegt vor dem Startdatum {self.start_date.isoformat()}")
             await self._persist()
             return entry, True
-        if self.mode == MODE_APPROVE:
+        if order.review:
+            # Nicht eindeutig: nur ein Entwurf, ohne Freigabe-Schritt. Fertigstellen macht ein Mensch in Lexware.
+            await self._persist()
+            await self._notify(
+                "Rechnungsentwurf bitte prüfen",
+                f"{order.customer.name}, {order.key}: {order.review}. In Lexware liegt ein Entwurf, "
+                f"den du prüfst und selbst fertigstellst.")
+        elif self.mode == MODE_APPROVE:
             entry.set(PENDING)
             await self._persist()
             await self._notify(
@@ -93,10 +100,11 @@ class Processor:
                 return entry
             entry.set(WORKING)
             await self._persist()
-            finalize = not entry.test  # Testbestellungen werden nie fertiggestellt
             try:
+                order = parse_order(entry.order)
+                # Testbestellungen und unklare Bestellungen werden nie fertiggestellt, es bleibt beim Entwurf.
+                finalize = not entry.test and not order.review
                 if not entry.invoice_id:
-                    order = parse_order(entry.order)
                     created = await self.client.create_invoice(build_invoice(order, self.settings), finalize)
                     entry.invoice_id = str(created["id"])
                     await self._persist()

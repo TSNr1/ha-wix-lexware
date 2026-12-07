@@ -279,3 +279,31 @@ class StartDate(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewOrders(unittest.IsolatedAsyncioTestCase):
+    """Nicht eindeutige Bestellungen: nur Entwurf, auch im echten Betrieb und im Automatikmodus."""
+
+    SAMPLE = {**SHOP_PAYPAL, "review": "Rechnungsadresse unklar"}
+
+    async def test_live_order_with_review_creates_only_a_draft_and_notifies(self):
+        s = Setup(MODE_AUTO)
+        entry, _ = await s.receive(self.SAMPLE)
+        self.assertEqual(entry.state, "received")
+        self.assertIn("Rechnungsentwurf bitte prüfen", s.messages[0][0])
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, DRAFT)
+        self.assertFalse(s.client.created[0][1])  # finalize=False
+        self.assertEqual((entry.invoice_number, entry.pdf_path, s.saved), ("", "", []))
+
+    async def test_review_skips_the_approval_step(self):
+        s = Setup(MODE_APPROVE)
+        entry, _ = await s.receive(self.SAMPLE)
+        self.assertEqual(entry.state, "received")  # nicht PENDING
+
+    async def test_clear_order_is_still_finalized(self):
+        s = Setup(MODE_AUTO)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+        self.assertTrue(s.client.created[0][1])
