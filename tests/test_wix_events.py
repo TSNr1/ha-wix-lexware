@@ -37,6 +37,17 @@ def with_billing(text):
     return order
 
 
+class ArticleNumberTests(unittest.TestCase):
+    def test_number_from_title_date_and_ticket(self):
+        from core.articles import make_number
+        self.assertEqual(make_number("KGG Zertifikat Beispielstadt 01/2027", "Early Bird KGG"), "KGG-ZERT-BEIS-0127-EB-KGG")
+        self.assertEqual(make_number("Schulter Kompakt Hamburg 11/2027", "Standard"), "SCHU-KOMP-HAMB-1127-S")
+
+    def test_different_tickets_give_different_numbers(self):
+        from core.articles import make_number
+        self.assertNotEqual(make_number("KGG Bonn 01/2027", "Early Bird"), make_number("KGG Bonn 01/2027", "Regulär"))
+
+
 class AddressTests(unittest.TestCase):
     def test_empty_means_none(self):
         self.assertEqual(parse_billing_text("").kind, NONE)
@@ -106,7 +117,10 @@ class ConvertTests(unittest.TestCase):
 
     def test_items_carry_the_event_id_as_article(self):
         payload, _ = convert(raw_order(), EVENT)
-        self.assertEqual(payload["items"][0]["article_id"], "ev1")
+        item = payload["items"][0]
+        self.assertEqual(item["article_number"], "KGG-ZERT-BEIS-0127-EB-KGG")
+        self.assertEqual(item["article_title"], "KGG Zertifikat Beispielstadt 01/2027 – Early Bird KGG")
+        self.assertNotIn("WIX", item["article_number"])
 
     def test_contact_line_zhd_is_not_put_on_the_invoice(self):
         text = "Rechnung bitte an:\nExample GmbH\nZ.Hd. Max Beispiel\nHauptstr. 25, 41751 Viersen"

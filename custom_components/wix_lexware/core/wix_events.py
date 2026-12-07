@@ -8,6 +8,7 @@ from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
 from .address import ADDRESS, AMBIGUOUS, NOTE, parse_billing_text
+from .articles import make_number
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -120,7 +121,6 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
         review.append("Name oder E-Mail fehlt")
 
     title, start, end = event_period(event)
-    event_id = _clean(order.get("eventId"))
     if not start:
         review.append("Termin der Veranstaltung nicht ermittelt")
 
@@ -134,7 +134,8 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
         neutral_items.append({
             "name": title or ticket, "description": f"Ticket: {ticket}" if title else "",
             "quantity": item.get("quantity") or 1, "unit_gross": price, "tax_rate": 0,
-            **({"article_id": event_id} if event_id and title else {})})
+            **({"article_number": make_number(title, ticket), "article_title": f"{title} – {ticket}"}
+               if title and ticket else {})})
 
     payload: dict[str, Any] = {
         "source": "events", "order_id": str(order.get("orderNumber")), "created": order.get("created"),

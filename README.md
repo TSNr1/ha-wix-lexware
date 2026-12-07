@@ -99,7 +99,7 @@ Solange der Testmodus an ist, entsteht dabei nur ein Entwurf in Lexware. **Vorsi
 | `items[]` | ja | je Position `name`, `unit_gross` (Brutto-Einzelpreis), `tax_rate` (Prozent), optional `quantity` (Standard 1) und `description` |
 | `note` | nein | Text für die Rechnungsbemerkung |
 | `service_from`, `service_to` | nein | Leistungsdatum, zum Beispiel der Kurstermin (ISO-Datum). `service_to` nur bei mehreren Tagen, es erscheint im Text der Position. Ohne Angabe gilt der Tag der Bestellung |
-| `items[].article_id` | nein | Stabile Kennung des Artikels in Wix. Mit ihr legt die Integration in Lexware einen Artikel an (Dienstleistung für Events und Buchungen, Produkt für den Shop) und verknüpft die Position |
+| `items[].article_number`, `items[].article_title` | nein | Artikelnummer und Bezeichnung des Artikels in Lexware. Die Integration sucht den Artikel über die Nummer und legt ihn sonst an (Dienstleistung für Events und Buchungen, Produkt für den Shop). Ohne Nummer bleibt die Position frei |
 | `items[].service_from`, `items[].service_to` | nein | Termin einer einzelnen Position. Er steht in der Positionsbeschreibung als *Leistungsdatum: 01.06.2027* oder *Leistungszeitraum: 12.05.2027 – 14.05.2027*. Fehlt er, gilt der Termin der Bestellung. Das Leistungsdatum der Rechnung ist der früheste Beginn |
 
 Bei Vorkasse bekommt die Rechnung das eingestellte Zahlungsziel, bei PayPal/Stripe den Hinweis, dass der Betrag bereits beglichen wurde. Die Zahlung selbst ordnest du in Lexware wie gewohnt über den Bankabgleich zu.

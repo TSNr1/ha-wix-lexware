@@ -11,7 +11,7 @@ from datetime import date
 from typing import Awaitable, Callable, Protocol
 
 from .ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, WORKING, Entry, Ledger
-from .articles import article_number, new_article
+from .articles import new_article
 from .contacts import company_name, emails_of, new_contact, norm
 from .lexware import InvoiceSettings, build_invoice
 from .models import Order, local_day, parse_order
@@ -147,13 +147,13 @@ class Processor:
         found: dict[str, str] = {}
         vatfree = self.settings.vatfree_when_zero and all(item.tax_rate == 0 for item in order.items)
         for item in order.items:
-            if not item.article_id or item.article_id in found:
+            if not item.article_number or item.article_number in found:
                 continue
-            article_id = await self.client.find_article(article_number(order, item))
+            article_id = await self.client.find_article(item.article_number)
             if not article_id and create:
                 article_id = await self.client.create_article(new_article(order, item, vatfree))
             if article_id:
-                found[item.article_id] = article_id
+                found[item.article_number] = article_id
         return found
 
     async def _resolve_contact(self, order: Order, *, create: bool) -> tuple[str, str]:

@@ -7,10 +7,10 @@ Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Ch
 Veranstaltungen und Produkte werden als Artikel in Lexware angelegt und auf den Rechnungen verknüpft. Außerdem zeigt das Leistungsdatum nur noch den ersten Tag.
 
 ### Neu
-- **Artikel in Lexware:** Jede Veranstaltung wird als Artikel vom Typ *Dienstleistung* angelegt, Shop-Produkte als *Produkt*. Die Position auf der Rechnung ist mit diesem Artikel verknüpft (Positionstyp *Dienstleistung* beziehungsweise *Material*). Der Preis auf der Rechnung bleibt der tatsächlich bezahlte Preis des Tickets.
-- **Artikelnummern:** Die Integration vergibt sie selbst, zum Beispiel `WIX-EV-3F2A9C1B` für Veranstaltungen, `WIX-SH-…` für Shop-Produkte und `WIX-BU-…` für Buchungen. Darüber findet sie den Artikel bei der nächsten Bestellung wieder, es entstehen keine Doppelungen. Die Tickettypen stehen weiterhin in der Positionsbeschreibung.
+- **Artikel in Lexware:** Jede Veranstaltung wird je Tickettyp als Artikel vom Typ *Dienstleistung* angelegt, Shop-Produkte als *Produkt*. Die Position auf der Rechnung ist mit diesem Artikel verknüpft (Positionstyp *Dienstleistung* beziehungsweise *Material*). Der Preis auf der Rechnung bleibt der tatsächlich bezahlte Preis des Tickets.
+- **Artikelnummern:** Sie setzen sich aus Thema, Ort, Termin und Ticketart zusammen, zum Beispiel wird "KGG Zertifikat Beispielstadt 01/2027" mit dem Ticket "Early Bird KGG" zu `KGG-ZERT-BEIS-0127-EB-KGG`. Der Termin am Ende des Titels (MM/JJJJ) wird zu MMJJ, Kürzel in Großbuchstaben bleiben ganz, andere Wörter werden auf vier Buchstaben gekürzt, bei der Ticketart zählen die Anfangsbuchstaben. Vor dem Anlegen sucht die Integration in Lexware nach dieser Nummer. Gibt es den Artikel schon, wird er verwendet, es entstehen keine Doppelungen.
 - **Testmodus:** Hier entstehen keine Artikel, denn sie lassen sich in Lexware nicht per Schnittstelle löschen. Gibt es den Artikel schon, wird er verwendet, sonst bleibt es eine freie Position.
-- **Webhook:** Positionen können optional ein Feld `article_id` mitbringen (stabile Kennung des Artikels in Wix). Ohne dieses Feld bleibt die Position frei, wie bisher.
+- **Webhook:** Positionen können optional die Felder `article_number` und `article_title` mitbringen. Ohne sie bleibt die Position frei, wie bisher.
 
 ### Geändert
 - **Leistungsdatum:** Im Feld *Leistungsdatum* der Rechnung steht nur noch der erste Tag der Veranstaltung. Bei mehrtägigen Veranstaltungen erschien bisher der ganze Zeitraum dort. Den kompletten Zeitraum (von – bis) nennt weiterhin der Text der Position, zum Beispiel "Leistungszeitraum: 14.01.2027 – 17.01.2027".

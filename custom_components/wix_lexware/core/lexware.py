@@ -87,7 +87,7 @@ def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
 
     lines = []
     for item in order.items:
-        article = (articles or {}).get(item.article_id) if item.article_id else None
+        article = (articles or {}).get(item.article_number) if item.article_number else None
         price: dict = {"currency": "EUR", "taxRatePercentage": float(item.tax_rate)}
         price["netAmount" if vatfree else "grossAmount"] = _money(item.unit_gross)
         line = {"type": "custom", "name": item.name, "quantity": float(item.quantity),

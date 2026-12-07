@@ -352,8 +352,8 @@ class Customers(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((s.client.contacts_created, entry.contact_id, entry.state), ([], "c-known", INVOICED))
 
     @staticmethod
-    def with_article(data, article_id="3f2a9c1b-0000-4000-8000-000000000000"):
-        return dict(data, items=[dict(data["items"][0], article_id=article_id)])
+    def with_article(data, number="KGG-BEIS-0127-EB"):
+        return dict(data, items=[dict(data["items"][0], article_number=number, article_title="KGG Beispiel – Early Bird")])
 
     async def test_event_becomes_a_service_article_and_is_reused(self):
         s = Setup(MODE_AUTO)
@@ -361,7 +361,7 @@ class Customers(unittest.IsolatedAsyncioTestCase):
         first, _ = await s.receive(data)
         await s.processor.process(first.key)
         article = s.client.articles_created[0]
-        self.assertEqual((article["type"], article["articleNumber"], article["unitName"]), ("SERVICE", "WIX-EV-3F2A9C1B", "Stück"))
+        self.assertEqual((article["type"], article["articleNumber"], article["unitName"]), ("SERVICE", "KGG-BEIS-0127-EB", "Stück"))
         line = s.client.created[0][0]["lineItems"][0]
         self.assertEqual((line["type"], line["id"]), ("service", "art-1"))
         second, _ = await s.receive(dict(data, order_id="20002"))
@@ -378,12 +378,12 @@ class Customers(unittest.IsolatedAsyncioTestCase):
 
     async def test_test_mode_uses_existing_articles_but_creates_none(self):
         s = Setup(MODE_AUTO, test_mode=True)
-        s.client.articles["WIX-EV-3F2A9C1B"] = "art-old"
+        s.client.articles["KGG-BEIS-0127-EB"] = "art-old"
         entry, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events")))
         await s.processor.process(entry.key)
         self.assertEqual(s.client.articles_created, [])
         self.assertEqual(s.client.created[0][0]["lineItems"][0]["id"], "art-old")
-        other, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events", order_id="20003"), "99999999-x"))
+        other, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events", order_id="20003"), "ANDERE-1"))
         await s.processor.process(other.key)
         self.assertEqual(s.client.created[1][0]["lineItems"][0]["type"], "custom")
 
