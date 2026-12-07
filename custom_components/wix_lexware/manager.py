@@ -105,8 +105,9 @@ class WixLexwareManager:
     async def _reconsider_skipped(self, applied: str | None) -> None:
         """Wird das Startdatum nach vorn verschoben, werden Bestellungen wieder geprüft, die wegen des alten
         Startdatums ausgelassen wurden. Ihr Schlüssel wird vergessen, und der nächste Abruf reicht bis zum neuen
-        Startdatum zurück. Ist nicht bekannt, welches Startdatum vorher galt (Einrichtung vor Version 0.6.4), gilt
-        das auch."""
+        Startdatum zurück, auch wenn keine Bestellung ausgelassen wurde (der Abruf geht sonst nur wenige Tage hinter den
+        letzten Abruf zurück). Ist nicht bekannt, welches Startdatum vorher galt (Einrichtung vor Version 0.6.4),
+        gilt das auch."""
         assert self.processor is not None
         start = self.processor.start_date
         if start is None:
@@ -116,8 +117,7 @@ class WixLexwareManager:
             skipped = [e.key for e in self.ledger.in_state(SKIPPED) if not e.test]
             for key in skipped:
                 del self.ledger.entries[key]
-            if skipped or applied is not None:
-                self.last_fetch = {source: start.isoformat() for source in self.last_fetch}
+            self.last_fetch = {source: start.isoformat() for source in self.last_fetch}
         if moved_earlier or applied != start.isoformat():
             await self._persist()
 

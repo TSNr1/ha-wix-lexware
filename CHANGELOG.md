@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.6.5] - 2026-12-07
+
+Ein früher gesetztes Startdatum wirkt jetzt auch dann, wenn dadurch keine Bestellung zuvor ausgelassen wurde.
+
+### Behoben
+- **Abruf reichte nicht bis zum neuen Startdatum zurück:** Version 0.6.4 setzte den letzten Abruf nur dann zurück, wenn vorher Bestellungen ausgelassen worden waren. Waren Bestellungen aus der Zeit zwischen neuem und altem Startdatum nie abgerufen worden, ging der Abruf weiter nur wenige Tage hinter den letzten Abruf zurück und fand sie nicht. Jetzt springt der letzte Abruf bei jedem nach vorn verschobenen Startdatum auf das neue Startdatum zurück, sodass der nächste Abruf (Button oder automatisch) alle Bestellungen ab diesem Tag holt.
+
 ## [0.6.4] - 2026-12-07
 
 Wer das Startdatum nach vorn verschiebt, bekommt die dadurch frei gewordenen Bestellungen wieder angezeigt.
