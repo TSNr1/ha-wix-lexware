@@ -415,7 +415,7 @@ async def test_import_wix_orders_in_test_mode_creates_only_drafts_and_skips_canc
     assert len(posts) == 1 and "finalize" not in str(posts[0][1])
     line = posts[0][2]["lineItems"][0]
     assert line["name"] == "KGG Beispielstadt" and "14.01.2027" in line["description"]
-    assert posts[0][2]["shippingConditions"]["shippingType"] == "serviceperiod"
+    assert posts[0][2]["shippingConditions"]["shippingType"] == "service"
 
     again = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26"}, blocking=True, return_response=True)
     assert again["orders"][0]["result"] == "schon bekannt"

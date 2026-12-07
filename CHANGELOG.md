@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.3.1] - 2026-12-07
+
+Das Leistungsdatum zeigt nur noch den ersten Tag der Veranstaltung. Der Zusatz "z. Hd." fällt weg.
+
+### Geändert
+- **Leistungsdatum:** Im Feld *Leistungsdatum* der Rechnung steht nur noch der erste Tag der Veranstaltung. Bei mehrtägigen Veranstaltungen erschien bisher der ganze Zeitraum dort. Den kompletten Zeitraum (von – bis) nennt weiterhin der Text der Position, zum Beispiel "Leistungszeitraum: 14.01.2027 – 17.01.2027".
+- **Abweichende Rechnungsadresse:** Zusätze wie "Z.Hd. Max Beispiel" aus dem Freitextfeld werden erkannt, aber nicht mehr in die Anmerkung der Rechnung geschrieben. Der Teilnehmer steht weiterhin in der Anmerkung.
+
 ## [0.3.0] - 2026-12-07
 
 Rechnungen hängen jetzt an Kunden in Lexware Office. Bestehende Kunden werden verwendet, fehlende angelegt.

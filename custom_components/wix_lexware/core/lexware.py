@@ -43,15 +43,14 @@ def payment_text(order: Order, settings: InvoiceSettings) -> tuple[str, int]:
 
 
 def _shipping(order: Order, settings: InvoiceSettings, voucher_date: str) -> dict:
-    """Leistungsdatum: der Termin der Veranstaltung, sonst der Tag der Bestellung."""
-    first, last = order.service_period
+    """Leistungsdatum: der erste Tag der Veranstaltung, sonst der Tag der Bestellung.
+
+    Den ganzen Zeitraum (von – bis) nennt der Text der jeweiligen Position.
+    """
+    first, _ = order.service_period
     if not first:
         return {"shippingDate": voucher_date, "shippingType": "service"}
-    start = _stamp(date.fromisoformat(first), settings.timezone)
-    if last != first:
-        end = _stamp(date.fromisoformat(last), settings.timezone)
-        return {"shippingDate": start, "shippingEndDate": end, "shippingType": "serviceperiod"}
-    return {"shippingDate": start, "shippingType": "service"}
+    return {"shippingDate": _stamp(date.fromisoformat(first), settings.timezone), "shippingType": "service"}
 
 
 def _german(day: str) -> str:

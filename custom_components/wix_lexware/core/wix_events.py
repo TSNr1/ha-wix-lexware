@@ -110,8 +110,6 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
     if billing.kind == ADDRESS:
         name = company = billing.name
         street, zip_code, city, country = billing.street, billing.zip, billing.city, "DE"
-        if billing.note:
-            notes.append(billing.note)
         notes.append(f"Teilnehmer: {guest_name}")
         review = [r for r in review if not r.startswith("Adresse im Teilnehmerformular") and not r.startswith("Land")]
     elif billing.kind == NOTE:

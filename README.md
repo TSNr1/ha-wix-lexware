@@ -34,7 +34,7 @@ Jede Rechnung gehört zu einem Kunden in Lexware Office. Die Integration sucht i
 
 - **Übersprungen** werden stornierte, abgelehnte, nicht abgeschlossene und kostenlose Bestellungen.
 - **Zahlart:** `payPal` wird zu PayPal, `offline` zu Vorkasse, jede andere bezahlte Art zu Stripe.
-- **Leistungsdatum** ist der Termin der Veranstaltung, die Position nennt Veranstaltung und Tickettyp.
+- **Leistungsdatum** ist der erste Tag der Veranstaltung. Die Position nennt Veranstaltung, Tickettyp und den ganzen Zeitraum.
 - **Rechnungsadresse:** Eine eindeutig erkannte abweichende Adresse aus dem Freitextfeld ersetzt die Adresse aus dem Formular. Steht dort nur ein Hinweis ohne Postleitzahl, gilt die Adresse aus dem Formular und der Hinweis kommt in die Anmerkung. Ist die Angabe nicht eindeutig, entsteht nur ein Entwurf, den du in Lexware prüfst und selbst fertigstellst.
 - **Weitere Gründe für einen Entwurf:** Termin der Veranstaltung nicht ermittelbar, Adresse im Formular fehlt, Wix weist Steuer aus, Zahlart und Status passen nicht zusammen.
 
@@ -98,8 +98,8 @@ Solange der Testmodus an ist, entsteht dabei nur ein Entwurf in Lexware. **Vorsi
 | `customer` | ja | `name` oder `company`, `email` (Pflicht); `street`, `zip`, `city`, `country` (Standard `DE`) |
 | `items[]` | ja | je Position `name`, `unit_gross` (Brutto-Einzelpreis), `tax_rate` (Prozent), optional `quantity` (Standard 1) und `description` |
 | `note` | nein | Text für die Rechnungsbemerkung |
-| `service_from`, `service_to` | nein | Leistungsdatum, zum Beispiel der Kurstermin (ISO-Datum). `service_to` nur bei mehreren Tagen. Ohne Angabe gilt der Tag der Bestellung |
-| `items[].service_from`, `items[].service_to` | nein | Termin einer einzelnen Position. Er steht in der Positionsbeschreibung als *Leistungsdatum: 01.06.2027* oder *Leistungszeitraum: 12.05.2027 – 14.05.2027*. Fehlt er, gilt der Termin der Bestellung. Das Leistungsdatum der Rechnung ist der früheste Beginn, bei mehreren Tagen mit Ende am spätesten Termin |
+| `service_from`, `service_to` | nein | Leistungsdatum, zum Beispiel der Kurstermin (ISO-Datum). `service_to` nur bei mehreren Tagen, es erscheint im Text der Position. Ohne Angabe gilt der Tag der Bestellung |
+| `items[].service_from`, `items[].service_to` | nein | Termin einer einzelnen Position. Er steht in der Positionsbeschreibung als *Leistungsdatum: 01.06.2027* oder *Leistungszeitraum: 12.05.2027 – 14.05.2027*. Fehlt er, gilt der Termin der Bestellung. Das Leistungsdatum der Rechnung ist der früheste Beginn |
 
 Bei Vorkasse bekommt die Rechnung das eingestellte Zahlungsziel, bei PayPal/Stripe den Hinweis, dass der Betrag bereits beglichen wurde. Die Zahlung selbst ordnest du in Lexware wie gewohnt über den Bankabgleich zu.
 

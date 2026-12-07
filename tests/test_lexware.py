@@ -79,12 +79,13 @@ class BuildInvoice(unittest.TestCase):
         self.assertEqual(payload["shippingConditions"],
                          {"shippingDate": "2027-05-12T00:00:00.000+02:00", "shippingType": "service"})
 
-    def test_service_period_over_several_days(self):
+    def test_multi_day_event_shows_only_the_first_day_as_service_date(self):
         data = dict(BOOKING_PREPAYMENT, service_from="2027-05-12", service_to="2027-05-14")
         payload = build_invoice(parse_order(data), InvoiceSettings())
         self.assertEqual(payload["shippingConditions"], {
-            "shippingDate": "2027-05-12T00:00:00.000+02:00", "shippingEndDate": "2027-05-14T00:00:00.000+02:00",
-            "shippingType": "serviceperiod"})
+            "shippingDate": "2027-05-12T00:00:00.000+02:00", "shippingType": "service"})
+        # Der ganze Zeitraum steht im Text der Position.
+        self.assertIn("Leistungszeitraum: 12.05.2027 – 14.05.2027", payload["lineItems"][0]["description"])
 
     def test_same_day_period_is_a_single_service_date(self):
         data = dict(BOOKING_PREPAYMENT, service_from="2027-05-12", service_to="2027-05-12")
@@ -109,10 +110,9 @@ class BuildInvoice(unittest.TestCase):
         payload = build_invoice(parse_order(data), InvoiceSettings())
         self.assertEqual(payload["lineItems"][0]["description"], "Kurs A\nLeistungszeitraum: 12.05.2027 – 14.05.2027")
         self.assertEqual(payload["lineItems"][1]["description"], "Leistungsdatum: 01.06.2027")
-        # Leistungsdatum der Rechnung: erster Tag, bis zum letzten Termin
+        # Leistungsdatum der Rechnung: nur der erste Tag
         self.assertEqual(payload["shippingConditions"], {
-            "shippingDate": "2027-05-12T00:00:00.000+02:00", "shippingEndDate": "2027-06-01T00:00:00.000+02:00",
-            "shippingType": "serviceperiod"})
+            "shippingDate": "2027-05-12T00:00:00.000+02:00", "shippingType": "service"})
 
     def test_items_fall_back_to_order_period(self):
         data = dict(BOOKING_PREPAYMENT, service_from="2027-05-12", service_to="2027-05-14")

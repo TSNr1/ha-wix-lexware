@@ -49,7 +49,7 @@ class AddressTests(unittest.TestCase):
     def test_multi_line_with_contact_and_email(self):
         b = parse_billing_text("Rechnung bitte an:\n\nExample GmbH\nZ.Hd. Max Beispiel\nmax@example.org\nHauptstr. 25, 41751 Viersen")
         self.assertEqual((b.kind, b.name, b.street, b.zip, b.city), (ADDRESS, "Example GmbH", "Hauptstr. 25", "41751", "Viersen"))
-        self.assertIn("Z.Hd. Max Beispiel", b.note)
+        self.assertIn("Z.Hd. Max Beispiel", b.note)  # erkannt, aber nicht auf die Rechnung übernommen
         self.assertNotIn("@", b.note)
 
     def test_note_without_zip_is_only_a_note(self):
@@ -102,6 +102,13 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual((order.customer.company, order.customer.street, order.customer.zip, order.customer.city),
                          ("Physiotherapie Meyer", "Warnowallee 26", "18107", "Rostock"))
         self.assertIn("Teilnehmer: Erika Muster", order.note)
+        self.assertEqual(order.review, "")
+
+    def test_contact_line_zhd_is_not_put_on_the_invoice(self):
+        text = "Rechnung bitte an:\nExample GmbH\nZ.Hd. Max Beispiel\nHauptstr. 25, 41751 Viersen"
+        order = parse_order(convert(with_billing(text), EVENT)[0])
+        self.assertEqual((order.customer.company, order.customer.street), ("Example GmbH", "Hauptstr. 25"))
+        self.assertNotIn("Z.Hd", order.note)
         self.assertEqual(order.review, "")
 
     def test_note_only_keeps_form_address_and_needs_no_review(self):
