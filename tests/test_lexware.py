@@ -1,0 +1,66 @@
+import unittest
+
+import corepath  # noqa: F401
+from core.lexware import InvoiceSettings, build_invoice
+from core.models import parse_order
+from samples import BOOKING_PREPAYMENT, SHOP_PAYPAL
+
+
+class BuildInvoice(unittest.TestCase):
+    def test_paid_shop_order(self):
+        payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings())
+        self.assertEqual(payload["voucherDate"], "2026-12-07T00:00:00.000+01:00")
+        self.assertEqual(payload["taxConditions"], {"taxType": "gross"})
+        self.assertEqual(payload["paymentConditions"]["paymentTermDuration"], 0)
+        self.assertIn("PayPal", payload["paymentConditions"]["paymentTermLabel"])
+        line = payload["lineItems"][0]
+        self.assertEqual(line["quantity"], 2.0)
+        self.assertEqual(line["unitPrice"], {"currency": "EUR", "taxRatePercentage": 19.0, "grossAmount": 11.9})
+        self.assertEqual(payload["address"], {
+            "name": "Erika Muster", "countryCode": "DE", "street": "Hauptstr. 1", "zip": "31860", "city": "Emmerthal"})
+        self.assertEqual(payload["remark"], "Bestellung 10001")
+
+    def test_prepayment_gets_payment_term_and_company_address(self):
+        payload = build_invoice(parse_order(BOOKING_PREPAYMENT), InvoiceSettings(payment_term_days=10))
+        self.assertEqual(payload["paymentConditions"]["paymentTermDuration"], 10)
+        self.assertIn("10 Tagen", payload["paymentConditions"]["paymentTermLabel"])
+        self.assertEqual(payload["address"]["name"], "Praxis Mustermann GmbH")
+        self.assertEqual(payload["address"]["supplement"], "Max Mustermann")
+        self.assertIn("Rechnung bitte an die Praxis.", payload["remark"])
+        self.assertEqual(payload["lineItems"][0]["description"], "12.–14. Mai")
+
+    def test_naive_timestamp_is_taken_as_berlin_time(self):
+        payload = build_invoice(parse_order(BOOKING_PREPAYMENT), InvoiceSettings())
+        self.assertEqual(payload["voucherDate"], "2026-12-07T00:00:00.000+01:00")
+
+    def test_summer_time_offset(self):
+        data = dict(SHOP_PAYPAL, created="2026-07-01T10:00:00+02:00")
+        payload = build_invoice(parse_order(data), InvoiceSettings())
+        self.assertEqual(payload["voucherDate"], "2026-07-01T00:00:00.000+02:00")
+
+    def test_late_utc_evening_lands_on_the_berlin_day(self):
+        data = dict(SHOP_PAYPAL, created="2026-12-06T23:30:00+00:00")
+        payload = build_invoice(parse_order(data), InvoiceSettings())
+        self.assertEqual(payload["voucherDate"], "2026-12-07T00:00:00.000+01:00")
+
+    def test_vatfree_only_when_enabled_and_all_items_have_rate_zero(self):
+        order = parse_order(BOOKING_PREPAYMENT)
+        off = build_invoice(order, InvoiceSettings())
+        self.assertEqual(off["taxConditions"], {"taxType": "gross"})
+        on = build_invoice(order, InvoiceSettings(vatfree_when_zero=True))
+        self.assertEqual(on["taxConditions"], {"taxType": "vatfree"})
+        self.assertEqual(on["lineItems"][0]["unitPrice"], {"currency": "EUR", "taxRatePercentage": 0.0, "netAmount": 450.0})
+
+        mixed = dict(BOOKING_PREPAYMENT, items=BOOKING_PREPAYMENT["items"] + [
+            {"name": "Buch", "unit_gross": 20, "tax_rate": 7}])
+        self.assertEqual(build_invoice(parse_order(mixed), InvoiceSettings(vatfree_when_zero=True))["taxConditions"],
+                         {"taxType": "gross"})
+
+    def test_prices_are_rounded_to_cents(self):
+        data = dict(SHOP_PAYPAL, items=[{"name": "X", "unit_gross": "9.995", "tax_rate": 19}])
+        payload = build_invoice(parse_order(data), InvoiceSettings())
+        self.assertEqual(payload["lineItems"][0]["unitPrice"]["grossAmount"], 10.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

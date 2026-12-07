@@ -1,0 +1,72 @@
+"""Sensoren: wartende Bestellungen, Fehler und letzte Rechnung."""
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from homeassistant.components.sensor import SensorEntity, SensorEntityDescription, SensorStateClass
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import DOMAIN, SIGNAL_UPDATE
+from .core.ledger import ERROR, PENDING
+from .manager import WixLexwareManager
+
+
+@dataclass(frozen=True, kw_only=True)
+class WixLexwareSensorDescription(SensorEntityDescription):
+    value: Callable[[WixLexwareManager], int | str | None]
+    attrs: Callable[[WixLexwareManager], dict] | None = None
+
+
+SENSORS = (
+    WixLexwareSensorDescription(
+        key="pending_orders", translation_key="pending_orders", state_class=SensorStateClass.MEASUREMENT,
+        value=lambda m: len(m.ledger.in_state(PENDING)),
+        attrs=lambda m: {"orders": [e.key for e in m.ledger.in_state(PENDING)]}),
+    WixLexwareSensorDescription(
+        key="error_orders", translation_key="error_orders", state_class=SensorStateClass.MEASUREMENT,
+        value=lambda m: len(m.ledger.in_state(ERROR)),
+        attrs=lambda m: {"orders": {e.key: e.error for e in m.ledger.in_state(ERROR)}}),
+    WixLexwareSensorDescription(
+        key="last_invoice", translation_key="last_invoice",
+        value=lambda m: (m.ledger.last_invoice().invoice_number if m.ledger.last_invoice() else None),
+        attrs=lambda m: ({"order": m.ledger.last_invoice().key} if m.ledger.last_invoice() else {})),
+)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+    manager: WixLexwareManager = entry.runtime_data
+    async_add_entities(WixLexwareSensor(manager, entry, description) for description in SENSORS)
+
+
+class WixLexwareSensor(SensorEntity):
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    entity_description: WixLexwareSensorDescription
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry, description: WixLexwareSensorDescription) -> None:
+        self._manager = manager
+        self.entity_description = description
+        self._attr_unique_id = f"{entry.entry_id}_{description.key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    @property
+    def native_value(self) -> int | str | None:
+        return self.entity_description.value(self._manager)
+
+    @property
+    def extra_state_attributes(self) -> dict | None:
+        attrs = self.entity_description.attrs
+        return attrs(self._manager) if attrs else None
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_UPDATE, self._refresh))
+
+    @callback
+    def _refresh(self) -> None:
+        self.async_write_ha_state()

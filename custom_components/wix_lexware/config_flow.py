@@ -1,0 +1,104 @@
+"""Einrichtung und Optionen der Wix-Lexware-Integration."""
+from __future__ import annotations
+
+import secrets
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import webhook
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import selector
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.network import NoURLAvailableError
+
+from .const import (
+    CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_VATFREE, CONF_WEBHOOK_ID,
+    DEFAULT_PAYMENT_DAYS, DOMAIN,
+)
+from .core.processor import MODE_APPROVE, MODES
+from .lexware_client import LexwareAuthError, LexwareClient, LexwareError
+
+
+def _notify_services(hass: HomeAssistant) -> list[str]:
+    services = hass.services.async_services_for_domain("notify")
+    return sorted(name for name in services if name.startswith("mobile_app_"))
+
+
+def _webhook_url(hass: HomeAssistant, webhook_id: str) -> str:
+    try:
+        return webhook.async_generate_url(hass, webhook_id)
+    except NoURLAvailableError:
+        return f"/api/webhook/{webhook_id}"
+
+
+def _settings_schema(hass: HomeAssistant, with_key: bool) -> vol.Schema:
+    fields: dict[Any, Any] = {}
+    if with_key:
+        fields[vol.Required(CONF_API_KEY)] = selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+    fields[vol.Required(CONF_MODE, default=MODE_APPROVE)] = selector.SelectSelector(
+        selector.SelectSelectorConfig(options=list(MODES), translation_key="mode",
+                                      mode=selector.SelectSelectorMode.LIST))
+    fields[vol.Required(CONF_PAYMENT_DAYS, default=DEFAULT_PAYMENT_DAYS)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=1, max=90, step=1, mode=selector.NumberSelectorMode.BOX))
+    fields[vol.Required(CONF_VATFREE, default=False)] = selector.BooleanSelector()
+    notify = _notify_services(hass)
+    if notify:
+        fields[vol.Optional(CONF_NOTIFY)] = selector.SelectSelector(
+            selector.SelectSelectorConfig(options=notify, mode=selector.SelectSelectorMode.DROPDOWN))
+    return vol.Schema(fields)
+
+
+class WixLexwareConfigFlow(ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    def __init__(self) -> None:
+        self._data: dict[str, Any] = {}
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            client = LexwareClient(async_get_clientsession(self.hass), user_input[CONF_API_KEY].strip())
+            try:
+                await client.profile()
+            except LexwareAuthError:
+                errors["base"] = "invalid_auth"
+            except LexwareError:
+                errors["base"] = "cannot_connect"
+            else:
+                self._data = {**user_input, CONF_API_KEY: user_input[CONF_API_KEY].strip(),
+                              CONF_PAYMENT_DAYS: int(user_input[CONF_PAYMENT_DAYS]),
+                              CONF_WEBHOOK_ID: webhook.async_generate_id(), CONF_SECRET: secrets.token_urlsafe(32)}
+                return await self.async_step_webhook()
+        return self.async_show_form(
+            step_id="user", data_schema=self.add_suggested_values_to_schema(
+                _settings_schema(self.hass, with_key=True), user_input), errors=errors)
+
+    async def async_step_webhook(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Zeigt Adresse und Geheimnis einmal an, damit sie in Wix eingetragen werden können."""
+        if user_input is not None:
+            return self.async_create_entry(title="Wix → Lexware", data=self._data)
+        return self.async_show_form(
+            step_id="webhook", data_schema=vol.Schema({}),
+            description_placeholders={
+                "url": _webhook_url(self.hass, self._data[CONF_WEBHOOK_ID]), "secret": self._data[CONF_SECRET]})
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return WixLexwareOptionsFlow()
+
+
+class WixLexwareOptionsFlow(OptionsFlow):
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data={**user_input, CONF_PAYMENT_DAYS: int(user_input[CONF_PAYMENT_DAYS])})
+        current = {**self.config_entry.data, **self.config_entry.options}
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(_settings_schema(self.hass, with_key=False), current),
+            description_placeholders={
+                "url": _webhook_url(self.hass, self.config_entry.data[CONF_WEBHOOK_ID]),
+                "secret": self.config_entry.data[CONF_SECRET]})

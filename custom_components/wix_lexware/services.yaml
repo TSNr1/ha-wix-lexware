@@ -1,0 +1,23 @@
+approve_order:
+  fields:
+    order:
+      required: true
+      example: "shop:10001"
+      selector:
+        text:
+
+reject_order:
+  fields:
+    order:
+      required: true
+      example: "shop:10001"
+      selector:
+        text:
+
+retry_order:
+  fields:
+    order:
+      required: true
+      example: "shop:10001"
+      selector:
+        text:

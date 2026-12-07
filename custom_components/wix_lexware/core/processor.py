@@ -1,0 +1,118 @@
+"""Verarbeitet Bestellungen Schritt für Schritt: Rechnung anlegen, Nummer lesen, PDF laden.
+
+Jeder Schritt wird im Ablaufprotokoll festgehalten. Schlägt ein späterer Schritt fehl, legt ein erneuter
+Versuch die Rechnung nicht noch einmal an, sondern macht beim fehlenden Schritt weiter.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Awaitable, Callable, Protocol
+
+from .ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, WORKING, Entry, Ledger
+from .lexware import InvoiceSettings, build_invoice
+from .models import Order, parse_order
+
+_LOGGER = logging.getLogger(__name__)
+
+MODE_AUTO = "auto"        # Rechnung sofort fertigstellen
+MODE_APPROVE = "approve"  # erst in Home Assistant freigeben, dann fertigstellen
+MODE_DRAFT = "draft"      # nur Entwurf in Lexware, Fertigstellung dort von Hand
+MODES = (MODE_AUTO, MODE_APPROVE, MODE_DRAFT)
+
+
+class InvoiceClient(Protocol):
+    async def create_invoice(self, payload: dict, finalize: bool) -> dict: ...
+    async def get_invoice(self, invoice_id: str) -> dict: ...
+    async def get_invoice_pdf(self, invoice_id: str) -> bytes: ...
+
+
+class Processor:
+    def __init__(
+        self, ledger: Ledger, client: InvoiceClient, settings: InvoiceSettings, mode: str,
+        persist: Callable[[], Awaitable[None]],
+        save_pdf: Callable[[str, bytes], Awaitable[str]],
+        notify: Callable[[str, str], Awaitable[None]],
+    ) -> None:
+        self.ledger = ledger
+        self.client = client
+        self.settings = settings
+        self.mode = mode
+        self._persist = persist
+        self._save_pdf = save_pdf
+        self._notify = notify
+        self._lock = asyncio.Lock()
+
+    async def receive(self, order: Order, order_data: dict) -> tuple[Entry, bool]:
+        """Nimmt eine Bestellung an. Bekannte Bestellungen werden nicht noch einmal verarbeitet (neu = False)."""
+        entry, new = self.ledger.register(order, order_data)
+        if not new:
+            return entry, False
+        if self.mode == MODE_APPROVE:
+            entry.set(PENDING)
+            await self._persist()
+            await self._notify(
+                "Neue Bestellung wartet auf Freigabe",
+                f"{order.customer.name}: {len(order.items)} Position(en), {order.key}. "
+                f"Freigeben mit wix_lexware.approve_order.")
+        else:
+            await self._persist()
+        return entry, True
+
+    async def process(self, key: str) -> Entry:
+        """Legt die Rechnung an und führt offene Schritte aus. Fehler landen im Ablaufprotokoll."""
+        async with self._lock:
+            entry = self._entry(key)
+            if entry.state in (INVOICED, DRAFT, REJECTED):
+                return entry
+            entry.set(WORKING)
+            await self._persist()
+            finalize = self.mode != MODE_DRAFT
+            try:
+                if not entry.invoice_id:
+                    order = parse_order(entry.order)
+                    created = await self.client.create_invoice(build_invoice(order, self.settings), finalize)
+                    entry.invoice_id = str(created["id"])
+                    await self._persist()
+                if finalize and not entry.invoice_number:
+                    invoice = await self.client.get_invoice(entry.invoice_id)
+                    entry.invoice_number = str(invoice.get("voucherNumber") or "")
+                    await self._persist()
+                if finalize and not entry.pdf_path:
+                    pdf = await self.client.get_invoice_pdf(entry.invoice_id)
+                    entry.pdf_path = await self._save_pdf(entry.invoice_number or entry.invoice_id, pdf)
+                entry.set(INVOICED if finalize else DRAFT)
+            except Exception as err:  # noqa: BLE001 - jeder Fehler soll im Protokoll landen, nicht den Webhook zerstören
+                _LOGGER.warning("Bestellung %s konnte nicht verarbeitet werden: %s", key, err)
+                entry.set(ERROR, str(err))
+                await self._persist()
+                await self._notify("Rechnung fehlgeschlagen", f"{key}: {err}")
+                return entry
+            await self._persist()
+            return entry
+
+    async def approve(self, key: str) -> Entry:
+        entry = self._entry(key)
+        if entry.state != PENDING:
+            raise ValueError(f"Bestellung {key} wartet nicht auf Freigabe (Zustand: {entry.state})")
+        return await self.process(key)
+
+    async def reject(self, key: str) -> Entry:
+        entry = self._entry(key)
+        if entry.state != PENDING:
+            raise ValueError(f"Bestellung {key} wartet nicht auf Freigabe (Zustand: {entry.state})")
+        entry.set(REJECTED)
+        await self._persist()
+        return entry
+
+    async def retry(self, key: str) -> Entry:
+        entry = self._entry(key)
+        if entry.state != ERROR:
+            raise ValueError(f"Bestellung {key} ist nicht fehlgeschlagen (Zustand: {entry.state})")
+        return await self.process(key)
+
+    def _entry(self, key: str) -> Entry:
+        entry = self.ledger.entries.get(key)
+        if entry is None:
+            raise KeyError(f"Unbekannte Bestellung: {key}")
+        return entry
