@@ -12,6 +12,9 @@ Veranstaltungen und Produkte werden als Artikel in Lexware angelegt und auf den 
 - **Testmodus:** Hier entstehen keine Artikel, denn sie lassen sich in Lexware nicht per Schnittstelle löschen. Gibt es den Artikel schon, wird er verwendet, sonst bleibt es eine freie Position.
 - **Webhook:** Positionen können optional die Felder `article_number` und `article_title` mitbringen. Ohne sie bleibt die Position frei, wie bisher.
 
+- **Gutscheine:** Wix nennt den Ticketpreis vor dem Rabatt und den Rabatt getrennt. Bisher wäre deshalb der volle Preis auf der Rechnung gelandet, obwohl der Kunde weniger bezahlt hat (zum Beispiel 490 € statt 441 € bei einem Gutschein über 49 €). Jetzt steht der reguläre Preis in der Position und darunter eine eigene Zeile "Rabatt (Gutscheincode CARE)" mit negativem Betrag, sodass die Rechnung dem bezahlten Betrag entspricht.
+- **Summenprüfung:** Stimmt die Summe der Rechnungspositionen nicht mit dem Betrag der Wix-Bestellung überein, entsteht nur ein Entwurf, und du wirst benachrichtigt.
+
 ### Geändert
 - **Leistungsdatum:** Im Feld *Leistungsdatum* der Rechnung steht nur noch der erste Tag der Veranstaltung. Bei mehrtägigen Veranstaltungen erschien bisher der ganze Zeitraum dort. Den kompletten Zeitraum (von – bis) nennt weiterhin der Text der Position, zum Beispiel "Leistungszeitraum: 14.01.2027 – 17.01.2027".
 - **Abweichende Rechnungsadresse:** Zusätze wie "Z.Hd. Max Beispiel" aus dem Freitextfeld werden erkannt, aber nicht mehr in die Anmerkung der Rechnung geschrieben. Der Teilnehmer steht weiterhin in der Anmerkung.

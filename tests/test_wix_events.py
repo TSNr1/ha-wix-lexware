@@ -48,6 +48,30 @@ class ArticleNumberTests(unittest.TestCase):
         self.assertNotEqual(make_number("KGG Bonn 01/2027", "Early Bird"), make_number("KGG Bonn 01/2027", "Regulär"))
 
 
+class DiscountTests(unittest.TestCase):
+    def coupon_order(self):
+        discount = {"amount": {"amount": "49.00"}, "afterDiscount": {"amount": "441.00"}, "code": "CARE"}
+        order = raw_order(totalPrice={"amount": "441.00"})
+        order["invoice"] = {"items": [{"name": "Early Bird KGG", "quantity": 1, "price": {"amount": "490.00"},
+                                       "total": {"amount": "490.00"}, "discount": discount}],
+                            "discount": discount, "grandTotal": {"amount": "441.00"}}
+        return order
+
+    def test_coupon_becomes_its_own_negative_line(self):
+        payload, _ = convert(self.coupon_order(), EVENT)
+        self.assertEqual([(i["name"], i["unit_gross"]) for i in payload["items"]],
+                         [("KGG Zertifikat Beispielstadt 01/2027", 490.0), ("Rabatt (Gutscheincode CARE)", -49.0)])
+        order = parse_order(payload)
+        self.assertEqual(order.review, "")
+        self.assertEqual(sum(i.unit_gross * i.quantity for i in order.items), 441)
+
+    def test_total_mismatch_needs_review(self):
+        order = self.coupon_order()
+        order["invoice"]["grandTotal"] = {"amount": "400.00"}
+        payload, _ = convert(order, EVENT)
+        self.assertIn("weicht vom Bestellbetrag", payload["review"])
+
+
 class AddressTests(unittest.TestCase):
     def test_empty_means_none(self):
         self.assertEqual(parse_billing_text("").kind, NONE)

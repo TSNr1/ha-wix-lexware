@@ -52,6 +52,7 @@ class Item:
     service_to: str = ""
     article_number: str = ""  # Artikelnummer in Lexware; leer = freie Position ohne Artikel
     article_title: str = ""    # Bezeichnung des Artikels, sonst der Name der Position
+    discount: bool = False     # Rabattzeile mit negativem Betrag (zum Beispiel Gutschein)
 
 
 @dataclass(frozen=True)
@@ -198,7 +199,8 @@ def parse_order(payload: Any) -> Order:
         tax_rate = _decimal(raw.get("tax_rate"), f"items[{index}].tax_rate")
         if quantity <= 0:
             raise OrderError(f"Position {index}: Menge muss größer als 0 sein")
-        if unit_gross < 0:
+        is_discount = raw.get("discount") is True
+        if unit_gross < 0 and not is_discount:
             raise OrderError(f"Position {index}: Preis darf nicht negativ sein")
         if not 0 <= tax_rate <= 100:
             raise OrderError(f"Position {index}: Steuersatz muss zwischen 0 und 100 liegen")
@@ -207,7 +209,7 @@ def parse_order(payload: Any) -> Order:
             name=_text(raw, "name", required=True), description=_text(raw, "description", limit=1000),
             quantity=quantity, unit_gross=unit_gross, tax_rate=tax_rate, service_from=item_from, service_to=item_to,
             article_number=_text(raw, "article_number", limit=60),
-            article_title=_text(raw, "article_title", limit=255)))
+            article_title=_text(raw, "article_title", limit=255), discount=is_discount))
 
     service_from, service_to = _service_range(payload)
 
