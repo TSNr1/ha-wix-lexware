@@ -27,7 +27,7 @@ from .const import (
     CONF_CLOSING_TEXT,
     TAX_NOTES,
 )
-from .core.ledger import RECEIVED, WORKING, Entry, Ledger
+from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
 from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
@@ -93,6 +93,7 @@ class WixLexwareManager:
             test_mode=bool((stored or {}).get("test_mode", True)),
             test_from=date.fromisoformat(config[CONF_TEST_FROM]) if config.get(CONF_TEST_FROM) else None,
             test_to=date.fromisoformat(config[CONF_TEST_TO]) if config.get(CONF_TEST_TO) else None)
+        await self._reconsider_skipped((stored or {}).get("start_date_applied"))
         webhook.async_register(
             self.hass, DOMAIN, "Wix → Lexware", self.webhook_id, self._handle_webhook, allowed_methods=["POST"])
         # Nach einem Neustart weitermachen, was mittendrin stehen geblieben ist (auch bereits freigegebene Bestellungen).
@@ -100,6 +101,25 @@ class WixLexwareManager:
             self._schedule(entry.key)
         if self.auto_fetch and self.wix is not None:
             self._start_polling()
+
+    async def _reconsider_skipped(self, applied: str | None) -> None:
+        """Wird das Startdatum nach vorn verschoben, werden Bestellungen wieder geprüft, die wegen des alten
+        Startdatums ausgelassen wurden. Ihr Schlüssel wird vergessen, und der nächste Abruf reicht bis zum neuen
+        Startdatum zurück. Ist nicht bekannt, welches Startdatum vorher galt (Einrichtung vor Version 0.6.4), gilt
+        das auch."""
+        assert self.processor is not None
+        start = self.processor.start_date
+        if start is None:
+            return
+        moved_earlier = applied is None or date.fromisoformat(applied) > start
+        if moved_earlier:
+            skipped = [e.key for e in self.ledger.in_state(SKIPPED) if not e.test]
+            for key in skipped:
+                del self.ledger.entries[key]
+            if skipped or applied is not None:
+                self.last_fetch = {source: start.isoformat() for source in self.last_fetch}
+        if moved_earlier or applied != start.isoformat():
+            await self._persist()
 
     def async_unload(self) -> None:
         self._stop_polling()
@@ -135,6 +155,7 @@ class WixLexwareManager:
         await self._store.async_save({
             **self.ledger.dump(), "test_mode": self.test_mode, "auto_fetch": self.auto_fetch,
             "last_fetch": self.last_fetch,
+            "start_date_applied": self.processor.start_date.isoformat() if self.processor and self.processor.start_date else None,
             "last_fetch_at": self.last_fetch_at.isoformat() if self.last_fetch_at else None})
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
 
