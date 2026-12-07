@@ -5,7 +5,7 @@ import logging
 import re
 from typing import Any, Mapping
 
-from .articles import is_install_option, make_shop_number
+from .articles import has_product_code, is_install_option, make_shop_number
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -114,7 +114,8 @@ def convert(order: Mapping[str, Any], payments: list[Mapping[str, Any]] | None) 
         unit = _amount(line.get("priceBeforeDiscounts") or line.get("price"))
         item: dict[str, Any] = {"name": title, "description": detail, "quantity": quantity, "unit_gross": unit, "tax_rate": rate}
         sku = _clean((line.get("physicalProperties") or {}).get("sku"))
-        number_ = sku or make_shop_number(title, options)
+        # Bekannte Produkte folgen dem Schema (die SKUs in Wix tragen teils Endungen I/N für mit/ohne Installation).
+        number_ = make_shop_number(title, options) if (has_product_code(title) or not sku) else sku
         if number_:
             item["article_number"] = number_
             item["article_title"] = (f"{number_} - {title}" + (f" – {detail}" if detail else ""))[:255]

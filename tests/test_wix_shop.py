@@ -149,3 +149,11 @@ class ShopNumbers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SkuVsSchemaTests(unittest.TestCase):
+    def test_bekanntes_produkt_nutzt_schema_statt_sku_mit_endung(self):
+        from core.articles import has_product_code
+        self.assertTrue(has_product_code("TheORG Fallanamnesebogen Obere Extremität"))
+        self.assertEqual(make_shop_number("TheORG Fallanamnesebogen Obere Extremität",
+                                          [("Mitarbeiterzahl", "1-5")]), "OExTO0150")

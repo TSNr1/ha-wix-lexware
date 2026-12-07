@@ -97,6 +97,11 @@ def is_install_option(name: str) -> bool:
     return name.strip().lower().startswith("installation")
 
 
+def has_product_code(product: str) -> bool:
+    """Ob für das Shop-Produkt ein Kürzel nach dem Schema hinterlegt ist."""
+    return " ".join(product.lower().split()) in _CODES
+
+
 def make_shop_number(product: str, options: list[tuple[str, str]]) -> str:
     """Artikelnummer für ein Shop-Produkt in einer Variante, höchstens 18 Zeichen.
 
