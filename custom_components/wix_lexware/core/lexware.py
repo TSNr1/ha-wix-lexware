@@ -87,6 +87,8 @@ def _line(order: Order, item, ref: ArticleRef | None, unit: Decimal, vatfree: bo
     period = "" if item.discount else period_text(*order.item_period(item))  # Rabatte haben keinen Leistungszeitraum
     own = ref.description if ref else ""
     text = own or "\n".join(part for part in (item.description, period) if part)
+    if item.participants and not item.discount:
+        text = "\n".join(part for part in (text, f"Teilnehmer: {item.participants}") if part)
     if item.addon_number and not split:
         text = "\n".join(part for part in (text, "Installationsservice: Ja") if part)  # Artikel fehlt: bleibt im Preis
     if text:

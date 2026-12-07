@@ -148,7 +148,6 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
     if billing.kind == ADDRESS:
         name = company = billing.name
         street, zip_code, city, country = billing.street, billing.zip, billing.city, "DE"
-        notes.append(f"Teilnehmer: {', '.join(guests)}")
         review = [r for r in review if not r.startswith("Adresse im Teilnehmerformular") and not r.startswith("Land")]
     elif billing.kind == NOTE:
         notes.append(f"Hinweis zur Anmeldung: {billing.note}")
@@ -171,6 +170,7 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
         neutral_items.append({
             "name": title or ticket, "description": f"Ticket: {ticket}" if title else "",
             "quantity": item.get("quantity") or 1, "unit_gross": price, "tax_rate": 0,
+            "participants": ", ".join(guests),
             **({"article_number": make_number(title, ticket), "article_title": f"{title} – {ticket}"}
                if title and ticket else {})})
 

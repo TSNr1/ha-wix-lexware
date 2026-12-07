@@ -330,6 +330,24 @@ class ReviewOrders(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(s.client.created[0][1])  # finalize=False
         self.assertEqual((entry.invoice_number, entry.pdf_path, s.saved), ("", "", []))
 
+    async def test_review_creates_no_new_contact_but_still_links_a_known_one(self):
+        s = Setup(MODE_AUTO)
+        entry, _ = await s.receive(self.SAMPLE)
+        await s.processor.process(entry.key)
+        self.assertEqual((s.client.contacts_created, entry.contact_id), ([], ""))
+        s = Setup(MODE_AUTO)
+        s.client.customers = [{"id": "known-1"}]
+        s.client.details = {"known-1": {"emailAddresses": {"business": [SHOP_PAYPAL["customer"]["email"]]}}}
+        entry, _ = await s.receive(self.SAMPLE)
+        await s.processor.process(entry.key)
+        self.assertEqual((s.client.contacts_created, entry.contact_id), ([], "known-1"))
+
+    async def test_clear_order_still_creates_the_new_contact(self):
+        s = Setup(MODE_AUTO)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual(len(s.client.contacts_created), 1)
+
     async def test_review_skips_the_approval_step(self):
         s = Setup(MODE_APPROVE)
         entry, _ = await s.receive(self.SAMPLE)

@@ -113,7 +113,8 @@ class Processor:
                 order = parse_order(entry.order)
                 # Testbestellungen und unklare Bestellungen werden nie fertiggestellt, es bleibt beim Entwurf.
                 if not entry.invoice_id and not entry.contact_id:
-                    entry.contact_id, unclear = await self._resolve_contact(order, create=not entry.test)
+                    # Kunden entstehen nur bei eindeutiger Bestellung: ein Mensch legt sie sonst beim Fertigstellen selbst an.
+                    entry.contact_id, unclear = await self._resolve_contact(order, create=not (entry.test or order.review))
                     if unclear:
                         entry.draft_only = True
                         await self._notify("Rechnungsentwurf bitte prüfen", f"{order.customer.name}, {order.key}: {unclear}. "

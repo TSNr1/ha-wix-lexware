@@ -30,6 +30,16 @@ class BuildInvoice(unittest.TestCase):
         self.assertIn("Leistungszeitraum", lines[0]["description"])
         self.assertNotIn("description", lines[1])
 
+    def test_participants_stand_under_the_ticket_line_but_not_under_a_discount(self):
+        data = dict(BOOKING_PREPAYMENT, service_from="2027-05-12", service_to="2027-05-14")
+        data["items"] = [dict(data["items"][0], participants="Max Mustermann, Eva Muster"),
+                         {"name": "Rabatt (Gutscheincode CARE)", "quantity": 1, "unit_gross": -5, "tax_rate": 0,
+                          "discount": True, "participants": "Max Mustermann"}]
+        lines = build_invoice(parse_order(data), InvoiceSettings())["lineItems"]
+        self.assertTrue(lines[0]["description"].endswith("Teilnehmer: Max Mustermann, Eva Muster"))
+        self.assertIn("Leistungszeitraum", lines[0]["description"])
+        self.assertNotIn("description", lines[1])
+
     def test_prepayment_that_is_already_paid_says_bank_transfer(self):
         paid = {**BOOKING_PREPAYMENT, "payment": {"method": "prepayment", "status": "paid"}}
         label = build_invoice(parse_order(paid), InvoiceSettings())["paymentConditions"]["paymentTermLabel"]
