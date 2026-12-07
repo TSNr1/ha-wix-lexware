@@ -171,8 +171,8 @@
       }
     },
     "import_wix_orders": {
-      "name": "Import Wix ticket orders",
-      "description": "Fetch ticket orders from Wix Events and process them like orders from the webhook. In test mode only drafts are created. Known orders are not processed twice.",
+      "name": "Import Wix orders",
+      "description": "Fetches ticket and shop orders from Wix and processes them like orders from the webhook. In test mode only drafts are created. Orders that are already known are not processed twice.",
       "fields": {
         "since": {
           "name": "From",
@@ -181,6 +181,10 @@
         "until": {
           "name": "Until",
           "description": "Last day, inclusive. Empty for until now."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Which orders: all, tickets only (events) or shop only (shop)."
         }
       }
     }

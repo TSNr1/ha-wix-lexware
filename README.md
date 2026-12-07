@@ -22,6 +22,8 @@ Die Lexware-API kann einen Entwurf nicht nachträglich fertigstellen. Deshalb fi
 
 Trage in der Einrichtung (oder später in den Optionen) einen **Wix-API-Schlüssel** ein. Du legst ihn unter manage.wix.com/account/api-keys an, beschränkt auf deine Website und mit den Berechtigungen für Wix Stores, Wix eCommerce, Wix Bookings und Wix Events. Wix bietet dort nur Pakete mit *Verwalten* an. Die Integration liest damit ausschließlich, behandle den Schlüssel trotzdem wie ein Passwort. Hat dein Konto nur eine Website, findet die Integration die Website-ID selbst, sonst trägst du sie ein.
 
+**Shop-Bestellungen** liest die Integration aus Wix eCommerce. Die Zahlart holt sie aus den Zahlungen der Bestellung (PayPal, Karte oder Offline). Eine offene Bestellung ohne Zahlung gilt als Vorkasse. Jede Variante eines Produkts (zum Beispiel Mitarbeiterzahl 1-5 mit Installationsservice) wird ein eigener Produkt-Artikel in Lexware, mit einer Nummer wie `DOKU-BASI-1-5` (höchstens 18 Zeichen, die Marke am Anfang des Namens fällt weg). Versandkosten über 0 € stehen als eigene Zeile, ein Gutschein als Rabattzeile. Vollständig erstattete Bestellungen bekommen keine Rechnung, teilweise erstattete nur einen Entwurf.
+
 Der Dienst `wix_lexware.fetch_wix_orders` (Entwicklerwerkzeuge → Aktionen) zeigt Bestellungen eines Zeitraums unverändert an. Er legt nichts an und verändert nichts. Mit `source: events` liest er Ticketbestellungen aus Wix Events, mit `summary: true` zeigt er nur Nummer, Datum, Status, Zahlart, Betrag und Positionen ohne Namen und Adressen.
 
 ### Kunden in Lexware
@@ -30,7 +32,7 @@ Jede Rechnung gehört zu einem Kunden in Lexware Office. Die Integration sucht i
 
 ### Ticketbestellungen aus Wix Events übernehmen
 
-`wix_lexware.import_wix_orders` holt die Ticketbestellungen eines Zeitraums und verarbeitet sie wie Bestellungen aus dem Webhook: Testmodus, Testzeitraum, Startdatum und Freigabe gelten unverändert. Bekannte Bestellungen werden nicht doppelt verarbeitet.
+`wix_lexware.import_wix_orders` holt die Ticket- und Shop-Bestellungen eines Zeitraums (`source`: `all`, `events` oder `shop`) und verarbeitet sie wie Bestellungen aus dem Webhook: Testmodus, Testzeitraum, Startdatum und Freigabe gelten unverändert. Bekannte Bestellungen werden nicht doppelt verarbeitet.
 
 - **Übersprungen** werden stornierte, abgelehnte, nicht abgeschlossene und kostenlose Bestellungen.
 - **Zahlart:** `payPal` wird zu PayPal, `offline` zu Vorkasse, jede andere bezahlte Art zu Stripe.
@@ -120,7 +122,7 @@ Alle drei erwarten den Bestellschlüssel (`order`), zum Beispiel `shop:10001`. D
 
 ## Noch offen
 
-- Abbildung der echten Wix-Daten (Booking und Shop über die eCommerce-Bestellung, Events über den eigenen Event-Webhook) auf das neutrale Format, inklusive Steuersätzen je Produkt.
+- Abbildung der Wix-Buchungen (Bookings) auf das neutrale Format. Shop und Events sind fertig.
 - Versand der PDF-Rechnung per Mail an den Kunden (die Lexware-API kann keine Mails verschicken).
 - Kontakte in Lexware anlegen und zuordnen.
 

@@ -2,6 +2,19 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.5.0] - 2026-12-07
+
+Bestellungen aus dem Wix-Shop werden jetzt wie die Event-Tickets in Lexware-Rechnungen verwandelt.
+
+### Neu
+- **Shop-Bestellungen übernehmen:** `wix_lexware.import_wix_orders` holt jetzt auch Bestellungen aus Wix Stores (Voreinstellung `source: all`, alternativ `events` oder `shop`). Bestellungen anderer Wix-Apps (Tickets, Buchungen) werden dabei übergangen, Tickets laufen weiter über den Event-Import.
+- **Zahlart aus den Wix-Zahlungen:** Die Zahlart steht nicht in der Bestellung selbst. Die Integration liest sie aus den Zahlungen: PayPal, Karte (Stripe) oder Offline. Eine offene Bestellung ohne Zahlung gilt als Vorkasse. Kennt die Integration eine Zahlart nicht, entsteht nur ein Entwurf mit dem Rohwert im Hinweis.
+- **Ein Produkt-Artikel je Variante:** Jede Variante (zum Beispiel Mitarbeiterzahl 1-5, Installationsservice Ja) bekommt in Lexware einen eigenen Artikel vom Typ Produkt, mit einer kurzen Nummer wie `DOKU-BASI-1-5` oder `DOK-ALL-ONE-1-5-IN`. Die Marke am Anfang des Namens fällt weg, Wörter werden auf vier Buchstaben gekürzt, bis die Nummer in 18 Zeichen passt. Die gewählten Optionen stehen auf der Rechnung unter dem Produktnamen. Gibt es in Wix eine SKU, ersetzt sie die erzeugte Nummer.
+- **Versand, Gutschein, Erstattung:** Versandkosten über 0 € stehen als eigene Zeile, ein Gutschein als Rabattzeile. Eine vollständig erstattete oder stornierte Bestellung bekommt keine Rechnung, eine teilweise erstattete nur einen Entwurf. Weicht die Summe der Positionen vom Bestellbetrag ab oder weist Wix Steuer aus, entsteht ebenfalls nur ein Entwurf.
+
+### Noch offen
+- Buchungen (Wix Bookings) folgen, sobald es echte Buchungen zum Prüfen gibt.
+
 ## [0.4.3] - 2026-12-07
 
 Die Rabattzeile für einen Gutschein trägt keinen Leistungszeitraum mehr.

@@ -120,6 +120,16 @@ class WixClient:
         found.sort(key=lambda o: o.get("created") or "")
         return found[:limit] if limit else found
 
+    async def list_payments(self, order_ids: list[str]) -> dict[str, list[dict]]:
+        """Zahlungen je Bestellung (Wix eCommerce Order Transactions). Die Zahlart steht nicht in der Bestellung selbst."""
+        result: dict[str, list[dict]] = {}
+        for start in range(0, len(order_ids), 50):
+            data = await self._json("POST", "/ecom/v1/payments/list-by-ids", json={"orderIds": order_ids[start:start + 50]})
+            for entry in data.get("orderTransactions", []):
+                if isinstance(entry, dict) and entry.get("orderId"):
+                    result[str(entry["orderId"])] = [p for p in entry.get("payments", []) if isinstance(p, dict)]
+        return result
+
     async def get_event(self, event_id: str) -> dict | None:
         """Veranstaltung mit Titel und Termin. None, wenn Wix sie nicht liefert (die Bestellung wird dann zum Entwurf)."""
         try:

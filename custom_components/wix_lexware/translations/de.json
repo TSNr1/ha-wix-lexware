@@ -171,8 +171,8 @@
       }
     },
     "import_wix_orders": {
-      "name": "Wix-Ticketbestellungen übernehmen",
-      "description": "Holt Ticketbestellungen aus Wix Events und verarbeitet sie wie Bestellungen aus dem Webhook. Im Testmodus entstehen nur Entwürfe. Bereits bekannte Bestellungen werden nicht doppelt verarbeitet.",
+      "name": "Wix-Bestellungen übernehmen",
+      "description": "Holt Ticket- und Shop-Bestellungen aus Wix und verarbeitet sie wie Bestellungen aus dem Webhook. Im Testmodus entstehen nur Entwürfe. Bereits bekannte Bestellungen werden nicht doppelt verarbeitet.",
       "fields": {
         "since": {
           "name": "Ab",
@@ -181,6 +181,10 @@
         "until": {
           "name": "Bis",
           "description": "Letzter Tag, einschließlich. Leer für bis jetzt."
+        },
+        "source": {
+          "name": "Quelle",
+          "description": "Welche Bestellungen: alle, nur Tickets (events) oder nur Shop (shop)."
         }
       }
     }

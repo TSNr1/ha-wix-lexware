@@ -61,6 +61,46 @@ def make_number(title: str, ticket: str = "") -> str:
     return build()[:MAX_LENGTH]
 
 
+_SHOP_FILLER = _FILLER | {"paket", "set"}
+_YES, _NO = {"ja", "yes"}, {"nein", "no", "keine", "kein", "ohne"}
+
+
+def make_shop_number(product: str, options: list[tuple[str, str]]) -> str:
+    """Artikelnummer für ein Shop-Produkt in einer Variante, höchstens 18 Zeichen.
+
+    Das erste Wort des Produktnamens ist meist die Marke (THEORG) und fällt weg, wenn danach noch Wörter kommen.
+    Es folgen die Produktwörter (auf vier Buchstaben gekürzt, Kürzel in Großbuchstaben bleiben ganz) und die Werte
+    der Optionen. Ein "Ja" wird zum Namen der Option (Installationsservice Ja ergibt INST), ein "Nein" entfällt.
+    Ist die Nummer zu lang, werden zuerst die längsten Wörter gekürzt, zuletzt fallen Produktwörter weg.
+    """
+    tokens = _tokens(product)
+    if len(tokens) > 2:
+        tokens = tokens[1:]
+    words = [(t.upper(), not (t.isupper() or t.isdigit())) for t in tokens if t.lower() not in _SHOP_FILLER]
+    words = [(w[:4], True) if shrink else (w, False) for w, shrink in words]
+    for name, value in options:
+        if value.strip().lower() in _NO:
+            continue
+        source = name if value.strip().lower() in _YES else value
+        words.extend((t.upper()[:4], not t.isdigit()) for t in _tokens(source) if t.lower() not in _SHOP_FILLER)
+    product_count = len([t for t in tokens if t.lower() not in _SHOP_FILLER])
+
+    def build() -> str:
+        return "-".join(w for w, _ in words)
+
+    while len(build()) > MAX_LENGTH and words:
+        shrinkable = [i for i, (w, s) in enumerate(words) if s and len(w) > 2]
+        if shrinkable:
+            i = max(shrinkable, key=lambda k: (len(words[k][0]), k))  # bei Gleichstand zuerst die Optionen
+            words[i] = (words[i][0][:-1], True)
+        elif product_count > 1:
+            words.pop(product_count - 1)
+            product_count -= 1
+        else:
+            words.pop()
+    return build()[:MAX_LENGTH]
+
+
 def new_article(order: Order, item: Item, vatfree: bool) -> dict:
     """Neuer Artikel. Der Preis ist der der ersten Bestellung, auf der Rechnung gilt immer der tatsächliche Preis."""
     price: dict = {"leadingPrice": "NET" if vatfree else "GROSS", "taxRate": int(item.tax_rate)}

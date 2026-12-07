@@ -26,9 +26,10 @@ from .core.ledger import RECEIVED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
 from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
+from .core.wix_shop import convert as convert_shop_order
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
 from .lexware_client import LexwareClient
-from .wix_client import WixClient
+from .wix_client import APP_STORES, WixAuthError, WixClient, WixError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -170,5 +171,41 @@ class WixLexwareManager:
             report.append({"order": number, "result": "angenommen" if new else "schon bekannt", "review": order.review})
         return report
 
+    async def async_import_wix_shop(self, since: datetime, until: datetime | None) -> list[dict]:
+        """Holt Shop-Bestellungen aus Wix eCommerce und gibt sie an die Verarbeitung. Bekannte werden nicht doppelt verarbeitet."""
+        assert self.processor is not None and self.wix is not None
+        raw_orders = [o for o in await self.wix.search_orders(since, until) if _is_shop_order(o)]
+        try:
+            payments = await self.wix.list_payments([str(o["id"]) for o in raw_orders if o.get("id")])
+        except WixAuthError:
+            raise
+        except WixError as err:
+            _LOGGER.warning("Zahlungen nicht lesbar: %s", err)
+            payments = {}
+        report = []
+        for raw in raw_orders:
+            number = str(raw.get("number"))
+            payload, why = convert_shop_order(raw, payments.get(str(raw.get("id"))))
+            if payload is None:
+                report.append({"order": number, "result": f"übersprungen: {why}"})
+                continue
+            try:
+                order = parse_order(payload)
+            except OrderError as err:
+                _LOGGER.warning("Shop-Bestellung %s nicht übernommen: %s", number, err)
+                report.append({"order": number, "result": f"abgewiesen: {err}"})
+                continue
+            entry, new = await self.processor.receive(order, payload)
+            if new and entry.state == RECEIVED:
+                self._schedule(entry.key)
+            report.append({"order": number, "result": "angenommen" if new else "schon bekannt", "review": order.review})
+        return report
+
     def entry_by_key(self, key: str) -> Entry | None:
         return self.ledger.entries.get(key)
+
+
+def _is_shop_order(raw: dict) -> bool:
+    """Bestellungen aus Wix Stores. Ticket- und Buchungsbestellungen laufen über andere Wege."""
+    apps = {(line.get("catalogReference") or {}).get("appId") for line in raw.get("lineItems") or [] if isinstance(line, dict)}
+    return APP_STORES in apps
