@@ -66,7 +66,7 @@ Die Integration holt **nichts selbst aus Wix ab**. Sie bearbeitet nur, was Wix i
 - Maßgeblich ist der Tag, an dem die Bestellung **aufgegeben** wurde (in der Zeitzone von Home Assistant), nicht der Zahlungstag. Der Starttag selbst zählt mit.
 - Im **Testmodus** gilt das Startdatum nicht, sondern der Testzeitraum (siehe oben); das Startdatum wirkt erst, wenn du den Testmodus ausschaltest.
 - Das Startdatum ist mit **heute** vorbelegt. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast.
-- Eine ignorierte Bestellung bekommt keine Rechnung und keine Benachrichtigung. Wix erhält trotzdem die Antwort 200 (`"status": "skipped"`), damit es die Meldung nicht wiederholt. Gespeichert wird nur ihr Schlüssel, keine Kundendaten.
+- Eine ignorierte Bestellung bekommt keine Rechnung und keine Benachrichtigung. Wix erhält trotzdem die Antwort 200 (`"status": "skipped"`), damit es die Meldung nicht wiederholt. Gespeichert wird nur ihr Schlüssel, keine Kundendaten. Verschiebst du das Startdatum später nach vorn, werden solche Bestellungen beim nächsten Start wieder geprüft; der nächste Abruf holt sie nach.
 - Ein späteres Ändern des Datums holt bereits ignorierte Bestellungen **nicht** nach.
 - Die Integration vergleicht nicht mit bestehenden Rechnungen in Lexware. Das Startdatum ist die Grenze zwischen "von Hand" und "automatisch". Liegt am Starttag schon eine handgemachte Rechnung, beginne einen Tag später oder nutze zuerst die Freigabe.
 

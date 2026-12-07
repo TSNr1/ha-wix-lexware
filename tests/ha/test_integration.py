@@ -630,3 +630,31 @@ async def test_auto_fetch_state_survives_a_restart(hass, aioclient_mock, hass_st
     hass_storage[STORAGE]["data"]["auto_fetch"] = True
     entry = await _setup_with_wix(hass, aioclient_mock)
     assert entry.runtime_data.auto_fetch
+
+
+async def test_moving_the_start_date_earlier_checks_skipped_orders_again(hass, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, False)
+    data = hass_storage[STORAGE]["data"]
+    data["start_date_applied"] = "2026-12-05"
+    data["last_fetch"] = {"shop": "2026-12-07", "events": "2026-12-07"}
+    data["orders"] = {
+        "events:AAAA": {"key": "events:AAAA", "order": {}, "state": "skipped", "error": "vor dem Startdatum"},
+        "events:BBBB": {"key": "events:BBBB", "order": {}, "state": "draft", "invoice_id": "d-1"},
+        "events:TEST": {"key": "events:TEST", "order": {}, "state": "skipped", "test": True}}
+    entry = await _setup_with_wix(hass, aioclient_mock, start_date="2026-12-01")
+    manager = entry.runtime_data
+    assert set(manager.ledger.entries) == {"events:BBBB", "events:TEST"}  # ausgelassene Bestellung wird neu geprüft
+    assert manager.last_fetch == {"shop": "2026-12-01", "events": "2026-12-01"}
+    assert hass_storage[STORAGE]["data"]["start_date_applied"] == "2026-12-01"
+
+
+async def test_a_later_start_date_keeps_everything(hass, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, False)
+    data = hass_storage[STORAGE]["data"]
+    data["start_date_applied"] = "2026-12-01"
+    data["last_fetch"] = {"shop": "2026-12-07"}
+    data["orders"] = {"events:AAAA": {"key": "events:AAAA", "order": {}, "state": "skipped", "error": "x"}}
+    entry = await _setup_with_wix(hass, aioclient_mock, start_date="2026-12-05")
+    assert set(entry.runtime_data.ledger.entries) == {"events:AAAA"}
+    assert entry.runtime_data.last_fetch == {"shop": "2026-12-07"}
+    assert hass_storage[STORAGE]["data"]["start_date_applied"] == "2026-12-05"

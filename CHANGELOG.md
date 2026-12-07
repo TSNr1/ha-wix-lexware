@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.6.4] - 2026-12-07
+
+Wer das Startdatum nach vorn verschiebt, bekommt die dadurch frei gewordenen Bestellungen wieder angezeigt.
+
+### Behoben
+- **Startdatum nach vorn verschoben:** Bestellungen, die wegen des alten Startdatums ausgelassen wurden, blieben bisher für immer ausgelassen, auch wenn das Startdatum danach früher gesetzt wurde. Der Abruf meldete sie als „schon bekannt“, und es entstand weder ein Entwurf noch eine Rechnung noch eine Benachrichtigung. Jetzt vergisst die Integration beim Start solche ausgelassenen Bestellungen und setzt den letzten Abruf auf das neue Startdatum zurück. Der nächste Abruf (Button oder automatisch) reicht dann bis zum neuen Startdatum zurück und verarbeitet sie. Das gilt auch einmalig nach dem Update auf diese Version, weil das vorherige Startdatum bisher nicht gespeichert wurde. Bestellungen mit Rechnung oder Entwurf bleiben unberührt, und ein späteres Startdatum ändert nichts.
+
 ## [0.6.3] - 2026-12-07
 
 Abweichende Rechnungsadressen werden sicherer erkannt, und eine angegebene E-Mail-Adresse landet beim neuen Kunden in Lexware.
