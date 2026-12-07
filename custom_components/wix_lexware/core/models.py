@@ -60,6 +60,8 @@ class Order:
     customer: Customer
     items: tuple[Item, ...]
     note: str = ""
+    service_from: str = ""  # Leistungsdatum (z. B. Kurstermin), ISO-Datum
+    service_to: str = ""    # Ende des Leistungszeitraums, wenn er über mehrere Tage geht
 
     @property
     def key(self) -> str:
@@ -93,6 +95,17 @@ def _decimal(value: Any, field: str) -> Decimal:
     if not number.is_finite():
         raise OrderError(f"Feld {field} muss eine Zahl sein")
     return number
+
+
+def _service_day(value: Any, field: str) -> str:
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str):
+        raise OrderError(f"Feld {field} muss ein Datum sein")
+    try:
+        return datetime.fromisoformat(value.strip()).date().isoformat()
+    except ValueError as err:
+        raise OrderError(f"Feld {field} ist kein ISO-Datum") from err
 
 
 def _mapping(data: Mapping[str, Any], field: str) -> Mapping[str, Any]:
@@ -161,6 +174,14 @@ def parse_order(payload: Any) -> Order:
             name=_text(raw, "name", required=True), description=_text(raw, "description", limit=1000),
             quantity=quantity, unit_gross=unit_gross, tax_rate=tax_rate))
 
+    service_from = _service_day(payload.get("service_from"), "service_from")
+    service_to = _service_day(payload.get("service_to"), "service_to")
+    if service_to and not service_from:
+        raise OrderError("service_to braucht service_from")
+    if service_to and service_to < service_from:
+        raise OrderError("service_to liegt vor service_from")
+
     return Order(
         source=source, order_id=order_id, created=created, payment_method=method, paid=status == "paid",
-        customer=customer, items=tuple(items), note=_text(payload, "note", limit=1000))
+        customer=customer, items=tuple(items), note=_text(payload, "note", limit=1000),
+        service_from=service_from, service_to=service_to)

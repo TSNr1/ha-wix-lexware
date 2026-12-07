@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_VATFREE,
-    CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DOMAIN,
+    CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DOMAIN, TAX_NOTES,
 )
 from .core.processor import MODE_APPROVE, MODES
 from .lexware_client import LexwareAuthError, LexwareClient, LexwareError
@@ -46,7 +46,9 @@ def _settings_schema(hass: HomeAssistant, with_key: bool) -> vol.Schema:
                                       mode=selector.SelectSelectorMode.LIST))
     fields[vol.Required(CONF_PAYMENT_DAYS, default=DEFAULT_PAYMENT_DAYS)] = selector.NumberSelector(
         selector.NumberSelectorConfig(min=1, max=90, step=1, mode=selector.NumberSelectorMode.BOX))
-    fields[vol.Required(CONF_VATFREE, default=False)] = selector.BooleanSelector()
+    fields[vol.Required(CONF_VATFREE, default=True)] = selector.BooleanSelector()
+    for key, default in TAX_NOTES.values():
+        fields[vol.Optional(key, default=default)] = selector.TextSelector()
     notify = _notify_services(hass)
     if notify:
         fields[vol.Optional(CONF_NOTIFY)] = selector.SelectSelector(

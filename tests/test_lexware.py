@@ -5,6 +5,8 @@ from core.lexware import InvoiceSettings, build_invoice
 from core.models import parse_order
 from samples import BOOKING_PREPAYMENT, SHOP_PAYPAL
 
+NOTES = {"booking": "Steuerfrei nach § 4 Nr. 21 a) bb) UStG.", "shop": "Gemäß § 19 UStG keine Umsatzsteuer."}
+
 
 class BuildInvoice(unittest.TestCase):
     def test_paid_shop_order(self):
@@ -60,6 +62,44 @@ class BuildInvoice(unittest.TestCase):
         data = dict(SHOP_PAYPAL, items=[{"name": "X", "unit_gross": "9.995", "tax_rate": 19}])
         payload = build_invoice(parse_order(data), InvoiceSettings())
         self.assertEqual(payload["lineItems"][0]["unitPrice"]["grossAmount"], 10.0)
+
+    def test_service_date_defaults_to_order_day(self):
+        payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings())
+        self.assertEqual(payload["shippingConditions"],
+                         {"shippingDate": "2026-12-07T00:00:00.000+01:00", "shippingType": "service"})
+
+    def test_service_date_from_event(self):
+        data = dict(BOOKING_PREPAYMENT, service_from="2027-05-12")
+        payload = build_invoice(parse_order(data), InvoiceSettings())
+        self.assertEqual(payload["shippingConditions"],
+                         {"shippingDate": "2027-05-12T00:00:00.000+02:00", "shippingType": "service"})
+
+    def test_service_period_over_several_days(self):
+        data = dict(BOOKING_PREPAYMENT, service_from="2027-05-12", service_to="2027-05-14")
+        payload = build_invoice(parse_order(data), InvoiceSettings())
+        self.assertEqual(payload["shippingConditions"], {
+            "shippingDate": "2027-05-12T00:00:00.000+02:00", "shippingEndDate": "2027-05-14T00:00:00.000+02:00",
+            "shippingType": "serviceperiod"})
+
+    def test_same_day_period_is_a_single_service_date(self):
+        data = dict(BOOKING_PREPAYMENT, service_from="2027-05-12", service_to="2027-05-12")
+        shipping = build_invoice(parse_order(data), InvoiceSettings())["shippingConditions"]
+        self.assertEqual(shipping["shippingType"], "service")
+        self.assertNotIn("shippingEndDate", shipping)
+
+    def test_tax_note_depends_on_source(self):
+        settings = InvoiceSettings(tax_notes=NOTES)
+        booking = build_invoice(parse_order(BOOKING_PREPAYMENT), settings)["remark"]
+        shop = build_invoice(parse_order(SHOP_PAYPAL), settings)["remark"]
+        events = build_invoice(parse_order(dict(SHOP_PAYPAL, source="events")), settings)["remark"]
+        self.assertTrue(booking.endswith("Steuerfrei nach § 4 Nr. 21 a) bb) UStG."))
+        self.assertTrue(shop.endswith("Gemäß § 19 UStG keine Umsatzsteuer."))
+        self.assertNotIn("UStG", events)  # für Events ist hier keiner hinterlegt
+        self.assertIn("Rechnung bitte an die Praxis.", booking)
+
+    def test_empty_tax_note_adds_nothing(self):
+        payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings(tax_notes={"shop": "  "}))
+        self.assertEqual(payload["remark"], "Bestellung 10001")
 
 
 if __name__ == "__main__":

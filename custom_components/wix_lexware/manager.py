@@ -20,6 +20,7 @@ from homeassistant.helpers.storage import Store
 from .const import (
     CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_VATFREE,
     CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DOMAIN, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
+    TAX_NOTES,
 )
 from .core.ledger import RECEIVED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
@@ -39,6 +40,11 @@ class WixLexwareManager:
         self.processor: Processor | None = None
 
     @property
+    def test_mode(self) -> bool:
+        """Testmodus: nur Entwürfe. Ohne gespeicherten Wert ist er an, damit nichts versehentlich echt entsteht."""
+        return self.processor.test_mode if self.processor else True
+
+    @property
     def _config(self) -> dict[str, Any]:
         return {**self.entry.data, **self.entry.options}
 
@@ -48,22 +54,24 @@ class WixLexwareManager:
 
     async def async_setup(self) -> None:
         config = self._config
-        self.ledger = Ledger(await self._store.async_load())
+        stored = await self._store.async_load()
+        self.ledger = Ledger(stored)
         client = LexwareClient(async_get_clientsession(self.hass), config[CONF_API_KEY])
         settings = InvoiceSettings(
             payment_term_days=int(config.get(CONF_PAYMENT_DAYS, DEFAULT_PAYMENT_DAYS)),
             vatfree_when_zero=bool(config.get(CONF_VATFREE, False)),
-            timezone=self.hass.config.time_zone)
+            timezone=self.hass.config.time_zone,
+            tax_notes={source: config.get(key, default) for source, (key, default) in TAX_NOTES.items()})
         self.processor = Processor(
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
             persist=self._persist, save_pdf=self._save_pdf, notify=self._notify,
-            start_date=date.fromisoformat(config[CONF_START_DATE]) if config.get(CONF_START_DATE) else None)
+            start_date=date.fromisoformat(config[CONF_START_DATE]) if config.get(CONF_START_DATE) else None,
+            test_mode=bool((stored or {}).get("test_mode", True)))
         webhook.async_register(
             self.hass, DOMAIN, "Wix → Lexware", self.webhook_id, self._handle_webhook, allowed_methods=["POST"])
-        # Nach einem Neustart weitermachen, was mittendrin stehen geblieben ist.
-        if config.get(CONF_MODE, MODE_AUTO) != MODE_APPROVE:
-            for entry in [*self.ledger.in_state(RECEIVED), *self.ledger.in_state(WORKING)]:
-                self._schedule(entry.key)
+        # Nach einem Neustart weitermachen, was mittendrin stehen geblieben ist (auch bereits freigegebene Bestellungen).
+        for entry in [*self.ledger.in_state(RECEIVED), *self.ledger.in_state(WORKING)]:
+            self._schedule(entry.key)
 
     def async_unload(self) -> None:
         webhook.async_unregister(self.hass, self.webhook_id)
@@ -85,7 +93,7 @@ class WixLexwareManager:
             return web.json_response({"error": str(err)}, status=422)
         assert self.processor is not None
         entry, new = await self.processor.receive(order, payload)
-        if new and entry.state == RECEIVED and self._config.get(CONF_MODE, MODE_AUTO) != MODE_APPROVE:
+        if new and entry.state == RECEIVED:
             self._schedule(entry.key)
         return web.json_response({"status": entry.state, "duplicate": not new})
 
@@ -95,7 +103,7 @@ class WixLexwareManager:
             self.hass, self.processor.process(key), f"{DOMAIN}_process_{key}")
 
     async def _persist(self) -> None:
-        await self._store.async_save(self.ledger.dump())
+        await self._store.async_save({**self.ledger.dump(), "test_mode": self.test_mode})
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
 
     async def _save_pdf(self, name: str, data: bytes) -> str:
@@ -119,6 +127,13 @@ class WixLexwareManager:
                     "notify", service, {"title": title, "message": message}, blocking=True)
             except Exception:  # noqa: BLE001 - eine kaputte Benachrichtigung darf die Rechnung nicht aufhalten
                 _LOGGER.warning("Benachrichtigung über notify.%s fehlgeschlagen", service)
+
+    async def async_set_test_mode(self, on: bool) -> None:
+        assert self.processor is not None
+        forgotten = await self.processor.set_test_mode(on)
+        if not on:
+            extra = f" {len(forgotten)} Testbestellung(en) wurden vergessen; die Entwürfe in Lexware kannst du löschen." if forgotten else ""
+            await self._notify("Testmodus aus", f"Ab jetzt entstehen echte Rechnungen.{extra}")
 
     def entry_by_key(self, key: str) -> Entry | None:
         return self.ledger.entries.get(key)

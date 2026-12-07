@@ -10,12 +10,18 @@
           "mode": "Ablauf",
           "payment_term_days": "Zahlungsziel bei Vorkasse (Tage)",
           "vatfree_when_zero": "Rechnungen ohne Umsatzsteuer ausstellen, wenn alle Positionen 0 % haben",
-          "notify_service": "Benachrichtigung aufs Handy"
+          "notify_service": "Benachrichtigung aufs Handy",
+          "tax_note_booking": "Steuerhinweis für Buchungen",
+          "tax_note_events": "Steuerhinweis für Events",
+          "tax_note_shop": "Steuerhinweis für Shop-Käufe"
         },
         "data_description": {
-          "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast.",
+          "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt das Startdatum nicht.",
           "mode": "Bei der Freigabe in Home Assistant prüfst du jede Bestellung, bevor die Rechnung entsteht. Ein Lexware-Entwurf kann nur in Lexware selbst fertiggestellt werden.",
-          "vatfree_when_zero": "Frage vorher deinen Steuerberater, welche Leistungen steuerfrei sind."
+          "vatfree_when_zero": "Frage vorher deinen Steuerberater, welche Leistungen steuerfrei sind.",
+          "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater."
         }
       },
       "webhook": {
@@ -41,10 +47,16 @@
           "mode": "Ablauf",
           "payment_term_days": "Zahlungsziel bei Vorkasse (Tage)",
           "vatfree_when_zero": "Rechnungen ohne Umsatzsteuer ausstellen, wenn alle Positionen 0 % haben",
-          "notify_service": "Benachrichtigung aufs Handy"
+          "notify_service": "Benachrichtigung aufs Handy",
+          "tax_note_booking": "Steuerhinweis für Buchungen",
+          "tax_note_events": "Steuerhinweis für Events",
+          "tax_note_shop": "Steuerhinweis für Shop-Käufe"
         },
         "data_description": {
-          "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums."
+          "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt das Startdatum nicht.",
+          "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater."
         }
       }
     }
@@ -53,33 +65,58 @@
     "mode": {
       "options": {
         "auto": "Automatisch: Rechnung sofort fertigstellen",
-        "approve": "Freigabe in Home Assistant, dann fertigstellen",
-        "draft": "Nur Entwurf in Lexware anlegen"
+        "approve": "Freigabe in Home Assistant, dann fertigstellen"
       }
     }
   },
   "entity": {
     "sensor": {
-      "pending_orders": {"name": "Bestellungen zur Freigabe"},
-      "error_orders": {"name": "Fehlgeschlagene Bestellungen"},
-      "last_invoice": {"name": "Letzte Rechnung"}
+      "pending_orders": {
+        "name": "Bestellungen zur Freigabe"
+      },
+      "error_orders": {
+        "name": "Fehlgeschlagene Bestellungen"
+      },
+      "last_invoice": {
+        "name": "Letzte Rechnung"
+      }
+    },
+    "switch": {
+      "test_mode": {
+        "name": "Testmodus"
+      }
     }
   },
   "services": {
     "approve_order": {
       "name": "Bestellung freigeben",
       "description": "Gibt eine wartende Bestellung frei. Danach entsteht die Rechnung in Lexware.",
-      "fields": {"order": {"name": "Bestellung", "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."}}
+      "fields": {
+        "order": {
+          "name": "Bestellung",
+          "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."
+        }
+      }
     },
     "reject_order": {
       "name": "Bestellung ablehnen",
       "description": "Lehnt eine wartende Bestellung ab. Es entsteht keine Rechnung.",
-      "fields": {"order": {"name": "Bestellung", "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."}}
+      "fields": {
+        "order": {
+          "name": "Bestellung",
+          "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."
+        }
+      }
     },
     "retry_order": {
       "name": "Fehlgeschlagene Bestellung wiederholen",
       "description": "Macht bei einer fehlgeschlagenen Bestellung dort weiter, wo es gehakt hat. Eine schon angelegte Rechnung wird nicht doppelt erstellt.",
-      "fields": {"order": {"name": "Bestellung", "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."}}
+      "fields": {
+        "order": {
+          "name": "Bestellung",
+          "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."
+        }
+      }
     }
   }
 }

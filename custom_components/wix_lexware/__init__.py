@@ -11,7 +11,7 @@ from homeassistant.helpers import config_validation as cv
 from .const import DOMAIN
 from .manager import WixLexwareManager
 
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "switch"]
 SERVICE_APPROVE = "approve_order"
 SERVICE_REJECT = "reject_order"
 SERVICE_RETRY = "retry_order"

@@ -10,12 +10,18 @@
           "mode": "Workflow",
           "payment_term_days": "Payment term for prepayment (days)",
           "vatfree_when_zero": "Issue invoices without VAT when all items are at 0 %",
-          "notify_service": "Phone notification"
+          "notify_service": "Phone notification",
+          "tax_note_booking": "Tax note for bookings",
+          "tax_note_events": "Tax note for events",
+          "tax_note_shop": "Tax note for shop purchases"
         },
         "data_description": {
-          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware.",
+          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the start date does not apply.",
           "mode": "With approval in Home Assistant you check each order before the invoice is created. A Lexware draft can only be finalized in Lexware itself.",
-          "vatfree_when_zero": "Ask your tax advisor first which services are VAT-exempt."
+          "vatfree_when_zero": "Ask your tax advisor first which services are VAT-exempt.",
+          "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor."
         }
       },
       "webhook": {
@@ -41,10 +47,16 @@
           "mode": "Workflow",
           "payment_term_days": "Payment term for prepayment (days)",
           "vatfree_when_zero": "Issue invoices without VAT when all items are at 0 %",
-          "notify_service": "Phone notification"
+          "notify_service": "Phone notification",
+          "tax_note_booking": "Tax note for bookings",
+          "tax_note_events": "Tax note for events",
+          "tax_note_shop": "Tax note for shop purchases"
         },
         "data_description": {
-          "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date."
+          "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the start date does not apply.",
+          "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor."
         }
       }
     }
@@ -53,33 +65,58 @@
     "mode": {
       "options": {
         "auto": "Automatic: finalize the invoice right away",
-        "approve": "Approve in Home Assistant, then finalize",
-        "draft": "Only create a draft in Lexware"
+        "approve": "Approve in Home Assistant, then finalize"
       }
     }
   },
   "entity": {
     "sensor": {
-      "pending_orders": {"name": "Orders awaiting approval"},
-      "error_orders": {"name": "Failed orders"},
-      "last_invoice": {"name": "Last invoice"}
+      "pending_orders": {
+        "name": "Orders awaiting approval"
+      },
+      "error_orders": {
+        "name": "Failed orders"
+      },
+      "last_invoice": {
+        "name": "Last invoice"
+      }
+    },
+    "switch": {
+      "test_mode": {
+        "name": "Test mode"
+      }
     }
   },
   "services": {
     "approve_order": {
       "name": "Approve order",
       "description": "Approves a waiting order. The invoice is then created in Lexware.",
-      "fields": {"order": {"name": "Order", "description": "Key of the order, for example shop:10001."}}
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example shop:10001."
+        }
+      }
     },
     "reject_order": {
       "name": "Reject order",
       "description": "Rejects a waiting order. No invoice is created.",
-      "fields": {"order": {"name": "Order", "description": "Key of the order, for example shop:10001."}}
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example shop:10001."
+        }
+      }
     },
     "retry_order": {
       "name": "Retry failed order",
       "description": "Continues a failed order where it stopped. An invoice that already exists is not created twice.",
-      "fields": {"order": {"name": "Order", "description": "Key of the order, for example shop:10001."}}
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example shop:10001."
+        }
+      }
     }
   }
 }

@@ -18,8 +18,7 @@ _LOGGER = logging.getLogger(__name__)
 
 MODE_AUTO = "auto"        # Rechnung sofort fertigstellen
 MODE_APPROVE = "approve"  # erst in Home Assistant freigeben, dann fertigstellen
-MODE_DRAFT = "draft"      # nur Entwurf in Lexware, Fertigstellung dort von Hand
-MODES = (MODE_AUTO, MODE_APPROVE, MODE_DRAFT)
+MODES = (MODE_AUTO, MODE_APPROVE)
 
 
 class InvoiceClient(Protocol):
@@ -35,12 +34,14 @@ class Processor:
         save_pdf: Callable[[str, bytes], Awaitable[str]],
         notify: Callable[[str, str], Awaitable[None]],
         start_date: date | None = None,
+        test_mode: bool = False,
     ) -> None:
         self.ledger = ledger
         self.client = client
         self.settings = settings
         self.mode = mode
         self.start_date = start_date
+        self.test_mode = test_mode
         self._persist = persist
         self._save_pdf = save_pdf
         self._notify = notify
@@ -51,6 +52,11 @@ class Processor:
         entry, new = self.ledger.register(order, order_data)
         if not new:
             return entry, False
+        if self.test_mode:
+            # Testmodus: nur Entwurf, ohne Freigabe und ohne Startdatum. Entwürfe lassen sich in Lexware löschen.
+            entry.test = True
+            await self._persist()
+            return entry, True
         day = local_day(order.created, self.settings.timezone)
         if self.start_date is not None and day < self.start_date:
             # Vor dem Startdatum: schon von Hand erledigt oder bewusst ausgelassen. Nur der Schlüssel bleibt,
@@ -78,7 +84,7 @@ class Processor:
                 return entry
             entry.set(WORKING)
             await self._persist()
-            finalize = self.mode != MODE_DRAFT
+            finalize = not entry.test  # Testbestellungen werden nie fertiggestellt
             try:
                 if not entry.invoice_id:
                     order = parse_order(entry.order)
@@ -101,6 +107,13 @@ class Processor:
                 return entry
             await self._persist()
             return entry
+
+    async def set_test_mode(self, on: bool) -> list[str]:
+        """Schaltet den Testmodus um. Beim Ausschalten werden die Testbestellungen vergessen (Schlüssel kommen zurück)."""
+        self.test_mode = on
+        forgotten = [] if on else self.ledger.forget_test_entries()
+        await self._persist()
+        return forgotten
 
     async def approve(self, key: str) -> Entry:
         entry = self._entry(key)

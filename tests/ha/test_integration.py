@@ -32,18 +32,36 @@ def _lexware(aioclient_mock):
     aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
 
 
-def _state(hass, entry, key):
-    """Sensor über seine feste ID suchen, denn der Anzeigename hängt von der Sprache ab."""
+def _entity_id(hass, entry, key, platform="sensor"):
+    """Entität über ihre feste ID suchen, denn der Anzeigename hängt von der Sprache ab."""
     from homeassistant.helpers import entity_registry as er
 
-    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}")
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}")
     assert entity_id, key
-    return hass.states.get(entity_id)
+    return entity_id
+
+
+def _state(hass, entry, key, platform="sensor"):
+    return hass.states.get(_entity_id(hass, entry, key, platform))
+
+
+STORAGE = "wix_lexware.orders"
+
+
+def _set_test_mode(hass_storage, on):
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE,
+                             "data": {"orders": {}, "test_mode": on}}
 
 
 async def _post(client, payload, secret=SECRET):
     headers = {"X-Webhook-Secret": secret} if secret is not None else {}
     return await client.post(f"/api/webhook/{WEBHOOK_ID}", json=payload, headers=headers)
+
+
+@pytest.fixture(autouse=True)
+def _live_by_default(hass_storage):
+    """Die meisten Tests prüfen den echten Betrieb, also Testmodus aus."""
+    _set_test_mode(hass_storage, False)
 
 
 @pytest.fixture(autouse=True)
@@ -149,17 +167,52 @@ async def test_auto_mode_runs_in_background_and_failed_pdf_can_be_retried(hass, 
     assert [c for c in aioclient_mock.mock_calls if c[0] == "POST"] == []  # keine zweite Rechnung
 
 
-async def test_draft_mode_creates_only_a_draft(hass, hass_client_no_auth, aioclient_mock):
+async def test_test_mode_creates_only_a_draft_and_ignores_start_date(hass, hass_client_no_auth, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
     _lexware(aioclient_mock)
-    entry = _entry("draft")
+    entry = _entry("approve", start_date="2026-12-08")  # SHOP_PAYPAL ist vom 7.12., dazu Freigabe-Ablauf
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert _state(hass, entry, "test_mode", "switch").state == "on"
+    client = await hass_client_no_auth()
+    await _post(client, SHOP_PAYPAL)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
+    assert len(posts) == 1 and "finalize" not in str(posts[0][1])  # Entwurf
+    assert [c for c in aioclient_mock.mock_calls if c[0] == "GET"] == []  # keine Nummer, kein PDF
+
+
+async def test_test_mode_is_on_by_default(hass, hass_storage, aioclient_mock):
+    hass_storage.pop(STORAGE, None)  # frische Installation
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert _state(hass, entry, "test_mode", "switch").state == "on"
+
+
+async def test_switching_test_mode_off_goes_live_and_forgets_test_orders(hass, hass_client_no_auth, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    _lexware(aioclient_mock)
+    entry = _entry("auto")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     client = await hass_client_no_auth()
     await _post(client, SHOP_PAYPAL)
     await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass_storage[STORAGE]["data"]["orders"]["shop:10001"]["test"] is True
+
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": _entity_id(hass, entry, "test_mode", "switch")}, blocking=True)
+    assert _state(hass, entry, "test_mode", "switch").state == "off"
+    assert hass_storage[STORAGE]["data"]["orders"] == {}
+    assert hass_storage[STORAGE]["data"]["test_mode"] is False
+
+    aioclient_mock.clear_requests()
+    _lexware(aioclient_mock)
+    assert (await (await _post(client, SHOP_PAYPAL)).json())["duplicate"] is False
+    await hass.async_block_till_done(wait_background_tasks=True)
     posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
-    assert len(posts) == 1 and posts[0][1].query_string == ""
-    assert [c for c in aioclient_mock.mock_calls if c[0] == "GET"] == []
+    assert len(posts) == 1 and "finalize=true" in str(posts[0][1])
 
 
 async def test_orders_before_the_start_date_are_ignored(hass, hass_client_no_auth, aioclient_mock):

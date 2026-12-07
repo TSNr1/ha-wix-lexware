@@ -6,7 +6,7 @@ from datetime import date
 from core.ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, Ledger
 from core.lexware import InvoiceSettings
 from core.models import parse_order
-from core.processor import MODE_APPROVE, MODE_AUTO, MODE_DRAFT, Processor
+from core.processor import MODE_APPROVE, MODE_AUTO, Processor
 from samples import BOOKING_PREPAYMENT, SHOP_PAYPAL
 
 
@@ -34,7 +34,7 @@ class FakeClient:
 
 
 class Setup:
-    def __init__(self, mode, stored=None, start_date=None):
+    def __init__(self, mode, stored=None, start_date=None, test_mode=False):
         self.client = FakeClient()
         self.saved = []
         self.persisted = 0
@@ -42,7 +42,7 @@ class Setup:
         self.ledger = Ledger(stored)
         self.processor = Processor(
             self.ledger, self.client, InvoiceSettings(), mode, self._persist, self._save_pdf, self._notify,
-            start_date=start_date)
+            start_date=start_date, test_mode=test_mode)
 
     async def _persist(self):
         self.persisted += 1
@@ -149,14 +149,58 @@ class ApproveMode(unittest.IsolatedAsyncioTestCase):
             await s.processor.approve(entry.key)
 
 
-class DraftMode(unittest.IsolatedAsyncioTestCase):
-    async def test_draft_is_created_without_number_and_pdf(self):
-        s = Setup(MODE_DRAFT)
+class TestMode(unittest.IsolatedAsyncioTestCase):
+    __test__ = True
+
+    async def test_creates_only_a_draft_without_number_and_pdf(self):
+        s = Setup(MODE_AUTO, test_mode=True)
         entry, _ = await s.receive(SHOP_PAYPAL)
+        self.assertTrue(entry.test)
         await s.processor.process(entry.key)
         self.assertEqual(entry.state, DRAFT)
         self.assertFalse(s.client.created[0][1])  # finalize=False
         self.assertEqual((entry.invoice_number, entry.pdf_path, s.saved), ("", "", []))
+
+    async def test_no_approval_and_no_start_date_in_test_mode(self):
+        s = Setup(MODE_APPROVE, start_date=date(2026, 12, 8), test_mode=True)
+        entry, _ = await s.receive(SHOP_PAYPAL)  # bestellt am 7.12., vor dem Startdatum, und Freigabe-Ablauf
+        self.assertEqual(entry.state, "received")
+        self.assertEqual(s.messages, [])
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, DRAFT)
+
+    async def test_switching_off_forgets_test_orders_and_keeps_the_rest(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 8), test_mode=True)
+        test_entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(test_entry.key)
+        forgotten = await s.processor.set_test_mode(False)
+        self.assertEqual(forgotten, [test_entry.key])
+        self.assertNotIn(test_entry.key, s.ledger.entries)
+        self.assertFalse(s.processor.test_mode)
+        # Echt: Dieselbe alte Bestellung liegt jetzt vor dem Startdatum und wird ignoriert, nicht doppelt angelegt.
+        again, new = await s.receive(SHOP_PAYPAL)
+        self.assertTrue(new)
+        self.assertEqual(again.state, SKIPPED)
+        self.assertFalse(again.test)
+
+    async def test_live_orders_after_test_mode_are_finalized(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 7), test_mode=True)
+        test_entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(test_entry.key)
+        await s.processor.set_test_mode(False)
+        entry, new = await s.receive(SHOP_PAYPAL)
+        self.assertTrue(new)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+        self.assertEqual([c[1] for c in s.client.created], [False, True])  # erst Entwurf, dann echte Rechnung
+
+    async def test_test_flag_survives_dump_and_load(self):
+        s = Setup(MODE_AUTO, test_mode=True)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        restored = Setup(MODE_AUTO, stored=s.ledger.dump(), test_mode=False)
+        self.assertTrue(restored.ledger.entries[entry.key].test)
+        self.assertEqual(await restored.processor.set_test_mode(False), [entry.key])
 
 
 class StartDate(unittest.IsolatedAsyncioTestCase):

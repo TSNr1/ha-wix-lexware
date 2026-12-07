@@ -31,6 +31,7 @@ class Entry:
     invoice_number: str = ""
     pdf_path: str = ""
     error: str = ""
+    test: bool = False  # im Testmodus entstanden: nur Entwurf, wird beim Ausschalten des Testmodus vergessen
     updated_at: str = field(default_factory=_now)
 
     def set(self, state: str, error: str = "") -> None:
@@ -55,6 +56,13 @@ class Ledger:
         entry = Entry(key=order.key, order=order_data)
         self.entries[order.key] = entry
         return entry, True
+
+    def forget_test_entries(self) -> list[str]:
+        """Entfernt alle im Testmodus entstandenen Bestellungen, damit sie später echt verarbeitet werden können."""
+        keys = [key for key, entry in self.entries.items() if entry.test]
+        for key in keys:
+            del self.entries[key]
+        return keys
 
     def in_state(self, state: str) -> list[Entry]:
         return [entry for entry in self.entries.values() if entry.state == state]
