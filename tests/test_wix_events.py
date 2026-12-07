@@ -38,16 +38,26 @@ def with_billing(text):
 
 
 class ArticleNumberTests(unittest.TestCase):
-    def test_number_from_title_date_and_ticket(self):
-        from core.articles import make_number
-        self.assertEqual(make_number("KGG Zertifikat Beispielstadt 01/2027", "Early Bird KGG"), "KGG-ZERT-BEIS-0127-EB-KGG")
-        self.assertEqual(make_number("Schulter Kompakt Hamburg 11/2027", "Standard"), "SCHU-KOMP-HAMB-1127-S")
+    CASES = [
+        ("KGG Zertifikat Bensheim 01/2027", "Regulär KGG", "KGG-BENS-0127-R"),
+        ("KGG Zertifikat Bensheim 01/2027", "Early Bird KGG", "KGG-BENS-0127-EB"),
+        ("KGG Zertifikat Mönchengladbach 5/2027", "Early Bird KGG", "KGG-MOEN-0527-EB"),
+        ("KGG Zertifikat Lohmar 09/2027", "Regulär KGG Lohmar", "KGG-LOHM-0927-R"),
+        ("Webinar: Screening in Therapie und Training 02/2027", "Screening Webinar", "W-SCRE-0227-SW"),
+        ("Webinar: Ortho/Chiru mal anders 4/2027", "Regulär Ortho/Chiru Webinar", "W-ORTH-CHIR-0427-R"),
+        ("Zusatzkurs Fachkonzept T-Rena Rheda-Wiedenbrück 04/2027", "Reguläres Ticket", "TREN-RHED-0427-RT"),
+    ]
 
-    def test_umlauts_and_filler_words(self):
+    def test_numbers(self):
         from core.articles import make_number
-        self.assertEqual(make_number("KGG Zertifikat Mönchengladbach 5/2027", "Early Bird KGG"), "KGG-ZERT-MOEN-0527-EB-KGG")
-        self.assertEqual(make_number("Webinar: Screening in Therapie und Training 02/2027", "Screening Webinar"),
-                         "WEBI-SCRE-THER-TRAI-0227-SW")
+        for title, ticket, expected in self.CASES:
+            self.assertEqual(make_number(title, ticket), expected, (title, ticket))
+
+    def test_never_longer_than_lexware_allows(self):
+        from core.articles import MAX_LENGTH, make_number
+        self.assertEqual(MAX_LENGTH, 18)
+        number = make_number("Außergewöhnlicher Superlangtitel Mönchengladbach Düsseldorf 11/2027", "Sehr Langes Ticket")
+        self.assertLessEqual(len(number), MAX_LENGTH)
 
     def test_different_tickets_give_different_numbers(self):
         from core.articles import make_number
@@ -148,7 +158,7 @@ class ConvertTests(unittest.TestCase):
     def test_items_carry_the_event_id_as_article(self):
         payload, _ = convert(raw_order(), EVENT)
         item = payload["items"][0]
-        self.assertEqual(item["article_number"], "KGG-ZERT-BEIS-0127-EB-KGG")
+        self.assertEqual(item["article_number"], "KGG-BEIS-0127-EB")
         self.assertEqual(item["article_title"], "KGG Zertifikat Beispielstadt 01/2027 – Early Bird KGG")
         self.assertNotIn("WIX", item["article_number"])
 
