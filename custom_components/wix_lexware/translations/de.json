@@ -6,12 +6,14 @@
         "description": "Neue Bestellungen aus Wix werden zu Rechnungen in Lexware Office. Den API-Schlüssel legst du in Lexware Office unter *Weitere Apps → Öffentliche API* an.",
         "data": {
           "api_key": "API-Schlüssel von Lexware Office",
+          "start_date": "Startdatum",
           "mode": "Ablauf",
           "payment_term_days": "Zahlungsziel bei Vorkasse (Tage)",
           "vatfree_when_zero": "Rechnungen ohne Umsatzsteuer ausstellen, wenn alle Positionen 0 % haben",
           "notify_service": "Benachrichtigung aufs Handy"
         },
         "data_description": {
+          "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast.",
           "mode": "Bei der Freigabe in Home Assistant prüfst du jede Bestellung, bevor die Rechnung entsteht. Ein Lexware-Entwurf kann nur in Lexware selbst fertiggestellt werden.",
           "vatfree_when_zero": "Frage vorher deinen Steuerberater, welche Leistungen steuerfrei sind."
         }
@@ -35,10 +37,14 @@
         "title": "Wix → Lexware",
         "description": "Wix schickt neue Bestellungen per POST an `{url}` mit dem Header `X-Webhook-Secret: {secret}`.",
         "data": {
+          "start_date": "Startdatum",
           "mode": "Ablauf",
           "payment_term_days": "Zahlungsziel bei Vorkasse (Tage)",
           "vatfree_when_zero": "Rechnungen ohne Umsatzsteuer ausstellen, wenn alle Positionen 0 % haben",
           "notify_service": "Benachrichtigung aufs Handy"
+        },
+        "data_description": {
+          "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums."
         }
       }
     }

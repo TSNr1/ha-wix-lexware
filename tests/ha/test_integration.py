@@ -17,10 +17,12 @@ API = "https://api.lexware.io/v1"
 PDF = b"%PDF-1.7 Rechnung"
 
 
-def _entry(mode: str) -> MockConfigEntry:
-    return MockConfigEntry(domain=DOMAIN, data={
-        "api_key": "key", "mode": mode, "payment_term_days": 14, "vatfree_when_zero": False,
-        "webhook_id": WEBHOOK_ID, "secret": SECRET})
+def _entry(mode: str, start_date: str | None = None) -> MockConfigEntry:
+    data = {"api_key": "key", "mode": mode, "payment_term_days": 14, "vatfree_when_zero": False,
+            "webhook_id": WEBHOOK_ID, "secret": SECRET}
+    if start_date:
+        data["start_date"] = start_date
+    return MockConfigEntry(domain=DOMAIN, data=data)
 
 
 def _lexware(aioclient_mock):
@@ -52,7 +54,8 @@ def _no_throttle(monkeypatch):
 async def test_config_flow_checks_key_and_shows_webhook(hass, aioclient_mock):
     aioclient_mock.get(f"{API}/profile", status=401)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    form = {"api_key": "falsch", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": False}
+    form = {"api_key": "falsch", "start_date": "2026-12-08", "mode": "approve", "payment_term_days": 14,
+            "vatfree_when_zero": False}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], form)
     assert result["errors"] == {"base": "invalid_auth"}
 
@@ -64,7 +67,19 @@ async def test_config_flow_checks_key_and_shows_webhook(hass, aioclient_mock):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
     assert result["data"]["api_key"] == "richtig"
+    assert result["data"]["start_date"] == "2026-12-08"
     assert result["data"]["webhook_id"] and result["data"]["secret"]
+
+
+async def test_start_date_defaults_to_today(hass, aioclient_mock):
+    from homeassistant.util import dt as dt_util
+
+    aioclient_mock.get(f"{API}/profile", json={})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": False})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["data"]["start_date"] == dt_util.now().date().isoformat()
 
 
 async def test_webhook_rejects_wrong_secret_and_bad_orders(hass, hass_client_no_auth, aioclient_mock):
@@ -145,6 +160,30 @@ async def test_draft_mode_creates_only_a_draft(hass, hass_client_no_auth, aiocli
     posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
     assert len(posts) == 1 and posts[0][1].query_string == ""
     assert [c for c in aioclient_mock.mock_calls if c[0] == "GET"] == []
+
+
+async def test_orders_before_the_start_date_are_ignored(hass, hass_client_no_auth, aioclient_mock):
+    _lexware(aioclient_mock)
+    entry = _entry("auto", start_date="2026-12-08")  # SHOP_PAYPAL ist vom 7.12.
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+
+    response = await _post(client, SHOP_PAYPAL)
+    assert response.status == 200  # 200, damit Wix die Meldung nicht wiederholt
+    assert await response.json() == {"status": "skipped", "duplicate": False}
+    assert await (await _post(client, SHOP_PAYPAL)).json() == {"status": "skipped", "duplicate": True}
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert aioclient_mock.call_count == 0
+    assert _state(hass, entry, "pending_orders").state == "0"
+    assert _state(hass, entry, "error_orders").state == "0"
+
+    # Eine Bestellung ab dem Startdatum läuft normal durch.
+    newer = copy.deepcopy(SHOP_PAYPAL)
+    newer.update(order_id="10002", created="2026-12-08T09:00:00+01:00")
+    assert (await (await _post(client, newer)).json())["status"] in ("received", "working", "invoiced")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len([c for c in aioclient_mock.mock_calls if c[0] == "POST"]) == 1
 
 
 async def test_services_report_unknown_orders(hass, aioclient_mock):

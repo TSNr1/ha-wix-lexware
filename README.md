@@ -8,7 +8,7 @@ Home-Assistant-Integration, die neue Bestellungen aus Wix (Booking, Shop, Events
 
 1. Wix schickt eine neue Bestellung per `POST` an die Webhook-Adresse deiner Home-Assistant-Instanz.
 2. Die Integration prüft das Geheimnis und das Format und merkt sich die Bestellung unter einem Schlüssel wie `shop:10001`. Dieselbe Bestellung wird nie zweimal verarbeitet.
-3. Je nach Ablauf (Optionen):
+3. Liegt die Bestellung **vor dem Startdatum**, wird sie ignoriert (siehe unten). Sonst geht es je nach Ablauf (Optionen) weiter:
    - **Automatisch:** Die Rechnung wird sofort in Lexware angelegt und fertiggestellt.
    - **Freigabe in Home Assistant:** Du bekommst eine Benachrichtigung und gibst mit `wix_lexware.approve_order` frei (oder lehnst mit `wix_lexware.reject_order` ab). Erst dann entsteht die Rechnung.
    - **Nur Entwurf:** In Lexware entsteht ein Entwurf, den du dort selbst fertigstellst.
@@ -16,11 +16,21 @@ Home-Assistant-Integration, die neue Bestellungen aus Wix (Booking, Shop, Events
 
 Die Lexware-API kann einen Entwurf nicht nachträglich fertigstellen. Deshalb findet die Freigabe in Home Assistant *vor* dem Anlegen statt.
 
+## Startdatum: nichts Altes anfassen
+
+Die Integration holt **nichts selbst aus Wix ab**. Sie bearbeitet nur, was Wix ihr schickt. Trotzdem gibt es beim Einrichten ein **Startdatum**, damit nie versehentlich alte Bestellungen Rechnungen auslösen, zum Beispiel wenn Wix eine Meldung wiederholt oder du eine alte Vorkasse-Bestellung heute als bezahlt markierst.
+
+- Maßgeblich ist der Tag, an dem die Bestellung **aufgegeben** wurde (in der Zeitzone von Home Assistant), nicht der Zahlungstag. Der Starttag selbst zählt mit.
+- Das Startdatum ist mit **heute** vorbelegt. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast.
+- Eine ignorierte Bestellung bekommt keine Rechnung und keine Benachrichtigung. Wix erhält trotzdem die Antwort 200 (`"status": "skipped"`), damit es die Meldung nicht wiederholt. Gespeichert wird nur ihr Schlüssel, keine Kundendaten.
+- Ein späteres Ändern des Datums holt bereits ignorierte Bestellungen **nicht** nach.
+- Die Integration vergleicht nicht mit bestehenden Rechnungen in Lexware. Das Startdatum ist die Grenze zwischen "von Hand" und "automatisch". Liegt am Starttag schon eine handgemachte Rechnung, beginne einen Tag später oder nutze zuerst die Freigabe.
+
 ## Einrichten
 
 1. In Lexware Office unter *Weitere Apps → Öffentliche API* einen API-Schlüssel anlegen.
 2. Den Ordner `custom_components/wix_lexware` nach `config/custom_components/` kopieren (oder per HACS als eigenes Repository hinzufügen, sobald das Repo öffentlich ist) und Home Assistant neu starten.
-3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Wix → Lexware.* API-Schlüssel eintragen und den Ablauf wählen. Zum Einstieg empfiehlt sich *Freigabe in Home Assistant*.
+3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Wix → Lexware.* API-Schlüssel eintragen, Startdatum prüfen und den Ablauf wählen. Zum Einstieg empfiehlt sich *Freigabe in Home Assistant*.
 4. Im letzten Schritt zeigt die Integration die **Webhook-Adresse** und das **Geheimnis**. Beide stehen später auch unter *Optionen*.
 
 Damit Wix die Adresse erreicht, muss Home Assistant von außen erreichbar sein, zum Beispiel über Home Assistant Cloud oder einen Tunnel. Das Geheimnis wird im Header `X-Webhook-Secret` mitgeschickt; ohne es antwortet die Integration mit 401.

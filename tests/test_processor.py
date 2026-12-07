@@ -1,7 +1,9 @@
 import unittest
 
 import corepath  # noqa: F401
-from core.ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, Ledger
+from datetime import date
+
+from core.ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, Ledger
 from core.lexware import InvoiceSettings
 from core.models import parse_order
 from core.processor import MODE_APPROVE, MODE_AUTO, MODE_DRAFT, Processor
@@ -32,14 +34,15 @@ class FakeClient:
 
 
 class Setup:
-    def __init__(self, mode, stored=None):
+    def __init__(self, mode, stored=None, start_date=None):
         self.client = FakeClient()
         self.saved = []
         self.persisted = 0
         self.messages = []
         self.ledger = Ledger(stored)
         self.processor = Processor(
-            self.ledger, self.client, InvoiceSettings(), mode, self._persist, self._save_pdf, self._notify)
+            self.ledger, self.client, InvoiceSettings(), mode, self._persist, self._save_pdf, self._notify,
+            start_date=start_date)
 
     async def _persist(self):
         self.persisted += 1
@@ -154,6 +157,65 @@ class DraftMode(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(entry.state, DRAFT)
         self.assertFalse(s.client.created[0][1])  # finalize=False
         self.assertEqual((entry.invoice_number, entry.pdf_path, s.saved), ("", "", []))
+
+
+class StartDate(unittest.IsolatedAsyncioTestCase):
+    async def test_order_before_start_date_is_skipped_without_any_effect(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 8))
+        entry, new = await s.receive(SHOP_PAYPAL)  # bestellt am 7.12.
+        self.assertTrue(new)
+        self.assertEqual(entry.state, SKIPPED)
+        self.assertIn("2026-12-07", entry.error)
+        self.assertIn("2026-12-08", entry.error)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, SKIPPED)
+        self.assertEqual((s.client.created, s.messages, s.saved), ([], [], []))
+
+    async def test_no_customer_data_is_kept_for_skipped_orders(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 8))
+        await s.receive(SHOP_PAYPAL)
+        import json
+        stored = json.dumps(s.ledger.dump())
+        self.assertNotIn("erika@example.org", stored)
+        self.assertNotIn("Muster", stored)
+        self.assertIn("shop:10001", stored)
+
+    async def test_order_on_start_day_is_processed(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 7))
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        self.assertEqual(entry.state, "received")
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+
+    async def test_skipped_order_sent_again_stays_skipped_even_with_earlier_start_date(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 8))
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        later = Setup(MODE_AUTO, stored=s.ledger.dump(), start_date=date(2026, 1, 1))
+        again, new = await later.receive(SHOP_PAYPAL)
+        self.assertFalse(new)
+        self.assertEqual(again.state, SKIPPED)
+        await later.processor.process(entry.key)
+        self.assertEqual(later.client.created, [])
+
+    async def test_approval_mode_does_not_ask_about_skipped_orders(self):
+        s = Setup(MODE_APPROVE, start_date=date(2026, 12, 8))
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        self.assertEqual(entry.state, SKIPPED)
+        self.assertEqual(s.messages, [])
+        with self.assertRaises(ValueError):
+            await s.processor.approve(entry.key)
+
+    async def test_start_date_counts_in_local_time(self):
+        late_utc = dict(SHOP_PAYPAL, created="2026-12-06T23:30:00+00:00")  # in Berlin schon der 7.12.
+        on_time = Setup(MODE_AUTO, start_date=date(2026, 12, 7))
+        self.assertEqual((await on_time.receive(late_utc))[0].state, "received")
+        too_early = Setup(MODE_AUTO, start_date=date(2026, 12, 8))
+        self.assertEqual((await too_early.receive(late_utc))[0].state, SKIPPED)
+
+    async def test_without_start_date_everything_is_processed(self):
+        old = dict(SHOP_PAYPAL, created="2020-01-01T10:00:00+01:00")
+        s = Setup(MODE_AUTO)
+        self.assertEqual((await s.receive(old))[0].state, "received")
 
 
 if __name__ == "__main__":

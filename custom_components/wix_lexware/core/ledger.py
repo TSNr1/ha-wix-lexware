@@ -13,7 +13,8 @@ INVOICED = "invoiced"
 DRAFT = "draft_created"
 ERROR = "error"
 REJECTED = "rejected"
-STATES = (RECEIVED, PENDING, WORKING, INVOICED, DRAFT, ERROR, REJECTED)
+SKIPPED = "skipped"  # Bestellung liegt vor dem Startdatum und wird bewusst nicht verarbeitet
+STATES = (RECEIVED, PENDING, WORKING, INVOICED, DRAFT, ERROR, REJECTED, SKIPPED)
 
 
 def _now() -> str:

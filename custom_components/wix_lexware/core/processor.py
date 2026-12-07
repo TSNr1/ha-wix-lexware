@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import date
 from typing import Awaitable, Callable, Protocol
 
-from .ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, WORKING, Entry, Ledger
+from .ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, WORKING, Entry, Ledger
 from .lexware import InvoiceSettings, build_invoice
-from .models import Order, parse_order
+from .models import Order, local_day, parse_order
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,11 +34,13 @@ class Processor:
         persist: Callable[[], Awaitable[None]],
         save_pdf: Callable[[str, bytes], Awaitable[str]],
         notify: Callable[[str, str], Awaitable[None]],
+        start_date: date | None = None,
     ) -> None:
         self.ledger = ledger
         self.client = client
         self.settings = settings
         self.mode = mode
+        self.start_date = start_date
         self._persist = persist
         self._save_pdf = save_pdf
         self._notify = notify
@@ -48,6 +51,14 @@ class Processor:
         entry, new = self.ledger.register(order, order_data)
         if not new:
             return entry, False
+        day = local_day(order.created, self.settings.timezone)
+        if self.start_date is not None and day < self.start_date:
+            # Vor dem Startdatum: schon von Hand erledigt oder bewusst ausgelassen. Nur der Schlüssel bleibt,
+            # damit eine erneute Meldung erkannt wird; die Kundendaten werden gar nicht erst gespeichert.
+            entry.order = {}
+            entry.set(SKIPPED, f"Bestellung vom {day.isoformat()} liegt vor dem Startdatum {self.start_date.isoformat()}")
+            await self._persist()
+            return entry, True
         if self.mode == MODE_APPROVE:
             entry.set(PENDING)
             await self._persist()
@@ -63,7 +74,7 @@ class Processor:
         """Legt die Rechnung an und führt offene Schritte aus. Fehler landen im Ablaufprotokoll."""
         async with self._lock:
             entry = self._entry(key)
-            if entry.state in (INVOICED, DRAFT, REJECTED):
+            if entry.state in (INVOICED, DRAFT, REJECTED, SKIPPED):
                 return entry
             entry.set(WORKING)
             await self._persist()

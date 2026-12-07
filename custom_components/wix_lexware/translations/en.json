@@ -6,12 +6,14 @@
         "description": "New orders from Wix become invoices in Lexware Office. Create the API key in Lexware Office under *More apps → Public API*.",
         "data": {
           "api_key": "Lexware Office API key",
+          "start_date": "Start date",
           "mode": "Workflow",
           "payment_term_days": "Payment term for prepayment (days)",
           "vatfree_when_zero": "Issue invoices without VAT when all items are at 0 %",
           "notify_service": "Phone notification"
         },
         "data_description": {
+          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware.",
           "mode": "With approval in Home Assistant you check each order before the invoice is created. A Lexware draft can only be finalized in Lexware itself.",
           "vatfree_when_zero": "Ask your tax advisor first which services are VAT-exempt."
         }
@@ -35,10 +37,14 @@
         "title": "Wix → Lexware",
         "description": "Wix sends new orders by POST to `{url}` with the header `X-Webhook-Secret: {secret}`.",
         "data": {
+          "start_date": "Start date",
           "mode": "Workflow",
           "payment_term_days": "Payment term for prepayment (days)",
           "vatfree_when_zero": "Issue invoices without VAT when all items are at 0 %",
           "notify_service": "Phone notification"
+        },
+        "data_description": {
+          "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date."
         }
       }
     }

@@ -6,15 +6,24 @@ unabhängig davon, ob eine Bestellung aus Booking, Shop oder Events kommt.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
+from zoneinfo import ZoneInfo
 
 SOURCES = ("booking", "shop", "events")
 # Zahlarten, bei denen das Geld schon bei der Buchung eingeht, und die Vorkasse (Rechnung zum Überweisen).
 PAID_METHODS = ("paypal", "stripe")
 PREPAYMENT = "prepayment"
 METHODS = (*PAID_METHODS, PREPAYMENT)
+
+
+def local_day(created: str, timezone: str) -> date:
+    """Kalendertag einer Bestellung in der Zeitzone von Home Assistant (ohne Zeitzone gilt diese ebenfalls)."""
+    moment = datetime.fromisoformat(created)
+    zone = ZoneInfo(timezone)
+    moment = moment.replace(tzinfo=zone) if moment.tzinfo is None else moment.astimezone(zone)
+    return moment.date()
 
 
 class OrderError(ValueError):

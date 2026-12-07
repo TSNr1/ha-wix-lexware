@@ -4,6 +4,7 @@ from __future__ import annotations
 import hmac
 import logging
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -17,8 +18,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
 from .const import (
-    CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_VATFREE, CONF_WEBHOOK_ID,
-    DEFAULT_PAYMENT_DAYS, DOMAIN, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
+    CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_VATFREE,
+    CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DOMAIN, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
 )
 from .core.ledger import RECEIVED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
@@ -55,7 +56,8 @@ class WixLexwareManager:
             timezone=self.hass.config.time_zone)
         self.processor = Processor(
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
-            persist=self._persist, save_pdf=self._save_pdf, notify=self._notify)
+            persist=self._persist, save_pdf=self._save_pdf, notify=self._notify,
+            start_date=date.fromisoformat(config[CONF_START_DATE]) if config.get(CONF_START_DATE) else None)
         webhook.async_register(
             self.hass, DOMAIN, "Wix → Lexware", self.webhook_id, self._handle_webhook, allowed_methods=["POST"])
         # Nach einem Neustart weitermachen, was mittendrin stehen geblieben ist.
@@ -83,7 +85,7 @@ class WixLexwareManager:
             return web.json_response({"error": str(err)}, status=422)
         assert self.processor is not None
         entry, new = await self.processor.receive(order, payload)
-        if new and self._config.get(CONF_MODE, MODE_AUTO) != MODE_APPROVE:
+        if new and entry.state == RECEIVED and self._config.get(CONF_MODE, MODE_AUTO) != MODE_APPROVE:
             self._schedule(entry.key)
         return web.json_response({"status": entry.state, "duplicate": not new})
 
