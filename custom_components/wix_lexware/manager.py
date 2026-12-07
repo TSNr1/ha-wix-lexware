@@ -24,6 +24,7 @@ from homeassistant.helpers.storage import Store
 from .const import (
     CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
     CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
+    CONF_CLOSING_TEXT,
     TAX_NOTES,
 )
 from .core.ledger import RECEIVED, WORKING, Entry, Ledger
@@ -83,7 +84,8 @@ class WixLexwareManager:
             vatfree_when_zero=bool(config.get(CONF_VATFREE, False)),
             sync_prices=bool(config.get(CONF_SYNC_PRICES, False)),
             timezone=self.hass.config.time_zone,
-            tax_notes={source: config.get(key, default) for source, (key, default) in TAX_NOTES.items()})
+            tax_notes={source: config.get(key, default) for source, (key, default) in TAX_NOTES.items()},
+            closing_text=str(config.get(CONF_CLOSING_TEXT, "") or ""))
         self.processor = Processor(
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
             persist=self._persist, save_pdf=self._save_pdf, notify=self._notify,

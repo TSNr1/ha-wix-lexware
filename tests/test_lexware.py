@@ -40,6 +40,12 @@ class BuildInvoice(unittest.TestCase):
         self.assertIn("Leistungszeitraum", lines[0]["description"])
         self.assertNotIn("description", lines[1])
 
+    def test_closing_text_comes_last_in_the_remark(self):
+        settings = InvoiceSettings(tax_notes=NOTES, closing_text="  Vielen Dank für Ihre Bestellung.  ")
+        remark = build_invoice(parse_order(SHOP_PAYPAL), settings)["remark"]
+        self.assertEqual(remark, "Bestellung 10001\nGemäß § 19 UStG keine Umsatzsteuer.\nVielen Dank für Ihre Bestellung.")
+        self.assertEqual(build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings())["remark"], "Bestellung 10001")
+
     def test_prepayment_that_is_already_paid_says_bank_transfer(self):
         paid = {**BOOKING_PREPAYMENT, "payment": {"method": "prepayment", "status": "paid"}}
         label = build_invoice(parse_order(paid), InvoiceSettings())["paymentConditions"]["paymentTermLabel"]

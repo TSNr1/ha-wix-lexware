@@ -22,6 +22,7 @@ class InvoiceSettings:
     title: str = "Rechnung"
     timezone: str = "Europe/Berlin"
     tax_notes: Mapping[str, str] = field(default_factory=dict)  # Steuerhinweis je Quelle (booking, events, shop)
+    closing_text: str = ""  # Dankessatz o. Ä. ganz am Ende des Schlusstextes, für alle Quellen gleich
 
 
 def _money(value: Decimal) -> float:
@@ -143,6 +144,8 @@ def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
     tax_note = (settings.tax_notes.get(order.source) or "").strip()
     if tax_note:
         remark_parts.append(tax_note)
+    if settings.closing_text.strip():
+        remark_parts.append(settings.closing_text.strip())
     return {
         "voucherDate": date_stamp,
         "address": address,

@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.6.2] - 2026-12-07
+
+Der Dankestext, den du sonst auf deinen Rechnungen hast, lässt sich jetzt in den Optionen hinterlegen.
+
+### Neu
+- **Dankestext am Ende der Rechnung:** Neue Einstellung, zum Beispiel „Vielen Dank für Ihre Bestellung und Ihr Vertrauen.“ Der Text steht ganz unten im Schlusstext, nach Bestellnummer und Steuerhinweis. Hintergrund: Setzt die Integration den Schlusstext (Bestellnummer, Steuerhinweis), übernimmt Lexware den Standardtext der Vorlage nicht mehr. Die Einstellung gilt für alle Quellen gleich; leer gelassen erscheint nichts, wie bisher.
+
 ## [0.6.1] - 2026-12-07
 
 Bei Ticket-Rechnungen steht jetzt der Name der Teilnehmer auf der Rechnung, und unklare Bestellungen legen keine neuen Kunden mehr in Lexware an.
