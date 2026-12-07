@@ -65,9 +65,25 @@ class LexwareClient:
         return str(created["id"])
 
     async def find_article(self, number: str) -> ArticleRef | None:
-        """Der Artikel mit dieser Artikelnummer, None wenn es ihn nicht gibt."""
+        """Der Artikel mit dieser Artikelnummer, None wenn es ihn nicht gibt.
+
+        Leerzeichen am Rand und die Schreibweise zählen nicht. Findet der Filter von Lexware nichts (er vergleicht
+        exakt), durchsucht die Integration die Artikelliste selbst. Sonst bliebe ein Leerzeichen hinter der Nummer in
+        Lexware unbemerkt und die Position ohne Artikel.
+        """
+        def same(article: Any) -> bool:
+            return isinstance(article, dict) and str(article.get("articleNumber") or "").strip().casefold() == wanted
+
+        wanted = number.strip().casefold()
         data = await self._json("GET", "/articles", params=[("articleNumber", number)])
-        content = [a for a in data.get("content", []) if isinstance(a, dict) and a.get("articleNumber") == number]
+        content = [a for a in data.get("content", []) if same(a)]
+        page = 0
+        while not content and wanted:
+            data = await self._json("GET", "/articles", params=[("page", str(page)), ("size", "250")])
+            content = [a for a in data.get("content", []) if same(a)]
+            page += 1
+            if page >= min(int(data.get("totalPages") or 1), 20):
+                break
         if not content:
             return None
         found = content[0]

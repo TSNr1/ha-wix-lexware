@@ -521,8 +521,112 @@ async def test_client_reads_article_and_updates_its_price(hass, aioclient_mock):
     ref = await client.find_article("TODAB0150")
     assert (ref.id, ref.type, ref.title, ref.price) == ("a-1", "PRODUCT", "TODAB0150 - Basis", 449.0)
     assert await client.find_article("NIX") is None
+    assert (await client.find_article(" todab0150 ")).id == "a-1"  # Rand und Schreibweise zählen nicht
 
     await client.update_article_price("a-1", 499.0, True)
     put = [c for c in aioclient_mock.mock_calls if c[0] == "PUT"][0]
     assert put[2]["price"]["netPrice"] == 499.0 and put[2]["version"] == 3
     assert "id" not in put[2] and "organizationId" not in put[2]
+
+
+async def test_find_article_scans_list_when_filter_finds_nothing(hass, aioclient_mock):
+    """Lexware filtert exakt: Ein Leerzeichen hinter der Nummer in Lexware darf die Verknüpfung nicht verhindern."""
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.wix_lexware.lexware_client import LexwareClient
+
+    article = {"id": "a-9", "type": "PRODUCT", "title": "Set", "articleNumber": "TOKLSet0150 ",
+               "price": {"netPrice": 299.99}}
+    aioclient_mock.get(f"{API}/articles", json={"content": [article], "totalPages": 1})
+    client = LexwareClient(async_get_clientsession(hass), "key")
+    assert (await client.find_article("TOKLSet0150")).id == "a-9"
+
+
+async def _setup_with_wix(hass, aioclient_mock, **extra):
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1", **extra)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [SHOP_ORDER, OTHER_ORDER], "metadata": {"hasNext": False}})
+    aioclient_mock.post(f"{WIX}/ecom/v1/payments/list-by-ids", json={"orderTransactions": [
+        {"orderId": "o-1", "payments": [{"regularPaymentDetails": {"paymentMethod": "PayPal"}}]}]})
+    aioclient_mock.post(f"{API}/invoices", json={"id": "inv-1"})
+    _customers(aioclient_mock)
+    return entry
+
+
+async def test_fetch_buttons_pull_only_their_source(hass, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    entry = await _setup_with_wix(hass, aioclient_mock, test_from="2026-11-26")
+    shop = _entity_id(hass, entry, "fetch_shop", "button")
+    await hass.services.async_call("button", "press", {"entity_id": shop}, blocking=True)
+    await hass.async_block_till_done()
+
+    searches = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/ecom/v1/orders/search")]
+    assert len(searches) == 1
+    assert not [c for c in aioclient_mock.mock_calls if "/events/v1/orders" in str(c[1])]
+    assert entry.runtime_data.ledger.entries["shop:10182"].test  # Testmodus: nur Entwurf
+    assert entry.runtime_data.last_fetch_at is not None
+
+
+async def test_auto_fetch_switch_polls_and_can_be_turned_off(hass, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    aioclient_mock.get(f"{WIX}/events/v1/orders", json={"orders": [], "hasNext": False})
+    entry = await _setup_with_wix(hass, aioclient_mock, test_from="2026-11-26", poll_minutes=10)
+    aioclient_mock.get(f"{WIX}/events/v1/orders", json={"orders": [], "hasNext": False})
+    switch = _entity_id(hass, entry, "auto_fetch", "switch")
+    assert hass.states.get(switch).state == "off"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(switch).state == "on" and entry.runtime_data.auto_fetch
+    calls = len([c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/ecom/v1/orders/search")])
+    assert calls == 1  # sofort ein erster Abruf
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=11))
+    await hass.async_block_till_done()
+    assert len([c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/ecom/v1/orders/search")]) == 2
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": switch}, blocking=True)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=30))
+    await hass.async_block_till_done()
+    assert len([c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/ecom/v1/orders/search")]) == 2
+
+
+async def test_auto_fetch_needs_a_wix_key(hass, aioclient_mock):
+    from homeassistant.exceptions import HomeAssistantError
+
+    _lexware(aioclient_mock)
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    switch = _entity_id(hass, entry, "auto_fetch", "switch")
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    assert hass.states.get(switch).state == "off"
+
+
+async def test_live_fetch_window_starts_at_last_fetch_with_overlap(hass, aioclient_mock, hass_storage):
+    from datetime import date
+
+    _set_test_mode(hass_storage, False)
+    hass_storage[STORAGE]["data"]["last_fetch"] = {"shop": "2026-12-05", "events": "2026-12-05"}
+    entry = await _setup_with_wix(hass, aioclient_mock, start_date="2026-12-01")
+    since, until = entry.runtime_data.fetch_window("shop")
+    assert since.date() == date(2026, 12, 2) and until is None  # 3 Tage zurück
+    entry.runtime_data.last_fetch["shop"] = "2026-12-02"
+    assert entry.runtime_data.fetch_window("shop")[0].date() == date(2026, 12, 1)  # nie vor dem Startdatum
+
+
+async def test_auto_fetch_state_survives_a_restart(hass, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    hass_storage[STORAGE]["data"]["auto_fetch"] = True
+    entry = await _setup_with_wix(hass, aioclient_mock)
+    assert entry.runtime_data.auto_fetch

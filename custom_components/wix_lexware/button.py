@@ -1,0 +1,41 @@
+"""Buttons: Bestellungen aus Wix sofort abrufen, auch wenn der automatische Abruf aus ist."""
+from __future__ import annotations
+
+from homeassistant.components import persistent_notification
+from homeassistant.components.button import ButtonEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import DOMAIN
+from .manager import WixLexwareManager
+
+BUTTONS = (("fetch_events", "events", "Tickets"), ("fetch_shop", "shop", "Shop"))
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+    manager: WixLexwareManager = entry.runtime_data
+    async_add_entities(FetchButton(manager, entry, *button) for button in BUTTONS)
+
+
+class FetchButton(ButtonEntity):
+    _attr_has_entity_name = True
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry, key: str, source: str, label: str) -> None:
+        self._manager = manager
+        self._source = source
+        self._label = label
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    async def async_press(self) -> None:
+        report = await self._manager.async_fetch(self._source)
+        new = sum(1 for r in report if r["result"] == "angenommen")
+        known = sum(1 for r in report if r["result"] == "schon bekannt")
+        other = len(report) - new - known
+        text = f"{new} neu übernommen, {known} schon bekannt" + (f", {other} übersprungen oder abgewiesen" if other else "")
+        persistent_notification.async_create(
+            self.hass, text, title=f"Abruf {self._label}", notification_id=f"{DOMAIN}_fetch_{self._source}")

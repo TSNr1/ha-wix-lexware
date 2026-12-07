@@ -1,4 +1,4 @@
-"""Schalter *Testmodus*: Ist er an, entstehen nur Entwürfe in Lexware; ist er aus, echte Rechnungen."""
+"""Schalter: *Testmodus* (nur Entwürfe in Lexware) und *Automatisch abrufen* (Bestellungen aus Wix holen)."""
 from __future__ import annotations
 
 from typing import Any
@@ -15,7 +15,7 @@ from .manager import WixLexwareManager
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    async_add_entities([TestModeSwitch(entry.runtime_data, entry)])
+    async_add_entities([TestModeSwitch(entry.runtime_data, entry), AutoFetchSwitch(entry.runtime_data, entry)])
 
 
 class TestModeSwitch(SwitchEntity):
@@ -46,3 +46,23 @@ class TestModeSwitch(SwitchEntity):
     @callback
     def _refresh(self) -> None:
         self.async_write_ha_state()
+
+
+class AutoFetchSwitch(TestModeSwitch):
+    """An: Die Integration holt Bestellungen aus Wix im eingestellten Abstand selbst. Aus: nur per Button oder Webhook."""
+    __test__ = False
+    _attr_translation_key = "auto_fetch"
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        super().__init__(manager, entry)
+        self._attr_unique_id = f"{entry.entry_id}_auto_fetch"
+
+    @property
+    def is_on(self) -> bool:
+        return self._manager.auto_fetch
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._manager.async_set_auto_fetch(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._manager.async_set_auto_fetch(False)

@@ -1,10 +1,11 @@
 """Verbindet Webhook, Ablaufprotokoll und Lexware-Verarbeitung mit Home Assistant."""
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 import re
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -12,14 +13,17 @@ from aiohttp import web
 
 from homeassistant.components import persistent_notification, webhook
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
 from .const import (
     CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
-    CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DOMAIN, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
+    CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     TAX_NOTES,
 )
 from .core.ledger import RECEIVED, WORKING, Entry, Ledger
@@ -42,6 +46,12 @@ class WixLexwareManager:
         self.ledger = Ledger()
         self.processor: Processor | None = None
         self.wix: WixClient | None = None
+        self.auto_fetch = False                    # Schalter: Bestellungen automatisch abholen (sonst nur auf Knopfdruck)
+        self.last_fetch: dict[str, str] = {}       # je Quelle (events, shop): Tag des letzten erfolgreichen Abrufs
+        self.last_fetch_at: datetime | None = None  # Zeitpunkt des letzten erfolgreichen Abrufs
+        self._fetch_lock = asyncio.Lock()
+        self._unsub_poll: CALLBACK_TYPE | None = None
+        self._poll_error = ""
 
     @property
     def test_mode(self) -> bool:
@@ -60,6 +70,10 @@ class WixLexwareManager:
         config = self._config
         stored = await self._store.async_load()
         self.ledger = Ledger(stored)
+        self.auto_fetch = bool((stored or {}).get("auto_fetch", False))
+        self.last_fetch = dict((stored or {}).get("last_fetch") or {})
+        raw_at = (stored or {}).get("last_fetch_at")
+        self.last_fetch_at = datetime.fromisoformat(raw_at) if raw_at else None
         client = LexwareClient(async_get_clientsession(self.hass), config[CONF_API_KEY])
         if config.get(CONF_WIX_API_KEY):
             self.wix = WixClient(
@@ -82,8 +96,11 @@ class WixLexwareManager:
         # Nach einem Neustart weitermachen, was mittendrin stehen geblieben ist (auch bereits freigegebene Bestellungen).
         for entry in [*self.ledger.in_state(RECEIVED), *self.ledger.in_state(WORKING)]:
             self._schedule(entry.key)
+        if self.auto_fetch and self.wix is not None:
+            self._start_polling()
 
     def async_unload(self) -> None:
+        self._stop_polling()
         webhook.async_unregister(self.hass, self.webhook_id)
 
     async def _handle_webhook(self, hass: HomeAssistant, webhook_id: str, request: web.Request) -> web.Response:
@@ -113,7 +130,10 @@ class WixLexwareManager:
             self.hass, self.processor.process(key), f"{DOMAIN}_process_{key}")
 
     async def _persist(self) -> None:
-        await self._store.async_save({**self.ledger.dump(), "test_mode": self.test_mode})
+        await self._store.async_save({
+            **self.ledger.dump(), "test_mode": self.test_mode, "auto_fetch": self.auto_fetch,
+            "last_fetch": self.last_fetch,
+            "last_fetch_at": self.last_fetch_at.isoformat() if self.last_fetch_at else None})
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
 
     async def _save_pdf(self, name: str, data: bytes) -> str:
@@ -201,6 +221,86 @@ class WixLexwareManager:
                 self._schedule(entry.key)
             report.append({"order": number, "result": "angenommen" if new else "schon bekannt", "review": order.review})
         return report
+
+    # --- Abruf aus Wix: auf Knopfdruck oder automatisch -------------------------------------------------------
+
+    @property
+    def poll_minutes(self) -> int:
+        return max(5, int(self._config.get(CONF_POLL_MINUTES, DEFAULT_POLL_MINUTES)))
+
+    def fetch_window(self, source: str) -> tuple[datetime, datetime | None]:
+        """Zeitraum für den Abruf einer Quelle (events oder shop).
+
+        Im Testmodus gilt der Testzeitraum. Im Livebetrieb geht es ab dem letzten erfolgreichen Abruf einige Tage
+        zurück (Bestellungen, die sich verspäten), mindestens ab dem Startdatum. Bekannte Bestellungen werden
+        nie doppelt verarbeitet.
+        """
+        assert self.processor is not None
+        zone = dt_util.get_default_time_zone()
+        today = dt_util.now().date()
+        until: date | None = None
+        if self.test_mode:
+            since_day = self.processor.test_from or self.processor.start_date or today - timedelta(days=30)
+            until = self.processor.test_to
+        else:
+            last = self.last_fetch.get(source)
+            since_day = date.fromisoformat(last) - timedelta(days=FETCH_OVERLAP_DAYS) if last else today - timedelta(days=7)
+            if self.processor.start_date and since_day < self.processor.start_date:
+                since_day = self.processor.start_date
+        since = datetime.combine(since_day, time.min, tzinfo=zone)
+        until_dt = datetime.combine(until + timedelta(days=1), time.min, tzinfo=zone) if until else None
+        return since, until_dt
+
+    async def async_fetch(self, source: str = "all") -> list[dict]:
+        """Holt Bestellungen aus Wix (source: events, shop oder all) und verarbeitet sie. Läuft nie doppelt gleichzeitig."""
+        if self.wix is None:
+            raise HomeAssistantError("Es ist kein Wix-Schlüssel eingetragen (Einstellungen der Integration)")
+        report: list[dict] = []
+        async with self._fetch_lock:
+            for name, importer in (("events", self.async_import_wix_events), ("shop", self.async_import_wix_shop)):
+                if source not in ("all", name):
+                    continue
+                since, until = self.fetch_window(name)
+                try:
+                    report += await importer(since, until)
+                except WixError as err:
+                    raise HomeAssistantError(str(err)) from err
+                self.last_fetch[name] = dt_util.now().date().isoformat()
+            self.last_fetch_at = datetime.now(timezone.utc)
+            await self._persist()
+        return report
+
+    async def async_set_auto_fetch(self, on: bool) -> None:
+        if on and self.wix is None:
+            raise HomeAssistantError("Für den automatischen Abruf fehlt der Wix-Schlüssel (Einstellungen der Integration)")
+        self.auto_fetch = on
+        await self._persist()
+        if on:
+            self._start_polling()
+            self.entry.async_create_background_task(self.hass, self._poll(None), f"{DOMAIN}_first_poll")
+        else:
+            self._stop_polling()
+
+    def _start_polling(self) -> None:
+        self._stop_polling()
+        self._unsub_poll = async_track_time_interval(self.hass, self._poll, timedelta(minutes=self.poll_minutes))
+
+    def _stop_polling(self) -> None:
+        if self._unsub_poll is not None:
+            self._unsub_poll()
+            self._unsub_poll = None
+
+    async def _poll(self, _now: datetime | None) -> None:
+        if not self.auto_fetch or self.wix is None:
+            return
+        try:
+            await self.async_fetch("all")
+            self._poll_error = ""
+        except Exception as err:  # noqa: BLE001 - ein fehlgeschlagener Abruf darf den nächsten nicht verhindern
+            _LOGGER.warning("Automatischer Abruf aus Wix fehlgeschlagen: %s", err)
+            if str(err) != self._poll_error:  # dieselbe Störung nicht bei jedem Abruf melden
+                self._poll_error = str(err)
+                await self._notify("Abruf aus Wix fehlgeschlagen", f"{err} Der nächste Abruf folgt automatisch.")
 
     def entry_by_key(self, key: str) -> Entry | None:
         return self.ledger.entries.get(key)

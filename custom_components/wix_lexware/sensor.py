@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
-from homeassistant.components.sensor import SensorEntity, SensorEntityDescription, SensorStateClass
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
@@ -18,7 +19,7 @@ from .manager import WixLexwareManager
 
 @dataclass(frozen=True, kw_only=True)
 class WixLexwareSensorDescription(SensorEntityDescription):
-    value: Callable[[WixLexwareManager], int | str | None]
+    value: Callable[[WixLexwareManager], int | str | datetime | None]
     attrs: Callable[[WixLexwareManager], dict] | None = None
 
 
@@ -31,6 +32,9 @@ SENSORS = (
         key="error_orders", translation_key="error_orders", state_class=SensorStateClass.MEASUREMENT,
         value=lambda m: len(m.ledger.in_state(ERROR)),
         attrs=lambda m: {"orders": {e.key: e.error for e in m.ledger.in_state(ERROR)}}),
+    WixLexwareSensorDescription(
+        key="last_fetch", translation_key="last_fetch", device_class=SensorDeviceClass.TIMESTAMP,
+        value=lambda m: m.last_fetch_at),
     WixLexwareSensorDescription(
         key="last_invoice", translation_key="last_invoice",
         value=lambda m: (m.ledger.last_invoice().invoice_number if m.ledger.last_invoice() else None),
@@ -56,7 +60,7 @@ class WixLexwareSensor(SensorEntity):
             identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
 
     @property
-    def native_value(self) -> int | str | None:
+    def native_value(self) -> int | str | datetime | None:
         return self.entity_description.value(self._manager)
 
     @property

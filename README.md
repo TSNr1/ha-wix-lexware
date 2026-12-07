@@ -30,6 +30,16 @@ Der Dienst `wix_lexware.fetch_wix_orders` (Entwicklerwerkzeuge → Aktionen) zei
 
 Jede Rechnung gehört zu einem Kunden in Lexware Office. Die Integration sucht ihn zuerst: Privatpersonen über die E-Mail-Adresse, Firmen über den Namen, jeweils nur bei genauer Übereinstimmung. Ein gefundener Kunde wird verwendet, seine Adresse in Lexware bleibt unverändert. Gibt es noch keinen, wird er mit Rolle *Kunde* angelegt, im Testmodus aber nicht. Bei mehreren Treffern entsteht nur ein Entwurf, den du in Lexware dem richtigen Kunden zuordnest.
 
+### Abruf: von Hand oder automatisch
+
+Auf der Geräteseite *Wix → Lexware* gibt es:
+
+- **Zwei Buttons**, *Ticket-Bestellungen abrufen* und *Shop-Bestellungen abrufen*. Ein Klick holt die Bestellungen sofort, auch wenn der automatische Abruf aus ist. Danach erscheint eine Meldung mit der Zahl der neuen Bestellungen.
+- **Den Schalter *Automatisch abrufen*** (nach der Einrichtung aus). Ist er an, holt die Integration Tickets und Shop im eingestellten Abstand selbst (Einstellung *Abstand des automatischen Abrufs*, Vorgabe 5 Stunden, mindestens 5 Minuten) und beim Einschalten sofort einmal. Der Schalter bleibt nach einem Neustart erhalten. Fällt ein Abruf aus, kommt eine Meldung, und der nächste läuft normal weiter.
+- **Den Sensor *Letzter Abruf*** mit dem Zeitpunkt des letzten erfolgreichen Abrufs.
+
+Den Zeitraum bestimmt die Integration selbst. Im Testmodus gilt der Testzeitraum, im Livebetrieb geht es ab dem letzten erfolgreichen Abruf drei Tage zurück (mindestens ab dem Startdatum). Bekannte Bestellungen werden nie doppelt verarbeitet, und Testmodus, Startdatum und Freigabe gelten wie beim Webhook. Der Webhook bleibt daneben möglich.
+
 ### Ticketbestellungen aus Wix Events übernehmen
 
 `wix_lexware.import_wix_orders` holt die Ticket- und Shop-Bestellungen eines Zeitraums (`source`: `all`, `events` oder `shop`) und verarbeitet sie wie Bestellungen aus dem Webhook: Testmodus, Testzeitraum, Startdatum und Freigabe gelten unverändert. Bekannte Bestellungen werden nicht doppelt verarbeitet.
