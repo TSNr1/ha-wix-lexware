@@ -267,7 +267,7 @@ WIX = "https://www.wixapis.com"
 async def test_config_flow_checks_wix_key_and_finds_the_site(hass, aioclient_mock):
     aioclient_mock.get(f"{API}/profile", json={})
     aioclient_mock.post(f"{WIX}/site-list/v2/sites/query", json={"sites": [{"id": "site-1", "name": "FIEOM"}]})
-    aioclient_mock.get(f"{WIX}/site-properties/v4/properties", json={"properties": {"timeZone": "Europe/Berlin"}})
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {
         "api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": True, "wix_api_key": "wix-key"})
@@ -275,8 +275,9 @@ async def test_config_flow_checks_wix_key_and_finds_the_site(hass, aioclient_moc
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert (result["data"]["wix_api_key"], result["data"]["wix_site_id"]) == ("wix-key", "site-1")
     # Der Schlüssel geht nur als Authorization-Kopf an Wix, die Website als eigener Kopf.
-    props = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/properties")][0]
-    assert props[3]["Authorization"] == "wix-key" and props[3]["wix-site-id"] == "site-1"
+    search = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/orders/search")][0]
+    assert search[3]["Authorization"] == "wix-key" and search[3]["wix-site-id"] == "site-1"
+    assert not [c for c in aioclient_mock.mock_calls if "site-properties" in str(c[1])]  # keine Zusatzberechtigung nötig
 
 
 async def test_config_flow_rejects_bad_wix_key_and_several_sites(hass, aioclient_mock):
@@ -326,3 +327,14 @@ async def test_fetch_wix_orders_needs_a_key(hass, aioclient_mock):
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(
             DOMAIN, "fetch_wix_orders", {"since": "2026-11-15"}, blocking=True, return_response=True)
+
+
+async def test_config_flow_with_site_id_accepts_key_that_may_read_orders(hass, aioclient_mock):
+    aioclient_mock.get(f"{API}/profile", json={})
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {
+        "api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": True,
+        "wix_api_key": "wix-key", "wix_site_id": "site-9"})
+    assert result["step_id"] == "webhook"  # kein Aufruf der Websiteliste, keine Website-Eigenschaften
+    assert not [c for c in aioclient_mock.mock_calls if "site-list" in str(c[1]) or "site-properties" in str(c[1])]

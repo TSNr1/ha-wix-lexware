@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import aiohttp
@@ -56,7 +56,9 @@ class WixClient:
     async def check(self) -> str:
         """Prüft Schlüssel und Website. Gibt die Website-ID zurück."""
         site = await self.detect_site()
-        await self._json("GET", "/site-properties/v4/properties")
+        # Geprüft wird mit genau dem Zugriff, den die Integration braucht: Bestellungen lesen. Die Website-
+        # Eigenschaften würden eine zusätzliche Berechtigung verlangen, die wir gar nicht benötigen.
+        await self.search_orders(datetime.now(timezone.utc) - timedelta(days=1), limit=1)
         return site
 
     async def search_orders(self, since: datetime, until: datetime | None = None, *, limit: int | None = None) -> list[dict]:
@@ -97,10 +99,13 @@ class WixClient:
                 status = response.status
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise WixError(f"Wix nicht erreichbar: {type(err).__name__}") from err
-        if status in (401, 403):
-            raise WixAuthError("Der Wix-Schlüssel wurde abgelehnt oder hat keine Berechtigung", status)
         if status >= 400:
-            raise WixError(f"Wix meldet Fehler {status}: {body[:300].decode('utf-8', 'replace')}", status)
+            detail = body[:300].decode("utf-8", "replace")
+            # Die Antwort enthält nie den Schlüssel; sie sagt aber, welche Berechtigung oder welche Website fehlt.
+            _LOGGER.warning("Wix lehnt %s %s ab (Status %s): %s", method, path, status, detail)
+            if status in (401, 403):
+                raise WixAuthError(f"Wix verweigert den Zugriff auf {path} (Status {status}): {detail}", status)
+            raise WixError(f"Wix meldet Fehler {status}: {detail}", status)
         try:
             return json.loads(body) if body else {}
         except ValueError as err:
