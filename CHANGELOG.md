@@ -4,9 +4,10 @@ Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Ch
 
 ## [0.4.1] - 2026-12-07
 
-Die Artikelnummern sind kürzer und enthalten nur noch Buchstaben und Ziffern ohne Umlaute.
+Die Artikelnummern sind kürzer und enthalten nur noch Buchstaben und Ziffern ohne Umlaute. Außerdem prüft die Integration jetzt den Typ vorhandener Artikel.
 
 ### Geändert
+- **Typ prüfen:** Gibt es einen Artikel mit der Nummer schon, aber als Produkt statt als Service (oder umgekehrt), verwendet die Integration ihn nicht, sondern schreibt die Position als freie Zeile und vermerkt es im Protokoll. Veranstaltungen müssen in Lexware als Service angelegt sein, Shop-Artikel als Produkt.
 - **Artikelnummern:** Umlaute werden zu ae, oe und ue umgeschrieben, aus "Mönchengladbach" wird also MOEN. Füllwörter wie "in", "und", "mal" und "der" fallen weg. Aus "Webinar: Screening in Therapie und Training 02/2027" mit dem Ticket "Screening Webinar" wird so `WEBI-SCRE-THER-TRAI-0227-SW`. Artikel, die mit Version 0.4.0 noch im Livebetrieb entstanden wären, gibt es nicht, weil die Nummern bisher nur im Testmodus berechnet wurden.
 
 ## [0.4.0] - 2026-12-07
