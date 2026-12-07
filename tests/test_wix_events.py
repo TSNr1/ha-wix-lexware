@@ -1,0 +1,139 @@
+import sys
+import unittest
+from pathlib import Path
+import corepath  # noqa: F401
+
+sys.path.insert(0, str(Path(__file__).parent))
+from core.address import ADDRESS, AMBIGUOUS, NONE, NOTE, parse_billing_text  # noqa: E402
+from core.models import parse_order  # noqa: E402
+from core.wix_events import convert, event_period  # noqa: E402
+
+EVENT = {"event": {"title": "KGG Zertifikat Beispielstadt 01/2027",
+                   "dateAndTimeSettings": {"startDate": "2027-01-14T08:00:00Z", "endDate": "2027-01-17T16:00:00Z",
+                                           "timeZoneId": "Europe/Berlin"}}}
+
+
+def raw_order(**changes):
+    form = [
+        {"inputName": "custom-1", "value": "Physiotherapeut", "values": []},
+        {"inputName": "custom-2", "value": "", "values": ["Kostenpflichtig buchen!"]},
+        {"inputName": "address", "value": "", "values": ["Musterweg 1", "Teststadt ", "Bayern", "Deutschland", "80331"]},
+    ]
+    order = {
+        "orderNumber": "AAAA-BBBB-CCC", "eventId": "ev1", "created": "2026-12-01T11:34:09.405Z",
+        "firstName": "Erika ", "lastName": "Muster", "email": "erika@example.org", "status": "PAID", "method": "payPal",
+        "totalPrice": {"amount": "460.00"},
+        "tickets": [{"guestDetails": {"form": {"inputValues": form}}}],
+        "invoice": {"items": [{"name": "Early Bird KGG", "quantity": 1, "price": {"amount": "460.00"}, "total": {"amount": "460.00"}}],
+                    "grandTotal": {"amount": "460.00"}},
+    }
+    order.update(changes)
+    return order
+
+
+def with_billing(text):
+    order = raw_order()
+    order["tickets"][0]["guestDetails"]["form"]["inputValues"].append({"inputName": "custom-3", "value": text, "values": []})
+    return order
+
+
+class AddressTests(unittest.TestCase):
+    def test_empty_means_none(self):
+        self.assertEqual(parse_billing_text("").kind, NONE)
+
+    def test_one_line_with_commas(self):
+        b = parse_billing_text("Rechnungsadresse: Physiotherapie Meyer, Warnowallee 26, 18107 Rostock")
+        self.assertEqual((b.kind, b.name, b.street, b.zip, b.city),
+                         (ADDRESS, "Physiotherapie Meyer", "Warnowallee 26", "18107", "Rostock"))
+
+    def test_multi_line_with_contact_and_email(self):
+        b = parse_billing_text("Rechnung bitte an:\n\nExample GmbH\nZ.Hd. Max Beispiel\nmax@example.org\nHauptstr. 25, 41751 Viersen")
+        self.assertEqual((b.kind, b.name, b.street, b.zip, b.city), (ADDRESS, "Example GmbH", "Hauptstr. 25", "41751", "Viersen"))
+        self.assertIn("Z.Hd. Max Beispiel", b.note)
+        self.assertNotIn("@", b.note)
+
+    def test_note_without_zip_is_only_a_note(self):
+        b = parse_billing_text("Bitte die Rechnung an meine Praxis schicken")
+        self.assertEqual(b.kind, NOTE)
+
+    def test_two_different_zips_are_ambiguous(self):
+        self.assertEqual(parse_billing_text("Rechnung an Firma A, Weg 1, 80331 München oder 10115 Berlin").kind, AMBIGUOUS)
+
+    def test_missing_street_is_ambiguous(self):
+        self.assertEqual(parse_billing_text("Rechnung an: Firma A, 80331 München").kind, AMBIGUOUS)
+
+    def test_missing_recipient_is_ambiguous(self):
+        self.assertEqual(parse_billing_text("Rechnungsadresse: Weg 1, 80331 München").kind, AMBIGUOUS)
+
+    def test_text_after_city_is_ambiguous(self):
+        self.assertEqual(parse_billing_text("Rechnung: Firma A, Weg 1, 80331 München, bitte per Post").kind, AMBIGUOUS)
+
+
+class ConvertTests(unittest.TestCase):
+    def test_paypal_order_becomes_a_clean_paid_order(self):
+        payload, why = convert(raw_order(), EVENT)
+        order = parse_order(payload)
+        self.assertEqual((order.source, order.order_id, order.payment_method, order.paid), ("events", "AAAA-BBBB-CCC", "paypal", True))
+        self.assertEqual((order.customer.name, order.customer.street, order.customer.zip, order.customer.city, order.customer.country),
+                         ("Erika Muster", "Musterweg 1", "80331", "Teststadt", "DE"))
+        self.assertEqual(order.service_period, ("2027-01-14", "2027-01-17"))
+        self.assertEqual(order.review, "")
+        self.assertEqual(order.items[0].name, "KGG Zertifikat Beispielstadt 01/2027")
+        self.assertEqual(order.items[0].description, "Ticket: Early Bird KGG")
+        self.assertEqual((float(order.items[0].unit_gross), int(order.items[0].tax_rate)), (460.0, 0))
+
+    def test_offline_is_prepayment_and_unpaid(self):
+        payload, _ = convert(raw_order(status="OFFLINE_PENDING", method="offline"), EVENT)
+        order = parse_order(payload)
+        self.assertEqual((order.payment_method, order.paid, order.review), ("prepayment", False, ""))
+
+    def test_other_paid_method_counts_as_stripe(self):
+        payload, _ = convert(raw_order(method="creditCard"), EVENT)
+        self.assertEqual(parse_order(payload).payment_method, "stripe")
+
+    def test_canceled_and_free_orders_are_skipped(self):
+        self.assertIsNone(convert(raw_order(status="CANCELED", method=""), EVENT)[0])
+        free = raw_order(status="FREE", totalPrice={"amount": "0.00"})
+        self.assertIsNone(convert(free, EVENT)[0])
+
+    def test_clear_billing_address_replaces_the_form_address_without_review(self):
+        payload, _ = convert(with_billing("Rechnungsadresse: Physiotherapie Meyer, Warnowallee 26, 18107 Rostock"), EVENT)
+        order = parse_order(payload)
+        self.assertEqual((order.customer.company, order.customer.street, order.customer.zip, order.customer.city),
+                         ("Physiotherapie Meyer", "Warnowallee 26", "18107", "Rostock"))
+        self.assertIn("Teilnehmer: Erika Muster", order.note)
+        self.assertEqual(order.review, "")
+
+    def test_note_only_keeps_form_address_and_needs_no_review(self):
+        payload, _ = convert(with_billing("Bitte Rechnung per Mail"), EVENT)
+        order = parse_order(payload)
+        self.assertEqual((order.customer.street, order.review), ("Musterweg 1", ""))
+        self.assertIn("Bitte Rechnung per Mail", order.note)
+
+    def test_unclear_billing_address_requires_review(self):
+        payload, _ = convert(with_billing("Rechnung an Firma A, 80331 München"), EVENT)
+        self.assertIn("Rechnungsadresse unklar", parse_order(payload).review)
+
+    def test_unknown_event_date_requires_review(self):
+        payload, _ = convert(raw_order(), None)
+        order = parse_order(payload)
+        self.assertIn("Termin", order.review)
+        self.assertEqual(order.service_period, ("", ""))
+
+    def test_missing_form_address_requires_review(self):
+        raw = raw_order()
+        raw["tickets"][0]["guestDetails"]["form"]["inputValues"] = []
+        self.assertIn("Adresse", parse_order(convert(raw, EVENT)[0]).review)
+
+    def test_tax_from_wix_requires_review(self):
+        raw = raw_order()
+        raw["invoice"]["items"][0]["tax"] = {"amount": {"amount": "73.45"}, "rate": "19"}
+        self.assertIn("Steuer", parse_order(convert(raw, EVENT)[0]).review)
+
+    def test_event_period_uses_the_event_time_zone(self):
+        event = {"title": "X", "dateAndTimeSettings": {"startDate": "2027-01-13T23:30:00Z", "timeZoneId": "Europe/Berlin"}}
+        self.assertEqual(event_period(event), ("X", "2027-01-14", "2027-01-14"))
+
+
+if __name__ == "__main__":
+    unittest.main()

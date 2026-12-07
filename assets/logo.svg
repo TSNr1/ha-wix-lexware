@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Background Rounded Square -->
+  <rect x="16" y="16" width="480" height="480" rx="96" ry="96" fill="#F8FAFC"/>
+  
+  <!-- Home Assistant House Silhouette -->
+  <path d="M256 64 L124 182 L152 182 L152 288 C152 301 163 312 176 312 L336 312 C349 312 360 301 360 288 L360 182 L388 182 L352 150 L352 96 L320 96 L320 121 Z" fill="#18BCF2"/>
+  
+  <!-- Inner House Triangle Cutout -->
+  <polygon points="256,144 216,224 296,224" fill="#F8FAFC"/>
+  
+  <!-- Circuit Lines & Nodes Inside & Below House -->
+  <g fill="none" stroke="#F8FAFC" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Top Node -->
+    <line x1="256" y1="144" x2="256" y2="116"/>
+    <!-- Left Inner Node -->
+    <polyline points="204,280 204,188"/>
+    <!-- Right Inner Node -->
+    <polyline points="308,280 308,188"/>
+  </g>
+  <circle cx="256" cy="112" r="9" fill="#18BCF2" stroke="#F8FAFC" stroke-width="6"/>
+  <circle cx="204" cy="182" r="9" fill="#18BCF2" stroke="#F8FAFC" stroke-width="6"/>
+  <circle cx="308" cy="182" r="9" fill="#18BCF2" stroke="#F8FAFC" stroke-width="6"/>
+
+  <!-- White Cutout Channels through bottom of House -->
+  <g fill="none" stroke="#F8FAFC" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="204" y1="270" x2="204" y2="316"/>
+    <line x1="234" y1="224" x2="234" y2="316"/>
+    <line x1="278" y1="224" x2="278" y2="316"/>
+    <line x1="308" y1="270" x2="308" y2="316"/>
+  </g>
+
+  <!-- Circuit Traces to Lexoffice (Left - Cyan) -->
+  <g fill="none" stroke="#18BCF2" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="204,265 204,352 188,368 158,368"/>
+    <polyline points="234,224 234,376 206,404 158,404"/>
+  </g>
+  <circle cx="152" cy="368" r="7" fill="#F8FAFC" stroke="#18BCF2" stroke-width="6"/>
+  <circle cx="152" cy="404" r="7" fill="#F8FAFC" stroke="#18BCF2" stroke-width="6"/>
+
+  <!-- Circuit Traces to Wix (Right - Dark Slate) -->
+  <g fill="none" stroke="#243542" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="278,224 278,358 310,390 342,390"/>
+    <polyline points="308,265 308,336 330,358 342,358"/>
+  </g>
+  <circle cx="348" cy="358" r="7" fill="#F8FAFC" stroke="#243542" stroke-width="6"/>
+  <circle cx="348" cy="390" r="7" fill="#F8FAFC" stroke="#243542" stroke-width="6"/>
+
+  <!-- Circuit Traces from Right Wall of House to Top of Wix -->
+  <g fill="none" stroke="#18BCF2" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="355,220 406,220 424,238 424,296"/>
+    <polyline points="355,244 388,244 400,256 400,296"/>
+    <polyline points="355,268 370,268 376,274 376,296"/>
+  </g>
+  <circle cx="376" cy="302" r="7" fill="#F8FAFC" stroke="#18BCF2" stroke-width="6"/>
+  <circle cx="400" cy="302" r="7" fill="#F8FAFC" stroke="#18BCF2" stroke-width="6"/>
+  <circle cx="424" cy="302" r="7" fill="#F8FAFC" stroke="#18BCF2" stroke-width="6"/>
+
+  <!-- Lexoffice Document Icon (Bottom Left) -->
+  <g transform="translate(56, 326)">
+    <path d="M12,0 L56,0 L80,24 L80,104 C80,111 75,116 68,116 L12,116 C5,116 0,111 0,104 L0,12 C0,5 5,0 12,0 Z" fill="#E84E1B"/>
+    <!-- Folded Corner -->
+    <polygon points="56,0 56,24 80,24" fill="#B53810"/>
+    <!-- White X Symbol -->
+    <g fill="#FFFFFF">
+      <polygon points="18,46 31,46 40,59 49,46 62,46 47,66 63,88 50,88 40,73 30,88 17,88 33,66"/>
+    </g>
+  </g>
+
+  <!-- Wix Browser Window Icon (Bottom Right) -->
+  <g transform="translate(362, 326)">
+    <rect x="0" y="0" width="112" height="106" rx="14" ry="14" fill="#243542"/>
+    <!-- Top Header Bar -->
+    <path d="M14,0 L98,0 C106,0 112,6 112,14 L112,26 L0,26 L0,14 C0,6 6,0 14,0 Z" fill="#324656"/>
+    <!-- Window Dots -->
+    <circle cx="15" cy="13" r="4" fill="#EF5350"/>
+    <circle cx="28" cy="13" r="4" fill="#FFCA28"/>
+    <circle cx="41" cy="13" r="4" fill="#66BB6A"/>
+    <!-- WIX Typography -->
+    <g fill="#FFFFFF">
+      <!-- W -->
+      <polygon points="16,46 23,46 28,72 34,52 40,52 46,72 51,46 58,46 50,84 43,84 37,63 31,84 24,84"/>
+      <!-- I -->
+      <rect x="64" y="46" width="6" height="38"/>
+      <!-- X -->
+      <polygon points="76,46 84,46 90,59 96,46 104,46 94,65 105,84 97,84 90,70 83,84 75,84 86,65"/>
+    </g>
+  </g>
+</svg>

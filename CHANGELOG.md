@@ -2,6 +2,26 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.2.0] - 2026-12-07
+
+Ticketbestellungen aus Wix Events werden zu Rechnungen in Lexware Office. Das ist die erste Bestellart, die Wix direkt mit Lexware verbindet.
+
+### Neu
+- **Dienst `import_wix_orders`:** Holt die Ticketbestellungen eines Zeitraums aus Wix Events und verarbeitet sie wie Bestellungen aus dem Webhook. Testmodus (nur Entwürfe), Testzeitraum, Startdatum, Freigabe und der Schutz vor doppelten Rechnungen gelten unverändert.
+- **Zuordnung der Zahlart:** `payPal` wird zu PayPal, `offline` zu Vorkasse (Rechnung zum Überweisen, noch unbezahlt), jede andere bezahlte Art zu Stripe. Die Wix-Bezeichnung steht dann im Protokoll von Home Assistant.
+- **Stornierte, abgelehnte, nicht abgeschlossene und kostenlose Bestellungen** werden übersprungen, es entsteht keine Rechnung.
+- **Leistungsdatum aus der Veranstaltung:** Die Integration liest Titel, Beginn und Ende der Veranstaltung in Wix. Das Leistungsdatum der Rechnung ist der Termin, mehrtägige Veranstaltungen werden als Leistungszeitraum ausgewiesen. Die Position nennt die Veranstaltung, die Beschreibung den Tickettyp.
+- **Abweichende Rechnungsadresse:** Das Freitextfeld der Anmeldung wird ausgewertet. Eine eindeutig erkannte Adresse mit Empfänger, Straße, Postleitzahl und Ort ersetzt die Adresse aus dem Formular. Der Teilnehmer steht dann in der Anmerkung der Rechnung. Steht nur ein Hinweis ohne Postleitzahl im Feld, gilt die Adresse aus dem Formular und der Hinweis kommt in die Anmerkung.
+- **Unklare Fälle werden nur Entwurf:** Ist die Rechnungsadresse nicht eindeutig, fehlt die Adresse im Formular, ist der Termin der Veranstaltung unbekannt oder weist Wix Steuer aus, entsteht auch im echten Betrieb und im Automatikmodus nur ein Entwurf in Lexware. Du bekommst eine Benachrichtigung mit dem Grund, prüfst den Entwurf und stellst ihn selbst fertig. Ein Freigabeschritt entfällt dafür.
+- **Kurzfassung beim Abruf:** `fetch_wix_orders` hat das Feld *Kurzfassung*. Es zeigt nur Nummer, Datum, Status, Zahlart, Betrag und Positionen, ohne Namen und Adressen.
+
+### Logo
+- Die Integration hat ein eigenes Logo. Es steht im Kopf der README und liegt als `assets/logo.svg` im Repository. Als PNG in `custom_components/wix_lexware/brand/` kann Home Assistant es als Symbol der Integration anzeigen.
+
+### Hinweis
+- Rechnungsnummern kommen ausschließlich aus Lexware. Die Integration liest keine Rechnungen von Wix und verschickt nichts über Wix.
+- Der Abruf der Veranstaltung nutzt die Wix-Events-Schnittstelle in der Version 3. Ist sie nicht lesbar, wird die Bestellung zum Entwurf, statt mit falschem Datum fertig zu werden.
+
 ## [0.1.3] - 2026-12-07
 
 Der Dienst `fetch_wix_orders` kann jetzt auch Ticketbestellungen aus Wix Events lesen.

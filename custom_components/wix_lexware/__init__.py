@@ -21,11 +21,18 @@ SERVICE_REJECT = "reject_order"
 SERVICE_RETRY = "retry_order"
 SERVICE_SCHEMA = vol.Schema({vol.Required("order"): cv.string})
 SERVICE_FETCH_WIX = "fetch_wix_orders"
+SERVICE_IMPORT_WIX = "import_wix_orders"
 FETCH_WIX_SCHEMA = vol.Schema({
     vol.Required("since"): cv.date,
     vol.Optional("until"): cv.date,
     vol.Optional("source", default="shop"): vol.In(["shop", "events"]),
+    vol.Optional("summary", default=False): cv.boolean,
     vol.Optional("limit", default=5): vol.All(vol.Coerce(int), vol.Range(min=1, max=200)),
+})
+
+IMPORT_WIX_SCHEMA = vol.Schema({
+    vol.Required("since"): cv.date,
+    vol.Optional("until"): cv.date,
 })
 
 type WixLexwareConfigEntry = ConfigEntry[WixLexwareManager]
@@ -45,7 +52,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) 
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     entry.runtime_data.async_unload()
-    for service in (SERVICE_APPROVE, SERVICE_REJECT, SERVICE_RETRY, SERVICE_FETCH_WIX):
+    for service in (SERVICE_APPROVE, SERVICE_REJECT, SERVICE_RETRY, SERVICE_FETCH_WIX, SERVICE_IMPORT_WIX):
         hass.services.async_remove(DOMAIN, service)
     return True
 
@@ -90,7 +97,39 @@ def _register_services(hass: HomeAssistant) -> None:
                 orders = await wix.search_orders(since, until_dt, limit=call.data["limit"])
         except WixError as err:
             raise ServiceValidationError(str(err)) from err
+        if call.data["summary"]:
+            orders = [_summary(o) for o in orders]
         return {"count": len(orders), "orders": orders}
 
+    async def import_wix_orders(call: ServiceCall) -> dict:
+        """Holt Ticketbestellungen aus Wix und verarbeitet sie wie Bestellungen aus dem Webhook (Testmodus beachtet)."""
+        current = manager()
+        if current.wix is None:
+            raise ServiceValidationError("Es ist kein Wix-Schlüssel eingetragen (Einstellungen der Integration)")
+        zone = dt_util.get_default_time_zone()
+        since = datetime.combine(call.data["since"], time.min, tzinfo=zone)
+        until = call.data.get("until")
+        until_dt = datetime.combine(until + timedelta(days=1), time.min, tzinfo=zone) if until else None
+        try:
+            report = await current.async_import_wix_events(since, until_dt)
+        except WixError as err:
+            raise ServiceValidationError(str(err)) from err
+        return {"test_mode": current.test_mode, "count": len(report), "orders": report}
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_IMPORT_WIX, import_wix_orders, schema=IMPORT_WIX_SCHEMA, supports_response=SupportsResponse.ONLY)
     hass.services.async_register(
         DOMAIN, SERVICE_FETCH_WIX, fetch_wix_orders, schema=FETCH_WIX_SCHEMA, supports_response=SupportsResponse.ONLY)
+
+
+def _summary(order: dict) -> dict:
+    """Kurzfassung einer Wix-Bestellung ohne personenbezogene Daten: zum Prüfen von Zahlart, Status und Beträgen."""
+    if "orderNumber" in order:  # Wix Events
+        items = [i.get("name") for i in (order.get("invoice") or {}).get("items", [])]
+        return {"source": "events", "number": order.get("orderNumber"), "created": order.get("created"),
+                "status": order.get("status"), "method": order.get("method"),
+                "total": (order.get("totalPrice") or {}).get("amount"), "items": items}
+    items = [(i.get("productName") or {}).get("original") for i in order.get("lineItems", [])]
+    return {"source": "shop", "number": order.get("number"), "created": order.get("purchasedDate"),
+            "status": order.get("paymentStatus"), "total": ((order.get("priceSummary") or {}).get("total") or {}).get("amount"),
+            "items": items}

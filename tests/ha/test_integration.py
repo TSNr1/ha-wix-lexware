@@ -370,3 +370,60 @@ async def test_fetch_wix_orders_events_stops_at_the_start_date(hass, aioclient_m
         blocking=True, return_response=True)
     assert [o["orderNumber"] for o in result["orders"]] == ["B", "C"]  # älteste zuerst, A liegt vor dem Start
     assert len(aioclient_mock.mock_calls) == 1
+
+
+EVENT_ORDERS = {"orders": [
+    {"orderNumber": "OK1", "eventId": "ev1", "created": "2026-12-01T11:00:00Z", "firstName": "Erika", "lastName": "Muster",
+     "email": "erika@example.org", "status": "PAID", "method": "payPal", "totalPrice": {"amount": "460.00"},
+     "tickets": [{"guestDetails": {"form": {"inputValues": [
+         {"inputName": "address", "value": "", "values": ["Musterweg 1", "Teststadt", "Bayern", "Deutschland", "80331"]}]}}}],
+     "invoice": {"items": [{"name": "Early Bird", "quantity": 1, "price": {"amount": "460.00"}}], "grandTotal": {"amount": "460.00"}}},
+    {"orderNumber": "GONE", "eventId": "ev1", "created": "2026-12-02T11:00:00Z", "status": "CANCELED", "method": "",
+     "totalPrice": {"amount": "480.00"}, "invoice": {"items": [{"name": "x", "price": {"amount": "480.00"}}]}},
+]}
+EVENT = {"event": {"title": "KGG Beispielstadt", "dateAndTimeSettings": {
+    "startDate": "2027-01-14T08:00:00Z", "endDate": "2027-01-17T16:00:00Z", "timeZoneId": "Europe/Berlin"}}}
+
+
+async def test_import_wix_orders_in_test_mode_creates_only_drafts_and_skips_canceled(hass, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{WIX}/events/v1/orders", json=EVENT_ORDERS)
+    aioclient_mock.get(f"{WIX}/events/v3/events/ev1", json=EVENT)
+    aioclient_mock.post(f"{API}/invoices", json={"id": "inv-1"})
+
+    result = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26"}, blocking=True, return_response=True)
+    await hass.async_block_till_done()
+
+    assert result["test_mode"] is True and result["count"] == 2
+    assert [o["result"] for o in result["orders"]] == ["angenommen", "übersprungen: Status CANCELED"]
+    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/invoices")]
+    assert len(posts) == 1 and "finalize" not in str(posts[0][1])
+    line = posts[0][2]["lineItems"][0]
+    assert line["name"] == "KGG Beispielstadt" and "14.01.2027" in line["description"]
+    assert posts[0][2]["shippingConditions"]["shippingType"] == "serviceperiod"
+
+    again = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26"}, blocking=True, return_response=True)
+    assert again["orders"][0]["result"] == "schon bekannt"
+    await hass.async_block_till_done()
+    assert len([c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/invoices")]) == 1
+
+
+async def test_fetch_summary_hides_personal_data(hass, aioclient_mock):
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{WIX}/events/v1/orders", json=EVENT_ORDERS)
+    result = await hass.services.async_call(
+        DOMAIN, "fetch_wix_orders", {"since": "2026-11-26", "source": "events", "summary": True, "limit": 5},
+        blocking=True, return_response=True)
+    assert result["orders"][0] == {"source": "events", "number": "OK1", "created": "2026-12-01T11:00:00Z",
+                                   "status": "PAID", "method": "payPal", "total": "460.00", "items": ["Early Bird"]}

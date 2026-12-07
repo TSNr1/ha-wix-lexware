@@ -64,6 +64,7 @@ class Order:
     note: str = ""
     service_from: str = ""  # Leistungsdatum (z. B. Kurstermin), ISO-Datum
     service_to: str = ""    # Ende des Leistungszeitraums, wenn er über mehrere Tage geht
+    review: str = ""        # Grund, warum nur ein Entwurf entstehen soll und ein Mensch prüfen muss
 
     def item_period(self, item: Item) -> tuple[str, str]:
         """Leistungszeitraum einer Position (von, bis): eigener Termin, sonst der Termin der Bestellung. ("", "") wenn keiner."""
@@ -209,4 +210,4 @@ def parse_order(payload: Any) -> Order:
     return Order(
         source=source, order_id=order_id, created=created, payment_method=method, paid=status == "paid",
         customer=customer, items=tuple(items), note=_text(payload, "note", limit=1000),
-        service_from=service_from, service_to=service_to)
+        service_from=service_from, service_to=service_to, review=_text(payload, "review", limit=500))

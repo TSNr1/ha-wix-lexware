@@ -163,6 +163,24 @@
         "limit": {
           "name": "Limit",
           "description": "At most this many orders."
+        },
+        "summary": {
+          "name": "Summary",
+          "description": "Show only number, date, status, payment method, amount and items, without names and addresses."
+        }
+      }
+    },
+    "import_wix_orders": {
+      "name": "Import Wix ticket orders",
+      "description": "Fetch ticket orders from Wix Events and process them like orders from the webhook. In test mode only drafts are created. Known orders are not processed twice.",
+      "fields": {
+        "since": {
+          "name": "From",
+          "description": "First day (order date)."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Last day, inclusive. Empty for until now."
         }
       }
     }

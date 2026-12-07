@@ -120,6 +120,16 @@ class WixClient:
         found.sort(key=lambda o: o.get("created") or "")
         return found[:limit] if limit else found
 
+    async def get_event(self, event_id: str) -> dict | None:
+        """Veranstaltung mit Titel und Termin. None, wenn Wix sie nicht liefert (die Bestellung wird dann zum Entwurf)."""
+        try:
+            return await self._json("GET", f"/events/v3/events/{event_id}", params=[("fieldset", "DETAILS")])
+        except WixAuthError:
+            raise
+        except WixError as err:
+            _LOGGER.warning("Veranstaltung %s nicht lesbar: %s", event_id, err)
+            return None
+
     async def _json(self, method: str, path: str, *, site: bool = True, **kwargs: Any) -> dict:
         headers = {"Authorization": self._api_key, "Accept": "application/json"}
         if site and self.site_id:
