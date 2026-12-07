@@ -24,16 +24,17 @@ from homeassistant.helpers.storage import Store
 from .const import (
     CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
     CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
-    CONF_CLOSING_TEXT,
+    CONF_CLOSING_TEXT, CONF_PAID_SYNC, LEXWARE_PAYMENT_EVENT,
     TAX_NOTES,
 )
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
+from .core.paid import PAID_APPROVE, PAID_OFF, PaymentSync
 from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
 from .core.wix_shop import convert as convert_shop_order
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
-from .lexware_client import LexwareClient
+from .lexware_client import LexwareClient, LexwareError
 from .wix_client import APP_STORES, WixAuthError, WixClient, WixError
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,6 +48,8 @@ class WixLexwareManager:
         self.ledger = Ledger()
         self.processor: Processor | None = None
         self.wix: WixClient | None = None
+        self.payments: PaymentSync | None = None
+        self._lexware: LexwareClient | None = None
         self.auto_fetch = False                    # Schalter: Bestellungen automatisch abholen (sonst nur auf Knopfdruck)
         self.last_fetch: dict[str, str] = {}       # je Quelle (events, shop): Tag des letzten erfolgreichen Abrufs
         self.last_fetch_at: datetime | None = None  # Zeitpunkt des letzten erfolgreichen Abrufs
@@ -67,6 +70,16 @@ class WixLexwareManager:
     def webhook_id(self) -> str:
         return self.entry.data[CONF_WEBHOOK_ID]
 
+    @property
+    def lexware_webhook_id(self) -> str:
+        """Adresse, an die Lexware Zahlungsänderungen meldet. Sie ist nur ein Anstoß: der Zahlungsstand wird danach
+        bei Lexware selbst abgefragt, ein gefälschter Aufruf kann also nichts auslösen."""
+        return f"{self.webhook_id}_lexware"
+
+    @property
+    def paid_sync_mode(self) -> str:
+        return str(self._config.get(CONF_PAID_SYNC, PAID_APPROVE))
+
     async def async_setup(self) -> None:
         config = self._config
         stored = await self._store.async_load()
@@ -76,6 +89,7 @@ class WixLexwareManager:
         raw_at = (stored or {}).get("last_fetch_at")
         self.last_fetch_at = datetime.fromisoformat(raw_at) if raw_at else None
         client = LexwareClient(async_get_clientsession(self.hass), config[CONF_API_KEY])
+        self._lexware = client
         if config.get(CONF_WIX_API_KEY):
             self.wix = WixClient(
                 async_get_clientsession(self.hass), config[CONF_WIX_API_KEY], config.get(CONF_WIX_SITE_ID, ""))
@@ -93,9 +107,16 @@ class WixLexwareManager:
             test_mode=bool((stored or {}).get("test_mode", True)),
             test_from=date.fromisoformat(config[CONF_TEST_FROM]) if config.get(CONF_TEST_FROM) else None,
             test_to=date.fromisoformat(config[CONF_TEST_TO]) if config.get(CONF_TEST_TO) else None)
+        self.payments = PaymentSync(
+            self.ledger, client, self.wix, self.paid_sync_mode, persist=self._persist, notify=self._notify)
         await self._reconsider_skipped((stored or {}).get("start_date_applied"))
         webhook.async_register(
             self.hass, DOMAIN, "Wix → Lexware", self.webhook_id, self._handle_webhook, allowed_methods=["POST"])
+        webhook.async_register(
+            self.hass, DOMAIN, "Lexware → Wix (Zahlungen)", self.lexware_webhook_id, self._handle_lexware_webhook,
+            allowed_methods=["HEAD", "POST"])
+        if self.paid_sync_mode != PAID_OFF:
+            self.entry.async_create_background_task(self.hass, self._ensure_subscription(), f"{DOMAIN}_subscription")
         # Nach einem Neustart weitermachen, was mittendrin stehen geblieben ist (auch bereits freigegebene Bestellungen).
         for entry in [*self.ledger.in_state(RECEIVED), *self.ledger.in_state(WORKING)]:
             self._schedule(entry.key)
@@ -124,6 +145,7 @@ class WixLexwareManager:
     def async_unload(self) -> None:
         self._stop_polling()
         webhook.async_unregister(self.hass, self.webhook_id)
+        webhook.async_unregister(self.hass, self.lexware_webhook_id)
 
     async def _handle_webhook(self, hass: HomeAssistant, webhook_id: str, request: web.Request) -> web.Response:
         given = request.headers.get(SECRET_HEADER, "")
@@ -145,6 +167,48 @@ class WixLexwareManager:
         if new and entry.state == RECEIVED:
             self._schedule(entry.key)
         return web.json_response({"status": entry.state, "duplicate": not new})
+
+    async def _handle_lexware_webhook(self, hass: HomeAssistant, webhook_id: str, request: web.Request) -> web.Response:
+        """Lexware meldet eine geänderte Zahlung. Die Antwort kommt sofort (Lexware wartet nur 5 Sekunden)."""
+        if request.method == "HEAD":  # Lexware prüft damit beim Anlegen das Zertifikat
+            return web.Response(status=200)
+        voucher_id = ""
+        try:
+            payload = await request.json()
+            voucher_id = str(payload.get("resourceId") or "") if isinstance(payload, dict) else ""
+        except ValueError:
+            pass
+        if voucher_id and self.payments is not None:
+            self.entry.async_create_background_task(
+                self.hass, self.async_sync_payments(voucher_id), f"{DOMAIN}_payment_{voucher_id}")
+        return web.Response(status=200)
+
+    async def _ensure_subscription(self) -> None:
+        """Meldet bei Lexware das Ereignis "Zahlung geändert" an, falls es noch nicht angemeldet ist."""
+        assert self._lexware is not None
+        try:
+            url = webhook.async_generate_url(self.hass, self.lexware_webhook_id)
+        except Exception:  # noqa: BLE001 - ohne erreichbare Adresse gibt es keine Meldung von Lexware
+            url = ""
+        if not url.startswith("https://"):
+            _LOGGER.warning("Lexware kann Zahlungen nur an eine öffentliche https-Adresse melden; Abgleich nur beim Abruf")
+            return
+        try:
+            known = await self._lexware.list_event_subscriptions()
+            if not any(s.get("eventType") == LEXWARE_PAYMENT_EVENT and s.get("callbackUrl") == url for s in known):
+                await self._lexware.create_event_subscription(LEXWARE_PAYMENT_EVENT, url)
+        except LexwareError as err:
+            _LOGGER.warning("Meldung von Zahlungen bei Lexware nicht angelegt: %s", err)
+
+    async def async_sync_payments(self, voucher_id: str = "") -> list[str]:
+        """Prüft bei Lexware, welche Rechnungen bezahlt sind, und gibt sie an Wix weiter (Modus beachtet)."""
+        if self.payments is None:
+            return []
+        return await self.payments.check(voucher_id)
+
+    async def async_confirm_payment(self, key: str) -> None:
+        assert self.payments is not None
+        await self.payments.confirm(key)
 
     def _schedule(self, key: str) -> None:
         assert self.processor is not None
@@ -318,6 +382,7 @@ class WixLexwareManager:
             return
         try:
             await self.async_fetch("all")
+            await self.async_sync_payments()
             self._poll_error = ""
         except Exception as err:  # noqa: BLE001 - ein fehlgeschlagener Abruf darf den nächsten nicht verhindern
             _LOGGER.warning("Automatischer Abruf aus Wix fehlgeschlagen: %s", err)

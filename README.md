@@ -50,6 +50,15 @@ Den Zeitraum bestimmt die Integration selbst. Im Testmodus gilt der Testzeitraum
 - **Rechnungsadresse:** Eine eindeutig erkannte abweichende Adresse aus dem Freitextfeld ersetzt die Adresse aus dem Formular. Steht dort nur ein Hinweis ohne Postleitzahl, gilt die Adresse aus dem Formular und der Hinweis kommt in die Anmerkung. Ist die Angabe nicht eindeutig, entsteht nur ein Entwurf, den du in Lexware prüfst und selbst fertigstellst.
 - **Weitere Gründe für einen Entwurf:** Termin der Veranstaltung nicht ermittelbar, Adresse im Formular fehlt, Wix weist Steuer aus, Zahlart und Status passen nicht zusammen.
 
+## Zahlung von Lexware nach Wix
+
+Bei Bestellungen mit Vorkasse (zum Beispiel von Hand gebucht) ist die Bestellung in Wix zunächst unbezahlt. Markierst du die Rechnung in Lexware als bezahlt, kann die Integration die Bestellung in Wix ebenfalls als bezahlt markieren.
+
+- **Einstellung *Bezahlte Rechnungen an Wix melden*:** *Aus*, *Erst in Home Assistant bestätigen* (Vorgabe) oder *Automatisch*. Bei der Bestätigung bekommst du eine Meldung und bestätigst mit `wix_lexware.confirm_payment` (Bestellschlüssel).
+- **Auslöser:** Lexware meldet geänderte Zahlungen (`payment.changed`) an eine öffentliche https-Adresse von Home Assistant. Die Integration legt das Abonnement beim Start selbst an. Zusätzlich gleichen der Button *Zahlungen abgleichen*, der Dienst `wix_lexware.sync_payments` und der automatische Abruf ab.
+- **Sicherheit:** Die Meldung von Lexware ist nur ein Anstoß. Der Zahlungsstand wird immer bei Lexware abgefragt (nur lesend), ein gefälschter Aufruf löst also nichts aus.
+- **Wix:** Tickets werden über *Bestellung bestätigen* als bezahlt markiert, Shop-Bestellungen über den Zahlungsstatus. Der API-Schlüssel braucht die Berechtigung *Bestellungen verwalten*.
+
 ## Testmodus: erst probieren, dann echt
 
 Der Schalter **Testmodus** (Geräteseite *Wix → Lexware*) ist nach der Einrichtung **an**.

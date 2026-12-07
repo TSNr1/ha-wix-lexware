@@ -2,6 +2,23 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.7.0] - 2026-12-07
+
+Wer eine Rechnung in Lexware als bezahlt markiert, kann die Bestellung in Wix jetzt gleich mit als bezahlt markieren lassen. Das betrifft Bestellungen mit Vorkasse, zum Beispiel von Hand gebuchte Tickets.
+
+### Neu
+- **Zahlung von Lexware nach Wix:** Lexware meldet der Integration, wenn sich eine Zahlung ändert (Ereignis `payment.changed`). Die Integration fragt daraufhin bei Lexware den Zahlungsstand der Rechnung ab, nur lesend. Ist die Rechnung bezahlt, wird die Bestellung in Wix als bezahlt markiert: bei Tickets über *Bestellung bestätigen* in Wix Events, im Shop über den Zahlungsstatus der Bestellung in Wix eCommerce. Es werden nur echte, fertiggestellte Rechnungen zu Bestellungen geprüft, die bei der Bestellung noch unbezahlt waren.
+- **Neue Einstellung *Bezahlte Rechnungen an Wix melden*** mit drei Möglichkeiten, wie beim Abruf aus Wix: *Aus*, *Erst in Home Assistant bestätigen* (Vorgabe) und *Automatisch in Wix als bezahlt markieren*. Bei der Bestätigung kommt eine Meldung aufs Handy, und du bestätigst mit dem Dienst `wix_lexware.confirm_payment` (Bestellschlüssel, zum Beispiel `events:3181-D3B5-K51`). Derselbe Dienst wiederholt den Versuch nach einem Fehler.
+- **Button und Dienst *Zahlungen abgleichen*** (`wix_lexware.sync_payments`) prüfen alle offenen Rechnungen sofort, auch wenn Lexware nichts gemeldet hat. Der automatische Abruf gleicht ebenfalls mit ab.
+- **Anmeldung bei Lexware:** Beim Start legt die Integration das Abonnement für `payment.changed` bei Lexware an, falls es fehlt. Dafür braucht Home Assistant eine öffentliche https-Adresse. Die Meldung von Lexware ist nur ein Anstoß; ein gefälschter Aufruf löst nichts aus, weil der Zahlungsstand immer bei Lexware selbst abgefragt wird.
+
+### Geändert
+- Neu abgerufene Bestellungen speichern die Wix-Kennungen (Veranstaltung und Bestellnummer bei Tickets, Bestellkennung im Shop). Fehlen sie bei älteren Einträgen, schlägt die Integration sie in Wix nach.
+
+### Hinweise
+- Wix schickt beim Bestätigen einer Ticketbestellung mit Vorkasse laut Dokumentation keine Ticketmail; die Mail ist dort nur für Bestellungen im Status *Initiated* oder *Pending* genannt. Prüfe es bei der ersten Bestellung.
+- Die Wix-Berechtigung *Bestellungen verwalten* (Events und Stores) muss für den API-Schlüssel gesetzt sein.
+
 ## [0.6.5] - 2026-12-07
 
 Ein früher gesetztes Startdatum wirkt jetzt auch dann, wenn dadurch keine Bestellung zuvor ausgelassen wurde.

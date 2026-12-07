@@ -23,6 +23,7 @@ MAX_PAGES = 50  # Obergrenze, damit eine kaputte Antwort nie zur Endlosschleife 
 APP_STORES = "215238eb-22a5-4c36-9e7b-e7c08025e04e"
 APP_BOOKINGS = "13d21c63-b5ec-5912-8397-c3a5ddb27a97"
 APP_EVENTS = "140603ad-af8d-84a5-2c80-a0f60cb47351"
+OPEN_PAYMENT = ("PENDING", "PENDING_MERCHANT", "UNDEFINED", "")  # Zahlungsstatus in Wix, der noch auf Geld wartet
 APP_SOURCES = {APP_STORES: "shop", APP_BOOKINGS: "booking", APP_EVENTS: "events"}
 
 
@@ -129,6 +130,46 @@ class WixClient:
                 if isinstance(entry, dict) and entry.get("orderId"):
                     result[str(entry["orderId"])] = [p for p in entry.get("payments", []) if isinstance(p, dict)]
         return result
+
+    async def locate_event_order(self, order_number: str, created: str) -> str:
+        """Kennung der Veranstaltung zu einer Ticketbestellung (für Bestellungen, bei denen sie nicht gespeichert ist)."""
+        day = _parse_time(created)
+        if day is None:
+            return ""
+        for order in await self.list_event_orders(day - timedelta(days=1), day + timedelta(days=2)):
+            if str(order.get("orderNumber")) == order_number:
+                return str(order.get("eventId") or "")
+        return ""
+
+    async def locate_shop_order(self, number: str, created: str) -> str:
+        """Kennung einer Shop-Bestellung in Wix zur Bestellnummer."""
+        day = _parse_time(created)
+        if day is None:
+            return ""
+        for order in await self.search_orders(day - timedelta(days=1), day + timedelta(days=2)):
+            if str(order.get("number")) == number:
+                return str(order.get("id") or "")
+        return ""
+
+    async def mark_event_order_paid(self, event_id: str, order_number: str) -> None:
+        """Ticketbestellung (Vorkasse, "OFFLINE_PENDING") in Wix Events als bezahlt markieren."""
+        await self._json("POST", f"/events/v1/events/{event_id}/orders/confirm", json={"orderNumber": [order_number]})
+
+    async def mark_shop_order_paid(self, order_id: str) -> None:
+        """Offene Zahlung einer Shop-Bestellung in Wix eCommerce auf "genehmigt" setzen (bucht kein Geld, ändert nur den Eintrag)."""
+        payments = (await self.list_payments([order_id])).get(order_id, [])
+        if not payments:
+            raise WixError("Zur Bestellung gibt es in Wix keine Zahlung")
+        status = [str((p.get("regularPaymentDetails") or {}).get("status") or "") for p in payments]
+        if "APPROVED" in status and not any(s in OPEN_PAYMENT for s in status):
+            return  # in Wix schon bezahlt
+        opened = [p for p, s in zip(payments, status) if s in OPEN_PAYMENT and p.get("id")]
+        if not opened:
+            raise WixError("Keine offene Zahlung an der Bestellung")
+        for payment in opened:
+            await self._json(
+                "POST", f"/ecom/v1/payments/{payment['id']}/orders/{order_id}/update-payment-transaction-status",
+                json={"status": "APPROVED"})
 
     async def get_event(self, event_id: str) -> dict | None:
         """Veranstaltung mit Titel und Termin. None, wenn Wix sie nicht liefert (die Bestellung wird dann zum Entwurf)."""

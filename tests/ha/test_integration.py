@@ -671,3 +671,93 @@ async def test_moving_the_start_date_earlier_also_resets_the_fetch_window_withou
     assert manager.last_fetch == {"shop": "2026-12-01", "events": "2026-12-01"}
     since, _ = manager.fetch_window("events")
     assert since.date().isoformat() == "2026-12-01"
+
+
+# --- Zahlung in Lexware → Bestellung in Wix als bezahlt markieren -------------------------------------------------
+
+LEXWARE_HOOK = f"/api/webhook/{WEBHOOK_ID}_lexware"
+WIX = "https://www.wixapis.com"
+
+
+def _unpaid_invoice(hass_storage, key="events:A-1", wix=None):
+    wix = wix if wix is not None else {"event_id": "ev-1", "order_number": "A-1"}
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE, "data": {"test_mode": False, "orders": {
+        key: {"key": key, "state": "invoiced", "invoice_id": "inv-1", "invoice_number": "RE0001",
+              "order": {"payment": {"method": "prepayment", "status": "unpaid"},
+                        "customer": {"name": "Max Muster"}, "wix": wix}}}}}
+
+
+def _stored_entry(hass_storage, key="events:A-1"):
+    return hass_storage[STORAGE]["data"]["orders"][key]
+
+
+async def test_lexware_payment_marks_the_wix_order_paid_automatically(hass, hass_client_no_auth, aioclient_mock, hass_storage):
+    _unpaid_invoice(hass_storage)
+    aioclient_mock.get(f"{API}/payments/inv-1", json={"paymentStatus": "balanced", "openAmount": 0})
+    aioclient_mock.post(f"{WIX}/events/v1/events/ev-1/orders/confirm", json={"orders": []})
+    entry = _entry("auto", wix_api_key="wix", wix_site_id="site", paid_sync="auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+
+    head = await client.head(LEXWARE_HOOK)
+    assert head.status == 200  # so prüft Lexware beim Anlegen das Zertifikat
+    response = await client.post(LEXWARE_HOOK, json={"eventType": "payment.changed", "resourceId": "inv-1"})
+    assert response.status == 200
+    await hass.async_block_till_done()
+
+    posted = [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/orders/confirm")]
+    assert len(posted) == 1 and posted[0][2] == {"orderNumber": ["A-1"]}
+    assert _stored_entry(hass_storage)["paid_state"] == "done"
+
+
+async def test_lexware_payment_waits_for_confirmation_in_approve_mode(hass, hass_client_no_auth, aioclient_mock, hass_storage):
+    _unpaid_invoice(hass_storage, key="shop:10001", wix={"order_id": "o-1"})
+    aioclient_mock.get(f"{API}/payments/inv-1", json={"paymentStatus": "balanced", "openAmount": 0})
+    aioclient_mock.post(f"{WIX}/ecom/v1/payments/list-by-ids", json={"orderTransactions": [
+        {"orderId": "o-1", "payments": [{"id": "p-1", "regularPaymentDetails": {"status": "PENDING"}}]}]})
+    aioclient_mock.post(f"{WIX}/ecom/v1/payments/p-1/orders/o-1/update-payment-transaction-status", json={})
+    entry = _entry("auto", wix_api_key="wix", wix_site_id="site", paid_sync="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+
+    await client.post(LEXWARE_HOOK, json={"resourceId": "inv-1"})
+    await hass.async_block_till_done()
+    assert _stored_entry(hass_storage, "shop:10001")["paid_state"] == "waiting"
+    assert not [c for c in aioclient_mock.mock_calls if "update-payment-transaction-status" in str(c[1])]
+
+    await hass.services.async_call(DOMAIN, "confirm_payment", {"order": "shop:10001"}, blocking=True)
+    updates = [c for c in aioclient_mock.mock_calls if "update-payment-transaction-status" in str(c[1])]
+    assert len(updates) == 1 and updates[0][2] == {"status": "APPROVED"}
+    assert _stored_entry(hass_storage, "shop:10001")["paid_state"] == "done"
+
+
+async def test_payment_is_ignored_when_reporting_is_off(hass, hass_client_no_auth, aioclient_mock, hass_storage):
+    _unpaid_invoice(hass_storage)
+    aioclient_mock.get(f"{API}/payments/inv-1", json={"paymentStatus": "balanced", "openAmount": 0})
+    entry = _entry("auto", wix_api_key="wix", wix_site_id="site", paid_sync="off")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+
+    await client.post(LEXWARE_HOOK, json={"resourceId": "inv-1"})
+    await hass.async_block_till_done()
+    assert _stored_entry(hass_storage).get("paid_state", "") == ""
+    assert not [c for c in aioclient_mock.mock_calls if "/payments/inv-1" in str(c[1])]
+
+
+async def test_subscription_to_payment_events_is_created_once(hass, aioclient_mock, hass_storage):
+    hass.config.external_url = "https://ha.example.org"
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE, "data": {"orders": {}, "test_mode": False}}
+    aioclient_mock.get(f"{API}/event-subscriptions", json={"content": []})
+    aioclient_mock.post(f"{API}/event-subscriptions", json={"id": "sub-1"})
+    entry = _entry("auto", wix_api_key="wix", wix_site_id="site", paid_sync="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/event-subscriptions")]
+    assert len(posts) == 1
+    assert posts[0][2] == {"eventType": "payment.changed",
+                           "callbackUrl": f"https://ha.example.org/api/webhook/{WEBHOOK_ID}_lexware"}

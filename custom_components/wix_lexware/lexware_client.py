@@ -122,6 +122,18 @@ class LexwareClient:
     async def get_invoice(self, invoice_id: str) -> dict:
         return await self._json("GET", f"/invoices/{invoice_id}")
 
+    async def get_payment(self, voucher_id: str) -> dict:
+        """Zahlungsstand eines Belegs (nur lesen): paymentStatus, openAmount, paymentItems."""
+        return await self._json("GET", f"/payments/{voucher_id}")
+
+    async def list_event_subscriptions(self) -> list[dict]:
+        data = await self._json("GET", "/event-subscriptions")
+        return [s for s in data.get("content", []) if isinstance(s, dict)]
+
+    async def create_event_subscription(self, event_type: str, callback_url: str) -> str:
+        created = await self._json("POST", "/event-subscriptions", json={"eventType": event_type, "callbackUrl": callback_url})
+        return str(created.get("id") or "")
+
     async def get_invoice_pdf(self, invoice_id: str) -> bytes:
         data = await self._request("GET", f"/invoices/{invoice_id}/file", accept="application/pdf")
         if not data.startswith(b"%PDF"):

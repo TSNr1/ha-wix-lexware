@@ -145,6 +145,7 @@ def convert(order: Mapping[str, Any], payments: list[Mapping[str, Any]] | None) 
         "customer": {"name": name or email, "company": company, "email": email,
                      "street": street, "zip": zip_code, "city": city, "country": country},
         "items": items,
+        "wix": {"order_id": str(order.get("id") or "")},
     }
     if review:
         payload["review"] = "; ".join(dict.fromkeys(review))[:500]

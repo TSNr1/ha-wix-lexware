@@ -20,7 +20,8 @@
           "wix_api_key": "Wix API key",
           "wix_site_id": "Wix site ID",
           "sync_prices": "Update article prices in Lexware from Wix",
-          "poll_minutes": "Interval of the automatic fetch (minutes)"
+          "poll_minutes": "Interval of the automatic fetch (minutes)",
+          "paid_sync": "Report paid invoices to Wix"
         },
         "data_description": {
           "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
@@ -35,7 +36,8 @@
           "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
           "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
           "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price.",
-          "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes."
+          "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes.",
+          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read."
         }
       },
       "webhook": {
@@ -74,7 +76,8 @@
           "wix_api_key": "Wix API key",
           "wix_site_id": "Wix site ID",
           "sync_prices": "Update article prices in Lexware from Wix",
-          "poll_minutes": "Interval of the automatic fetch (minutes)"
+          "poll_minutes": "Interval of the automatic fetch (minutes)",
+          "paid_sync": "Report paid invoices to Wix"
         },
         "data_description": {
           "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the test period applies instead.",
@@ -87,7 +90,8 @@
           "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
           "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
           "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price.",
-          "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes."
+          "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes.",
+          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read."
         }
       }
     },
@@ -104,6 +108,13 @@
       "options": {
         "auto": "Automatic: finalize the invoice right away",
         "approve": "Approve in Home Assistant, then finalize"
+      }
+    },
+    "paid_sync": {
+      "options": {
+        "off": "Off",
+        "approve": "Confirm in Home Assistant first",
+        "auto": "Mark as paid in Wix automatically"
       }
     }
   },
@@ -136,6 +147,9 @@
       },
       "fetch_shop": {
         "name": "Fetch shop orders"
+      },
+      "sync_payments": {
+        "name": "Check payments"
       }
     }
   },
@@ -213,6 +227,20 @@
           "description": "Which orders: all, tickets only (events) or shop only (shop)."
         }
       }
+    },
+    "confirm_payment": {
+      "name": "Report payment to Wix",
+      "description": "Marks the order as paid in Wix after Lexware shows the invoice as paid. Also to retry after an error.",
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example events:3181-D3B5-K51."
+        }
+      }
+    },
+    "sync_payments": {
+      "name": "Check payments",
+      "description": "Asks Lexware which invoices are paid and reports them to Wix, depending on the setting."
     }
   }
 }

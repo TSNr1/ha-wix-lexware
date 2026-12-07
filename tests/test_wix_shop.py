@@ -45,6 +45,10 @@ PAYPAL = [{"regularPaymentDetails": {"paymentMethod": "PayPal", "status": "APPRO
 
 
 class ConvertShop(unittest.TestCase):
+    def test_wix_id_is_kept_for_reporting_payments(self):
+        payload, _ = convert(raw(), PAYPAL)
+        self.assertEqual(payload["wix"], {"order_id": "o-1"})
+
     def test_paid_order_with_two_products(self):
         payload, why = convert(raw(), PAYPAL)
         self.assertEqual(why, "")
