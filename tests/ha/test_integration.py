@@ -521,8 +521,22 @@ async def test_client_reads_article_and_updates_its_price(hass, aioclient_mock):
     ref = await client.find_article("TODAB0150")
     assert (ref.id, ref.type, ref.title, ref.price) == ("a-1", "PRODUCT", "TODAB0150 - Basis", 449.0)
     assert await client.find_article("NIX") is None
+    assert (await client.find_article(" todab0150 ")).id == "a-1"  # Rand und Schreibweise zählen nicht
 
     await client.update_article_price("a-1", 499.0, True)
     put = [c for c in aioclient_mock.mock_calls if c[0] == "PUT"][0]
     assert put[2]["price"]["netPrice"] == 499.0 and put[2]["version"] == 3
     assert "id" not in put[2] and "organizationId" not in put[2]
+
+
+async def test_find_article_scans_list_when_filter_finds_nothing(hass, aioclient_mock):
+    """Lexware filtert exakt: Ein Leerzeichen hinter der Nummer in Lexware darf die Verknüpfung nicht verhindern."""
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.wix_lexware.lexware_client import LexwareClient
+
+    article = {"id": "a-9", "type": "PRODUCT", "title": "Set", "articleNumber": "TOKLSet0150 ",
+               "price": {"netPrice": 299.99}}
+    aioclient_mock.get(f"{API}/articles", json={"content": [article], "totalPages": 1})
+    client = LexwareClient(async_get_clientsession(hass), "key")
+    assert (await client.find_article("TOKLSet0150")).id == "a-9"

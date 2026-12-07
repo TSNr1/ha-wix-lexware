@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.5.1] - 2026-12-07
+
+Ein Leerzeichen hinter einer Artikelnummer in Lexware verhindert die Verknüpfung nicht mehr.
+
+### Verbessert
+- **Artikel werden toleranter gefunden:** Die Integration ignoriert Leerzeichen am Rand der Artikelnummer und die Groß- und Kleinschreibung. Findet der Filter von Lexware (er vergleicht exakt) nichts, durchsucht sie die Artikelliste selbst. Vorher blieb die Position in so einem Fall eine freie Position ohne Bezeichnung und Text aus Lexware, ohne dass es auffiel.
+
 ## [0.5.0] - 2026-12-07
 
 Bestellungen aus dem Wix-Shop werden jetzt wie die Event-Tickets in Lexware-Rechnungen verwandelt.
