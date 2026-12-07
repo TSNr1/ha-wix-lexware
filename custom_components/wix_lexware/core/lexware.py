@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from .models import Order, local_day
 
 CENT = Decimal("0.01")
-PAID_LABELS = {"paypal": "PayPal", "stripe": "Kreditkarte/Stripe"}
+PAID_LABELS = {"paypal": "PayPal", "stripe": "Kreditkarte/Stripe", "prepayment": "Überweisung"}
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.2.1] - 2026-12-07
+
+Korrigiert den Zahlungshinweis bei Vorkasse-Bestellungen, die bereits bezahlt sind.
+
+### Behoben
+- **Zahlungshinweis bei bezahlter Vorkasse:** Hat ein Kunde die Vorkasse-Rechnung schon überwiesen und ist die Bestellung in Wix als bezahlt markiert, stand auf der Rechnung "bereits per prepayment beglichen". Jetzt steht dort "Der Rechnungsbetrag wurde bereits per Überweisung beglichen." Das betrifft Bestellungen aus Wix Events, deren Status auf "bezahlt" steht, obwohl die Zahlart Vorkasse ist.
+
 ## [0.2.0] - 2026-12-07
 
 Ticketbestellungen aus Wix Events werden zu Rechnungen in Lexware Office. Das ist die erste Bestellart, die Wix direkt mit Lexware verbindet.

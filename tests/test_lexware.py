@@ -22,6 +22,11 @@ class BuildInvoice(unittest.TestCase):
             "name": "Erika Muster", "countryCode": "DE", "street": "Hauptstr. 1", "zip": "31860", "city": "Emmerthal"})
         self.assertEqual(payload["remark"], "Bestellung 10001")
 
+    def test_prepayment_that_is_already_paid_says_bank_transfer(self):
+        paid = {**BOOKING_PREPAYMENT, "payment": {"method": "prepayment", "status": "paid"}}
+        label = build_invoice(parse_order(paid), InvoiceSettings())["paymentConditions"]["paymentTermLabel"]
+        self.assertEqual(label, "Der Rechnungsbetrag wurde bereits per Überweisung beglichen.")
+
     def test_prepayment_gets_payment_term_and_company_address(self):
         payload = build_invoice(parse_order(BOOKING_PREPAYMENT), InvoiceSettings(payment_term_days=10))
         self.assertEqual(payload["paymentConditions"]["paymentTermDuration"], 10)
