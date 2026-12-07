@@ -24,6 +24,10 @@ Trage in der Einrichtung (oder später in den Optionen) einen **Wix-API-Schlüss
 
 Der Dienst `wix_lexware.fetch_wix_orders` (Entwicklerwerkzeuge → Aktionen) zeigt Bestellungen eines Zeitraums unverändert an. Er legt nichts an und verändert nichts. Mit `source: events` liest er Ticketbestellungen aus Wix Events, mit `summary: true` zeigt er nur Nummer, Datum, Status, Zahlart, Betrag und Positionen ohne Namen und Adressen.
 
+### Kunden in Lexware
+
+Jede Rechnung gehört zu einem Kunden in Lexware Office. Die Integration sucht ihn zuerst: Privatpersonen über die E-Mail-Adresse, Firmen über den Namen, jeweils nur bei genauer Übereinstimmung. Ein gefundener Kunde wird verwendet, seine Adresse in Lexware bleibt unverändert. Gibt es noch keinen, wird er mit Rolle *Kunde* angelegt, im Testmodus aber nicht. Bei mehreren Treffern entsteht nur ein Entwurf, den du in Lexware dem richtigen Kunden zuordnest.
+
 ### Ticketbestellungen aus Wix Events übernehmen
 
 `wix_lexware.import_wix_orders` holt die Ticketbestellungen eines Zeitraums und verarbeitet sie wie Bestellungen aus dem Webhook: Testmodus, Testzeitraum, Startdatum und Freigabe gelten unverändert. Bekannte Bestellungen werden nicht doppelt verarbeitet.

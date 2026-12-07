@@ -39,6 +39,29 @@ class LexwareClient:
         """Firmenprofil. Taugt zum Prüfen des API-Schlüssels."""
         return await self._json("GET", "/profile")
 
+    async def find_customers(self, *, email: str = "", name: str = "") -> list[dict]:
+        """Kunden in Lexware nach E-Mail oder Name. Lexware sucht nach Teilstücken (mindestens 3 Zeichen),
+        die genaue Prüfung macht der Aufrufer."""
+        params = [("customer", "true")]
+        if email:
+            params.append(("email", email))
+        if name:
+            params.append(("name", name))
+        found: list[dict] = []
+        for page in range(3):
+            data = await self._json("GET", "/contacts", params=[*params, ("page", str(page))])
+            found.extend(item for item in data.get("content", []) if isinstance(item, dict) and not item.get("archived"))
+            if data.get("last", True):
+                break
+        return found
+
+    async def get_contact(self, contact_id: str) -> dict:
+        return await self._json("GET", f"/contacts/{contact_id}")
+
+    async def create_contact(self, payload: dict) -> str:
+        created = await self._json("POST", "/contacts", json=payload)
+        return str(created["id"])
+
     async def create_invoice(self, payload: dict, finalize: bool) -> dict:
         # Ohne finalize entsteht ein Entwurf. Einen bestehenden Entwurf kann die API nicht fertigstellen.
         params = {"finalize": "true"} if finalize else None
