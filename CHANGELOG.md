@@ -2,6 +2,22 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.5.0] - 2026-12-07
+
+Bestellungen aus dem Wix-Shop werden jetzt wie die Event-Tickets in Lexware-Rechnungen verwandelt.
+
+### Neu
+- **Shop-Bestellungen übernehmen:** `wix_lexware.import_wix_orders` holt jetzt auch Bestellungen aus Wix Stores (Voreinstellung `source: all`, alternativ `events` oder `shop`). Bestellungen anderer Wix-Apps (Tickets, Buchungen) werden dabei übergangen, Tickets laufen weiter über den Event-Import.
+- **Zahlart aus den Wix-Zahlungen:** Die Zahlart steht nicht in der Bestellung selbst. Die Integration liest sie aus den Zahlungen: PayPal, Karte (Stripe) oder Offline. Eine offene Bestellung ohne Zahlung gilt als Vorkasse. Kennt die Integration eine Zahlart nicht, entsteht nur ein Entwurf mit dem Rohwert im Hinweis.
+- **Artikelnummern nach deinem Schema:** Jede Variante eines Shop-Produkts ist ein eigener Produkt-Artikel in Lexware. Die Nummer folgt deinem Schema aus Produktkürzel und Größe, zum Beispiel `TODAAIO0150` (All in One, 1-5 Mitarbeiter), `TODAEKF0610` (Erstkontaktbogen, 6-10) oder `TOKLSet1020`. Größen: 1-5 = 0150, 6-10 = 0610, 10-20 = 1020, 20+ = 2000. Die Kürzel aller 37 Wix-Produkte stehen im Code. Für ein neues Produkt ohne Kürzel entsteht eine Kurzform aus dem Namen (höchstens 18 Zeichen), bis das Kürzel nachgetragen ist. Bei bekannten Produkten gilt immer das Schema, die SKU in Wix (teils mit Endung I oder N) zählt nur bei Produkten ohne Kürzel. Neue Artikel heißen "Nummer - Produktname – Option".
+- **Installationsservice als eigene Zeile:** Wählt ein Kunde "Installationsservice: Ja", steckt der Betrag im Wix-Preis. Die Rechnung zeigt dann das Produkt zum Grundpreis und darunter den Artikel `INSTALL` aus Lexware mit seinem Preis (derzeit 50 €). Der Preis kommt aus dem Lexware-Artikel, ändert er sich dort, gilt der neue Betrag. Gibt es `INSTALL` in Lexware nicht, hat keinen Preis oder ist der Wix-Preis nicht höher, entsteht nur ein Entwurf mit Hinweis, die Position bleibt eine Zeile mit "Installationsservice: Ja".
+- **Bezeichnung und Beschreibung aus Lexware:** Findet die Integration den Artikel, übernimmt die Rechnung dessen Bezeichnung und Beschreibung. Das gilt auch für Veranstaltungen.
+- **Artikelpreise an Wix anpassen (Option, standardmäßig aus):** Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels ab, passt die Integration den Artikel in Lexware an. Das passiert nur bei echten Rechnungen, nie im Testmodus, und scheitert die Anpassung, entsteht die Rechnung trotzdem. Auf der Rechnung steht immer der Preis aus Wix.
+- **Versand, Gutschein, Erstattung:** Versandkosten über 0 € stehen als eigene Zeile, ein Gutschein als Rabattzeile. Eine vollständig erstattete oder stornierte Bestellung bekommt keine Rechnung, eine teilweise erstattete nur einen Entwurf. Weicht die Summe der Positionen vom Bestellbetrag ab oder weist Wix Steuer aus, entsteht ebenfalls nur ein Entwurf.
+
+### Noch offen
+- Buchungen (Wix Bookings) folgen, sobald es echte Buchungen zum Prüfen gibt.
+
 ## [0.4.3] - 2026-12-07
 
 Die Rabattzeile für einen Gutschein trägt keinen Leistungszeitraum mehr.

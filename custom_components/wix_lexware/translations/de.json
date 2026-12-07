@@ -17,7 +17,8 @@
           "test_from": "Testzeitraum ab",
           "test_to": "Testzeitraum bis",
           "wix_api_key": "Wix-API-Schlüssel",
-          "wix_site_id": "Wix-Website-ID"
+          "wix_site_id": "Wix-Website-ID",
+          "sync_prices": "Artikelpreise in Lexware an Wix anpassen"
         },
         "data_description": {
           "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
@@ -29,7 +30,8 @@
           "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
           "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
           "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
-          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden."
+          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
+          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix."
         }
       },
       "webhook": {
@@ -65,7 +67,8 @@
           "test_from": "Testzeitraum ab",
           "test_to": "Testzeitraum bis",
           "wix_api_key": "Wix-API-Schlüssel",
-          "wix_site_id": "Wix-Website-ID"
+          "wix_site_id": "Wix-Website-ID",
+          "sync_prices": "Artikelpreise in Lexware an Wix anpassen"
         },
         "data_description": {
           "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt stattdessen der Testzeitraum.",
@@ -75,7 +78,8 @@
           "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
           "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
           "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
-          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden."
+          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
+          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix."
         }
       }
     },
@@ -171,8 +175,8 @@
       }
     },
     "import_wix_orders": {
-      "name": "Wix-Ticketbestellungen übernehmen",
-      "description": "Holt Ticketbestellungen aus Wix Events und verarbeitet sie wie Bestellungen aus dem Webhook. Im Testmodus entstehen nur Entwürfe. Bereits bekannte Bestellungen werden nicht doppelt verarbeitet.",
+      "name": "Wix-Bestellungen übernehmen",
+      "description": "Holt Ticket- und Shop-Bestellungen aus Wix und verarbeitet sie wie Bestellungen aus dem Webhook. Im Testmodus entstehen nur Entwürfe. Bereits bekannte Bestellungen werden nicht doppelt verarbeitet.",
       "fields": {
         "since": {
           "name": "Ab",
@@ -181,6 +185,10 @@
         "until": {
           "name": "Bis",
           "description": "Letzter Tag, einschließlich. Leer für bis jetzt."
+        },
+        "source": {
+          "name": "Quelle",
+          "description": "Welche Bestellungen: alle, nur Tickets (events) oder nur Shop (shop)."
         }
       }
     }

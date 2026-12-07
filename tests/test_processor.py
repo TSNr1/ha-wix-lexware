@@ -3,6 +3,7 @@ import unittest
 import corepath  # noqa: F401
 from datetime import date
 
+from core.articles import ArticleRef
 from core.ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, Ledger
 from core.lexware import InvoiceSettings
 from core.models import parse_order
@@ -21,6 +22,7 @@ class FakeClient:
         self.lookups = []
         self.articles = {}       # Artikelnummer -> ID
         self.articles_created = []
+        self.price_updates = []
 
     async def find_customers(self, *, email="", name=""):
         self.lookups.append({"email": email, "name": name})
@@ -34,8 +36,14 @@ class FakeClient:
         return f"contact-{len(self.contacts_created)}"
 
     async def find_article(self, number):
-        found = self.articles.get(number, ("", ""))
-        return (*found, "", "") if len(found) == 2 else found
+        found = self.articles.get(number)
+        if found is None:
+            return None
+        found = tuple(found) + ("", "", None)[len(found) - 2:]
+        return ArticleRef(id=found[0], type=found[1], title=found[2], description=found[3], price=found[4])
+
+    async def update_article_price(self, article_id, amount, vatfree):
+        self.price_updates.append((article_id, amount))
 
     async def create_article(self, payload):
         self.articles_created.append(payload)
@@ -60,14 +68,14 @@ class FakeClient:
 
 
 class Setup:
-    def __init__(self, mode, stored=None, start_date=None, test_mode=False, test_from=None, test_to=None):
+    def __init__(self, mode, stored=None, start_date=None, test_mode=False, test_from=None, test_to=None, sync_prices=False):
         self.client = FakeClient()
         self.saved = []
         self.persisted = 0
         self.messages = []
         self.ledger = Ledger(stored)
         self.processor = Processor(
-            self.ledger, self.client, InvoiceSettings(), mode, self._persist, self._save_pdf, self._notify,
+            self.ledger, self.client, InvoiceSettings(sync_prices=sync_prices), mode, self._persist, self._save_pdf, self._notify,
             start_date=start_date, test_mode=test_mode,
             test_from=test_from, test_to=test_to)
 
@@ -413,6 +421,51 @@ class Customers(unittest.IsolatedAsyncioTestCase):
         await s.processor.process(entry.key)
         line = s.client.created[0][0]["lineItems"][0]
         self.assertEqual(line["name"], "Titel aus Lexware")
+
+    def with_install(self, number="TODAB0150"):
+        data = dict(SHOP_PAYPAL, items=[dict(SHOP_PAYPAL["items"][0], unit_gross=549, quantity=1, article_number=number,
+                                              article_title="TODAB0150 - Basis", addon_number="INSTALL")])
+        return data
+
+    async def test_installation_becomes_its_own_line_with_the_price_from_lexware(self):
+        s = Setup(MODE_AUTO, test_mode=True)
+        s.client.articles["TODAB0150"] = ("art-basis", "PRODUCT", "TODAB0150 - THEORG Basis 1-5 Mitarbeiter", "Basis Paket", 499.0)
+        s.client.articles["INSTALL"] = ("art-inst", "SERVICE", "Installationsservice", "Import in die Praxissoftware", 50.0)
+        entry, _ = await s.receive(self.with_install())
+        await s.processor.process(entry.key)
+        first, second = s.client.created[0][0]["lineItems"]
+        self.assertEqual((first["id"], first["type"], first["unitPrice"].get("grossAmount", first["unitPrice"].get("netAmount"))), ("art-basis", "material", 499.0))
+        self.assertEqual((second["id"], second["type"], second["name"], second["quantity"]), ("art-inst", "service", "Installationsservice", 1.0))
+        self.assertEqual(second["unitPrice"].get("grossAmount", second["unitPrice"].get("netAmount")), 50.0)
+
+    async def test_missing_installation_article_gives_a_single_line_and_a_draft(self):
+        s = Setup(MODE_AUTO)
+        s.client.articles["TODAB0150"] = ("art-basis", "PRODUCT", "Basis", "", 499.0)
+        entry, _ = await s.receive(self.with_install())
+        result = await s.processor.process(entry.key)
+        lines = s.client.created[0][0]["lineItems"]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("Installationsservice: Ja", lines[0]["description"])
+        self.assertEqual((result.state, s.client.created[0][1]), (DRAFT, False))
+
+    async def test_new_article_gets_the_price_without_installation(self):
+        s = Setup(MODE_AUTO)
+        s.client.articles["INSTALL"] = ("art-inst", "SERVICE", "Installationsservice", "", 50.0)
+        entry, _ = await s.receive(self.with_install())
+        await s.processor.process(entry.key)
+        created = s.client.articles_created[0]
+        self.assertEqual(created["articleNumber"], "TODAB0150")
+        self.assertEqual(created["price"].get("grossPrice", created["price"].get("netPrice")), 499.0)
+
+    async def test_prices_follow_wix_only_when_enabled_and_live(self):
+        for sync, test, expected in ((True, False, [("art-basis", 499.0)]), (False, False, []), (True, True, [])):
+            with self.subTest(sync=sync, test=test):
+                s = Setup(MODE_AUTO, test_mode=test, sync_prices=sync)
+                s.client.articles["TODAB0150"] = ("art-basis", "PRODUCT", "Basis", "", 449.0)
+                s.client.articles["INSTALL"] = ("art-inst", "SERVICE", "Installationsservice", "", 50.0)
+                entry, _ = await s.receive(self.with_install())
+                await s.processor.process(entry.key)
+                self.assertEqual(s.client.price_updates, expected)
 
     async def test_only_exact_email_matches_count(self):
         s = Setup(MODE_AUTO)

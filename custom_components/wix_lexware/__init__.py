@@ -33,6 +33,7 @@ FETCH_WIX_SCHEMA = vol.Schema({
 IMPORT_WIX_SCHEMA = vol.Schema({
     vol.Required("since"): cv.date,
     vol.Optional("until"): cv.date,
+    vol.Optional("source", default="all"): vol.In(["all", "events", "shop"]),
 })
 
 type WixLexwareConfigEntry = ConfigEntry[WixLexwareManager]
@@ -102,7 +103,7 @@ def _register_services(hass: HomeAssistant) -> None:
         return {"count": len(orders), "orders": orders}
 
     async def import_wix_orders(call: ServiceCall) -> dict:
-        """Holt Ticketbestellungen aus Wix und verarbeitet sie wie Bestellungen aus dem Webhook (Testmodus beachtet)."""
+        """Holt Ticket- und Shop-Bestellungen aus Wix und verarbeitet sie wie Bestellungen aus dem Webhook (Testmodus beachtet)."""
         current = manager()
         if current.wix is None:
             raise ServiceValidationError("Es ist kein Wix-Schlüssel eingetragen (Einstellungen der Integration)")
@@ -111,7 +112,11 @@ def _register_services(hass: HomeAssistant) -> None:
         until = call.data.get("until")
         until_dt = datetime.combine(until + timedelta(days=1), time.min, tzinfo=zone) if until else None
         try:
-            report = await current.async_import_wix_events(since, until_dt)
+            report = []
+            if call.data["source"] in ("all", "events"):
+                report += await current.async_import_wix_events(since, until_dt)
+            if call.data["source"] in ("all", "shop"):
+                report += await current.async_import_wix_shop(since, until_dt)
         except WixError as err:
             raise ServiceValidationError(str(err)) from err
         return {"test_mode": current.test_mode, "count": len(report), "orders": report}

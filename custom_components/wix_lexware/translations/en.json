@@ -17,7 +17,8 @@
           "test_from": "Test period from",
           "test_to": "Test period until",
           "wix_api_key": "Wix API key",
-          "wix_site_id": "Wix site ID"
+          "wix_site_id": "Wix site ID",
+          "sync_prices": "Update article prices in Lexware from Wix"
         },
         "data_description": {
           "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
@@ -29,7 +30,8 @@
           "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
           "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit.",
           "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
-          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically."
+          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
+          "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price."
         }
       },
       "webhook": {
@@ -65,7 +67,8 @@
           "test_from": "Test period from",
           "test_to": "Test period until",
           "wix_api_key": "Wix API key",
-          "wix_site_id": "Wix site ID"
+          "wix_site_id": "Wix site ID",
+          "sync_prices": "Update article prices in Lexware from Wix"
         },
         "data_description": {
           "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the test period applies instead.",
@@ -75,7 +78,8 @@
           "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
           "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit.",
           "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
-          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically."
+          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
+          "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price."
         }
       }
     },
@@ -171,8 +175,8 @@
       }
     },
     "import_wix_orders": {
-      "name": "Import Wix ticket orders",
-      "description": "Fetch ticket orders from Wix Events and process them like orders from the webhook. In test mode only drafts are created. Known orders are not processed twice.",
+      "name": "Import Wix orders",
+      "description": "Fetches ticket and shop orders from Wix and processes them like orders from the webhook. In test mode only drafts are created. Orders that are already known are not processed twice.",
       "fields": {
         "since": {
           "name": "From",
@@ -181,6 +185,10 @@
         "until": {
           "name": "Until",
           "description": "Last day, inclusive. Empty for until now."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Which orders: all, tickets only (events) or shop only (shop)."
         }
       }
     }

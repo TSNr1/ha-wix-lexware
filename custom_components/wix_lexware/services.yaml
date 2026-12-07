@@ -68,3 +68,12 @@ import_wix_orders:
       example: "2026-12-07"
       selector:
         date:
+    source:
+      required: false
+      default: all
+      selector:
+        select:
+          options:
+            - all
+            - events
+            - shop

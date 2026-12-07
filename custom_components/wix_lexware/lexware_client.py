@@ -8,6 +8,8 @@ from typing import Any
 
 import aiohttp
 
+from .core.articles import ArticleRef
+
 _LOGGER = logging.getLogger(__name__)
 
 API_URL = "https://api.lexware.io/v1"
@@ -62,16 +64,35 @@ class LexwareClient:
         created = await self._json("POST", "/contacts", json=payload)
         return str(created["id"])
 
-    async def find_article(self, number: str) -> tuple[str, str, str, str]:
-        """(ID, Typ, Bezeichnung, Beschreibung) des Artikels mit dieser Artikelnummer, leer wenn es ihn nicht gibt.
-        Typ ist SERVICE oder PRODUCT."""
+    async def find_article(self, number: str) -> ArticleRef | None:
+        """Der Artikel mit dieser Artikelnummer, None wenn es ihn nicht gibt."""
         data = await self._json("GET", "/articles", params=[("articleNumber", number)])
         content = [a for a in data.get("content", []) if isinstance(a, dict) and a.get("articleNumber") == number]
         if not content:
-            return "", "", "", ""
+            return None
         found = content[0]
-        return (str(found["id"]), str(found.get("type") or "").upper(),
-                str(found.get("title") or "").strip(), str(found.get("description") or "").strip())
+        price = found.get("price") or {}
+        amount = price.get("grossPrice") if price.get("grossPrice") is not None else price.get("netPrice")
+        return ArticleRef(
+            id=str(found["id"]), type=str(found.get("type") or "").upper(), title=str(found.get("title") or "").strip(),
+            description=str(found.get("description") or "").strip(), price=float(amount) if amount is not None else None)
+
+    async def update_article_price(self, article_id: str, amount: float, vatfree: bool) -> None:
+        """Setzt den Verkaufspreis eines Artikels. Lexware verlangt dafür den ganzen Artikel samt Versionsstand."""
+        article = await self._json("GET", f"/articles/{article_id}")
+        price = dict(article.get("price") or {})
+        rate = float(price.get("taxRate") or 0)
+        factor = 1 + rate / 100
+        if vatfree:
+            net, gross = amount, round(amount * factor, 2)
+            price["leadingPrice"] = "NET"
+        else:
+            net, gross = round(amount / factor, 2), amount
+            price["leadingPrice"] = "GROSS"
+        price["netPrice"], price["grossPrice"] = net, gross
+        body = {k: v for k, v in article.items() if k not in ("id", "organizationId", "createdDate", "updatedDate")}
+        body["price"] = price
+        await self._json("PUT", f"/articles/{article_id}", json=body)
 
     async def create_article(self, payload: dict) -> str:
         created = await self._json("POST", "/articles", json=payload)

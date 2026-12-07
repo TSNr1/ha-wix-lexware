@@ -408,7 +408,7 @@ async def test_import_wix_orders_in_test_mode_creates_only_drafts_and_skips_canc
     aioclient_mock.post(f"{API}/invoices", json={"id": "inv-1"})
     _customers(aioclient_mock)
 
-    result = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26"}, blocking=True, return_response=True)
+    result = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26", "source": "events"}, blocking=True, return_response=True)
     await hass.async_block_till_done()
 
     assert result["test_mode"] is True and result["count"] == 2
@@ -421,7 +421,7 @@ async def test_import_wix_orders_in_test_mode_creates_only_drafts_and_skips_canc
     assert not [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/articles")]
     assert posts[0][2]["shippingConditions"]["shippingType"] == "service"
 
-    again = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26"}, blocking=True, return_response=True)
+    again = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26", "source": "events"}, blocking=True, return_response=True)
     assert again["orders"][0]["result"] == "schon bekannt"
     await hass.async_block_till_done()
     assert len([c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/invoices")]) == 1
@@ -461,3 +461,68 @@ async def test_existing_lexware_customer_is_used_instead_of_a_new_one(hass, hass
     assert not [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/contacts")]
     invoice = next(c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/invoices" in str(c[1]))
     assert invoice[2]["address"] == {"contactId": "c-known"}
+
+
+SHOP_ORDER = {
+    "id": "o-1", "number": "10182", "purchasedDate": "2026-12-01T07:32:45.421Z", "status": "APPROVED", "paymentStatus": "PAID",
+    "lineItems": [{"productName": {"original": "THEORG DokuAssistent Basis Paket"},
+                   "catalogReference": {"appId": "215238eb-22a5-4c36-9e7b-e7c08025e04e",
+                                        "options": {"options": {"Mitarbeiterzahl": "1-5"}}},
+                   "quantity": 1, "price": {"amount": "549.00"}, "priceBeforeDiscounts": {"amount": "549.00"},
+                   "physicalProperties": {"sku": ""}, "taxInfo": {"taxAmount": {"amount": "0"}, "taxRate": "0"}}],
+    "buyerInfo": {"email": "erika@example.org"},
+    "billingInfo": {"address": {"country": "DE", "city": "Springe", "postalCode": "31832",
+                                "streetAddress": {"number": "1", "name": "Musterstraße"}},
+                    "contactDetails": {"firstName": "Erika", "lastName": "Muster"}},
+    "shippingInfo": {"title": "Kostenloser Versand", "cost": {"price": {"amount": "0.00"}}},
+    "priceSummary": {"total": {"amount": "549.00"}, "discount": {"amount": "0.00"}},
+}
+OTHER_ORDER = {"id": "o-2", "number": "77", "purchasedDate": "2026-12-01T08:00:00Z",
+               "lineItems": [{"catalogReference": {"appId": "140603ad-af8d-84a5-2c80-a0f60cb47351"}}]}
+
+
+async def test_import_shop_orders_in_test_mode_creates_a_draft_and_skips_other_apps(hass, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [SHOP_ORDER, OTHER_ORDER], "metadata": {"hasNext": False}})
+    aioclient_mock.post(f"{WIX}/ecom/v1/payments/list-by-ids", json={"orderTransactions": [
+        {"orderId": "o-1", "payments": [{"regularPaymentDetails": {"paymentMethod": "PayPal"}}]}]})
+    aioclient_mock.post(f"{API}/invoices", json={"id": "inv-1"})
+    _customers(aioclient_mock)
+
+    result = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26", "source": "shop"}, blocking=True, return_response=True)
+    await hass.async_block_till_done()
+
+    assert result["count"] == 1 and result["orders"][0]["order"] == "10182"
+    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/invoices")]
+    assert len(posts) == 1 and "finalize" not in str(posts[0][1])
+    assert posts[0][2]["lineItems"][0]["name"] == "THEORG DokuAssistent Basis Paket"
+    ids = [c[2]["orderIds"] for c in aioclient_mock.mock_calls if str(c[1]).endswith("/payments/list-by-ids")]
+    assert ids == [["o-1"]]
+
+
+async def test_client_reads_article_and_updates_its_price(hass, aioclient_mock):
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+    from custom_components.wix_lexware.lexware_client import LexwareClient
+
+    article = {"id": "a-1", "type": "PRODUCT", "title": "TODAB0150 - Basis", "description": "Basis Paket",
+               "articleNumber": "TODAB0150", "version": 3, "organizationId": "org", "createdDate": "x", "updatedDate": "y",
+               "price": {"leadingPrice": "NET", "netPrice": 449.0, "grossPrice": 449.0, "taxRate": 0}}
+    aioclient_mock.get(f"{API}/articles", json={"content": [article, dict(article, id="a-2", articleNumber="ANDERS")]})
+    aioclient_mock.get(f"{API}/articles/a-1", json=article)
+    aioclient_mock.put(f"{API}/articles/a-1", json={})
+    client = LexwareClient(async_get_clientsession(hass), "key")
+
+    ref = await client.find_article("TODAB0150")
+    assert (ref.id, ref.type, ref.title, ref.price) == ("a-1", "PRODUCT", "TODAB0150 - Basis", 449.0)
+    assert await client.find_article("NIX") is None
+
+    await client.update_article_price("a-1", 499.0, True)
+    put = [c for c in aioclient_mock.mock_calls if c[0] == "PUT"][0]
+    assert put[2]["price"]["netPrice"] == 499.0 and put[2]["version"] == 3
+    assert "id" not in put[2] and "organizationId" not in put[2]
