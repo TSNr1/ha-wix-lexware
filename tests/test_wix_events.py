@@ -37,6 +37,41 @@ def with_billing(text):
     return order
 
 
+class ArticleNumberTests(unittest.TestCase):
+    def test_number_from_title_date_and_ticket(self):
+        from core.articles import make_number
+        self.assertEqual(make_number("KGG Zertifikat Beispielstadt 01/2027", "Early Bird KGG"), "KGG-ZERT-BEIS-0127-EB-KGG")
+        self.assertEqual(make_number("Schulter Kompakt Hamburg 11/2027", "Standard"), "SCHU-KOMP-HAMB-1127-S")
+
+    def test_different_tickets_give_different_numbers(self):
+        from core.articles import make_number
+        self.assertNotEqual(make_number("KGG Bonn 01/2027", "Early Bird"), make_number("KGG Bonn 01/2027", "Regulär"))
+
+
+class DiscountTests(unittest.TestCase):
+    def coupon_order(self):
+        discount = {"amount": {"amount": "49.00"}, "afterDiscount": {"amount": "441.00"}, "code": "CARE"}
+        order = raw_order(totalPrice={"amount": "441.00"})
+        order["invoice"] = {"items": [{"name": "Early Bird KGG", "quantity": 1, "price": {"amount": "490.00"},
+                                       "total": {"amount": "490.00"}, "discount": discount}],
+                            "discount": discount, "grandTotal": {"amount": "441.00"}}
+        return order
+
+    def test_coupon_becomes_its_own_negative_line(self):
+        payload, _ = convert(self.coupon_order(), EVENT)
+        self.assertEqual([(i["name"], i["unit_gross"]) for i in payload["items"]],
+                         [("KGG Zertifikat Beispielstadt 01/2027", 490.0), ("Rabatt (Gutscheincode CARE)", -49.0)])
+        order = parse_order(payload)
+        self.assertEqual(order.review, "")
+        self.assertEqual(sum(i.unit_gross * i.quantity for i in order.items), 441)
+
+    def test_total_mismatch_needs_review(self):
+        order = self.coupon_order()
+        order["invoice"]["grandTotal"] = {"amount": "400.00"}
+        payload, _ = convert(order, EVENT)
+        self.assertIn("weicht vom Bestellbetrag", payload["review"])
+
+
 class AddressTests(unittest.TestCase):
     def test_empty_means_none(self):
         self.assertEqual(parse_billing_text("").kind, NONE)
@@ -49,7 +84,7 @@ class AddressTests(unittest.TestCase):
     def test_multi_line_with_contact_and_email(self):
         b = parse_billing_text("Rechnung bitte an:\n\nExample GmbH\nZ.Hd. Max Beispiel\nmax@example.org\nHauptstr. 25, 41751 Viersen")
         self.assertEqual((b.kind, b.name, b.street, b.zip, b.city), (ADDRESS, "Example GmbH", "Hauptstr. 25", "41751", "Viersen"))
-        self.assertIn("Z.Hd. Max Beispiel", b.note)
+        self.assertIn("Z.Hd. Max Beispiel", b.note)  # erkannt, aber nicht auf die Rechnung übernommen
         self.assertNotIn("@", b.note)
 
     def test_note_without_zip_is_only_a_note(self):
@@ -102,6 +137,20 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual((order.customer.company, order.customer.street, order.customer.zip, order.customer.city),
                          ("Physiotherapie Meyer", "Warnowallee 26", "18107", "Rostock"))
         self.assertIn("Teilnehmer: Erika Muster", order.note)
+        self.assertEqual(order.review, "")
+
+    def test_items_carry_the_event_id_as_article(self):
+        payload, _ = convert(raw_order(), EVENT)
+        item = payload["items"][0]
+        self.assertEqual(item["article_number"], "KGG-ZERT-BEIS-0127-EB-KGG")
+        self.assertEqual(item["article_title"], "KGG Zertifikat Beispielstadt 01/2027 – Early Bird KGG")
+        self.assertNotIn("WIX", item["article_number"])
+
+    def test_contact_line_zhd_is_not_put_on_the_invoice(self):
+        text = "Rechnung bitte an:\nExample GmbH\nZ.Hd. Max Beispiel\nHauptstr. 25, 41751 Viersen"
+        order = parse_order(convert(with_billing(text), EVENT)[0])
+        self.assertEqual((order.customer.company, order.customer.street), ("Example GmbH", "Hauptstr. 25"))
+        self.assertNotIn("Z.Hd", order.note)
         self.assertEqual(order.review, "")
 
     def test_note_only_keeps_form_address_and_needs_no_review(self):

@@ -8,6 +8,7 @@ from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
 from .address import ADDRESS, AMBIGUOUS, NOTE, parse_billing_text
+from .articles import make_number
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -110,8 +111,6 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
     if billing.kind == ADDRESS:
         name = company = billing.name
         street, zip_code, city, country = billing.street, billing.zip, billing.city, "DE"
-        if billing.note:
-            notes.append(billing.note)
         notes.append(f"Teilnehmer: {guest_name}")
         review = [r for r in review if not r.startswith("Adresse im Teilnehmerformular") and not r.startswith("Land")]
     elif billing.kind == NOTE:
@@ -134,7 +133,28 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
         ticket = _clean(item.get("name"))
         neutral_items.append({
             "name": title or ticket, "description": f"Ticket: {ticket}" if title else "",
-            "quantity": item.get("quantity") or 1, "unit_gross": price, "tax_rate": 0})
+            "quantity": item.get("quantity") or 1, "unit_gross": price, "tax_rate": 0,
+            **({"article_number": make_number(title, ticket), "article_title": f"{title} – {ticket}"}
+               if title and ticket else {})})
+
+    # Gutscheine: Wix nennt den Preis vor dem Rabatt und den Rabatt je Position. Er steht als eigene Zeile auf der Rechnung.
+    def money(value: Any) -> float:
+        return float(((value or {}).get("amount") if isinstance(value, Mapping) else value) or 0)
+
+    codes = []
+    for raw_item in items:
+        found = raw_item.get("discount") or {}
+        if money(found.get("amount")) > 0:
+            codes.append((money(found.get("amount")), _clean(found.get("code") or found.get("name"))))
+    if not codes and money((invoice.get("discount") or {}).get("amount")) > 0:
+        found = invoice["discount"]
+        codes.append((money(found.get("amount")), _clean(found.get("code") or found.get("name"))))
+    for amount, code in codes:
+        neutral_items.append({"name": f"Rabatt (Gutscheincode {code})" if code else "Rabatt", "quantity": 1,
+                              "unit_gross": -amount, "tax_rate": 0, "discount": True})
+    summed = sum(float(i["unit_gross"]) * float(i["quantity"]) for i in neutral_items)
+    if abs(summed - total) > 0.005:
+        review.append(f"Summe der Positionen {summed:.2f} weicht vom Bestellbetrag {total:.2f} ab")
 
     payload: dict[str, Any] = {
         "source": "events", "order_id": str(order.get("orderNumber")), "created": order.get("created"),

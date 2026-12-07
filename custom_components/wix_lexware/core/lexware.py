@@ -7,6 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Mapping
 from zoneinfo import ZoneInfo
 
+from .articles import PRODUCT, article_type
 from .models import Order, local_day
 
 CENT = Decimal("0.01")
@@ -43,15 +44,14 @@ def payment_text(order: Order, settings: InvoiceSettings) -> tuple[str, int]:
 
 
 def _shipping(order: Order, settings: InvoiceSettings, voucher_date: str) -> dict:
-    """Leistungsdatum: der Termin der Veranstaltung, sonst der Tag der Bestellung."""
-    first, last = order.service_period
+    """Leistungsdatum: der erste Tag der Veranstaltung, sonst der Tag der Bestellung.
+
+    Den ganzen Zeitraum (von – bis) nennt der Text der jeweiligen Position.
+    """
+    first, _ = order.service_period
     if not first:
         return {"shippingDate": voucher_date, "shippingType": "service"}
-    start = _stamp(date.fromisoformat(first), settings.timezone)
-    if last != first:
-        end = _stamp(date.fromisoformat(last), settings.timezone)
-        return {"shippingDate": start, "shippingEndDate": end, "shippingType": "serviceperiod"}
-    return {"shippingDate": start, "shippingType": "service"}
+    return {"shippingDate": _stamp(date.fromisoformat(first), settings.timezone), "shippingType": "service"}
 
 
 def _german(day: str) -> str:
@@ -67,7 +67,8 @@ def period_text(start: str, end: str) -> str:
     return f"Leistungsdatum: {_german(start)}"
 
 
-def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "") -> dict:
+def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
+                  articles: dict[str, str] | None = None) -> dict:
     """Rechnungsauftrag für Lexware. Preise sind Bruttopreise, wie sie Kunden in Wix sehen."""
     vatfree = settings.vatfree_when_zero and all(item.tax_rate == 0 for item in order.items)
     date_stamp = _stamp(local_day(order.created, settings.timezone), settings.timezone)
@@ -86,10 +87,15 @@ def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "")
 
     lines = []
     for item in order.items:
+        article = (articles or {}).get(item.article_number) if item.article_number else None
         price: dict = {"currency": "EUR", "taxRatePercentage": float(item.tax_rate)}
         price["netAmount" if vatfree else "grossAmount"] = _money(item.unit_gross)
         line = {"type": "custom", "name": item.name, "quantity": float(item.quantity),
                 "unitName": "Stück", "unitPrice": price, "discountPercentage": 0}
+        if article:
+            # Verknüpfter Artikel: Dienstleistung (Veranstaltung, Buchung) oder Material (Shop-Produkt)
+            line["type"] = "material" if article_type(order) == PRODUCT else "service"
+            line["id"] = article
         text = "\n".join(part for part in (item.description, period_text(*order.item_period(item))) if part)
         if text:
             line["description"] = text
