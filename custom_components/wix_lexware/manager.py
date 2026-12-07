@@ -18,7 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
 from .const import (
-    CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_VATFREE,
+    CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE,
     CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DOMAIN, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     TAX_NOTES,
 )
@@ -66,7 +66,9 @@ class WixLexwareManager:
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
             persist=self._persist, save_pdf=self._save_pdf, notify=self._notify,
             start_date=date.fromisoformat(config[CONF_START_DATE]) if config.get(CONF_START_DATE) else None,
-            test_mode=bool((stored or {}).get("test_mode", True)))
+            test_mode=bool((stored or {}).get("test_mode", True)),
+            test_from=date.fromisoformat(config[CONF_TEST_FROM]) if config.get(CONF_TEST_FROM) else None,
+            test_to=date.fromisoformat(config[CONF_TEST_TO]) if config.get(CONF_TEST_TO) else None)
         webhook.async_register(
             self.hass, DOMAIN, "Wix → Lexware", self.webhook_id, self._handle_webhook, allowed_methods=["POST"])
         # Nach einem Neustart weitermachen, was mittendrin stehen geblieben ist (auch bereits freigegebene Bestellungen).

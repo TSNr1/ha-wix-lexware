@@ -13,15 +13,19 @@
           "notify_service": "Phone notification",
           "tax_note_booking": "Tax note for bookings",
           "tax_note_events": "Tax note for events",
-          "tax_note_shop": "Tax note for shop purchases"
+          "tax_note_shop": "Tax note for shop purchases",
+          "test_from": "Test period from",
+          "test_to": "Test period until"
         },
         "data_description": {
-          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the start date does not apply.",
+          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
           "mode": "With approval in Home Assistant you check each order before the invoice is created. A Lexware draft can only be finalized in Lexware itself.",
           "vatfree_when_zero": "Ask your tax advisor first which services are VAT-exempt.",
           "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
           "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
-          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor."
+          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
+          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit."
         }
       },
       "webhook": {
@@ -50,13 +54,17 @@
           "notify_service": "Phone notification",
           "tax_note_booking": "Tax note for bookings",
           "tax_note_events": "Tax note for events",
-          "tax_note_shop": "Tax note for shop purchases"
+          "tax_note_shop": "Tax note for shop purchases",
+          "test_from": "Test period from",
+          "test_to": "Test period until"
         },
         "data_description": {
-          "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the start date does not apply.",
+          "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the test period applies instead.",
           "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
           "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
-          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor."
+          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
+          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit."
         }
       }
     }

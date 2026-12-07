@@ -63,6 +63,15 @@ class ParseOrder(unittest.TestCase):
             with self.assertRaises(OrderError, msg=str(extra)):
                 parse_order(dict(BOOKING_PREPAYMENT, **extra))
 
+    def test_item_service_dates_are_validated(self):
+        item = dict(BOOKING_PREPAYMENT["items"][0])
+        order = parse_order(dict(BOOKING_PREPAYMENT, items=[dict(item, service_from="2027-05-12", service_to="2027-05-14")]))
+        self.assertEqual(order.item_period(order.items[0]), ("2027-05-12", "2027-05-14"))
+        self.assertEqual(order.service_period, ("2027-05-12", "2027-05-14"))
+        for extra in ({"service_to": "2027-05-14"}, {"service_from": "2027-05-14", "service_to": "2027-05-12"}):
+            with self.assertRaises(OrderError, msg=str(extra)):
+                parse_order(dict(BOOKING_PREPAYMENT, items=[dict(item, **extra)]))
+
 
 if __name__ == "__main__":
     unittest.main()

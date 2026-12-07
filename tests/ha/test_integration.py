@@ -17,12 +17,12 @@ API = "https://api.lexware.io/v1"
 PDF = b"%PDF-1.7 Rechnung"
 
 
-def _entry(mode: str, start_date: str | None = None) -> MockConfigEntry:
+def _entry(mode: str, start_date: str | None = None, **extra) -> MockConfigEntry:
     data = {"api_key": "key", "mode": mode, "payment_term_days": 14, "vatfree_when_zero": False,
             "webhook_id": WEBHOOK_ID, "secret": SECRET}
     if start_date:
         data["start_date"] = start_date
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return MockConfigEntry(domain=DOMAIN, data={**data, **extra})
 
 
 def _lexware(aioclient_mock):
@@ -180,6 +180,18 @@ async def test_test_mode_creates_only_a_draft_and_ignores_start_date(hass, hass_
     posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
     assert len(posts) == 1 and "finalize" not in str(posts[0][1])  # Entwurf
     assert [c for c in aioclient_mock.mock_calls if c[0] == "GET"] == []  # keine Nummer, kein PDF
+
+
+async def test_test_period_skips_orders_outside_it(hass, hass_client_no_auth, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    _lexware(aioclient_mock)
+    entry = _entry("auto", test_from="2026-12-08")  # SHOP_PAYPAL ist vom 7.12.
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+    assert (await (await _post(client, SHOP_PAYPAL)).json())["status"] == "skipped"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [c for c in aioclient_mock.mock_calls if c[0] == "POST"] == []
 
 
 async def test_test_mode_is_on_by_default(hass, hass_storage, aioclient_mock):

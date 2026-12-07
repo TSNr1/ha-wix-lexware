@@ -20,7 +20,7 @@ Die Lexware-API kann einen Entwurf nicht nachträglich fertigstellen. Deshalb fi
 
 Der Schalter **Testmodus** (Geräteseite *Wix → Lexware*) ist nach der Einrichtung **an**.
 
-- **An:** Für jede Bestellung entsteht nur ein **Entwurf** in Lexware, ohne Rechnungsnummer und ohne PDF. Es gibt keine Freigabe, und das **Startdatum gilt nicht**, damit du mit Bestellungen der letzten Wochen testen kannst. Entwürfe löschst du in Lexware einfach, eine Stornierung ist nicht nötig.
+- **An:** Für jede Bestellung entsteht nur ein **Entwurf** in Lexware, ohne Rechnungsnummer und ohne PDF. Es gibt keine Freigabe. Das **Startdatum gilt nicht**; stattdessen legst du in den Optionen einen **Testzeitraum** (ab / bis, beide optional) fest, damit du gezielt mit Bestellungen der letzten Wochen testen kannst. Bestellungen außerhalb des Zeitraums werden ausgelassen. Entwürfe löschst du in Lexware einfach, eine Stornierung ist nicht nötig.
 - **Aus:** Es entstehen echte, fertige Rechnungen (je nach Ablauf sofort oder nach Freigabe). Alle im Testmodus entstandenen Bestellungen werden dabei vergessen, damit dieselbe Bestellung danach echt verarbeitet werden kann. Die Entwürfe in Lexware bleiben bestehen und müssen von dir gelöscht werden.
 
 Der Schalter behält seinen Zustand auch nach einem Neustart.
@@ -30,7 +30,7 @@ Der Schalter behält seinen Zustand auch nach einem Neustart.
 Die Integration holt **nichts selbst aus Wix ab**. Sie bearbeitet nur, was Wix ihr schickt. Trotzdem gibt es beim Einrichten ein **Startdatum**, damit nie versehentlich alte Bestellungen Rechnungen auslösen, zum Beispiel wenn Wix eine Meldung wiederholt oder du eine alte Vorkasse-Bestellung heute als bezahlt markierst.
 
 - Maßgeblich ist der Tag, an dem die Bestellung **aufgegeben** wurde (in der Zeitzone von Home Assistant), nicht der Zahlungstag. Der Starttag selbst zählt mit.
-- Im **Testmodus** gilt das Startdatum nicht (siehe oben); es wirkt erst, wenn du den Testmodus ausschaltest.
+- Im **Testmodus** gilt das Startdatum nicht, sondern der Testzeitraum (siehe oben); das Startdatum wirkt erst, wenn du den Testmodus ausschaltest.
 - Das Startdatum ist mit **heute** vorbelegt. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast.
 - Eine ignorierte Bestellung bekommt keine Rechnung und keine Benachrichtigung. Wix erhält trotzdem die Antwort 200 (`"status": "skipped"`), damit es die Meldung nicht wiederholt. Gespeichert wird nur ihr Schlüssel, keine Kundendaten.
 - Ein späteres Ändern des Datums holt bereits ignorierte Bestellungen **nicht** nach.
@@ -76,7 +76,8 @@ Solange der Testmodus an ist, entsteht dabei nur ein Entwurf in Lexware. **Vorsi
 | `customer` | ja | `name` oder `company`, `email` (Pflicht); `street`, `zip`, `city`, `country` (Standard `DE`) |
 | `items[]` | ja | je Position `name`, `unit_gross` (Brutto-Einzelpreis), `tax_rate` (Prozent), optional `quantity` (Standard 1) und `description` |
 | `note` | nein | Text für die Rechnungsbemerkung |
-| `service_from`, `service_to` | nein | Leistungsdatum, zum Beispiel der Kurstermin (ISO-Datum). `service_to` nur bei mehreren Tagen, dann entsteht ein Leistungszeitraum. Ohne Angabe gilt der Tag der Bestellung |
+| `service_from`, `service_to` | nein | Leistungsdatum, zum Beispiel der Kurstermin (ISO-Datum). `service_to` nur bei mehreren Tagen. Ohne Angabe gilt der Tag der Bestellung |
+| `items[].service_from`, `items[].service_to` | nein | Termin einer einzelnen Position. Er steht in der Positionsbeschreibung als *Leistungsdatum: 01.06.2027* oder *Leistungszeitraum: 12.05.2027 – 14.05.2027*. Fehlt er, gilt der Termin der Bestellung. Das Leistungsdatum der Rechnung ist der früheste Beginn, bei mehreren Tagen mit Ende am spätesten Termin |
 
 Bei Vorkasse bekommt die Rechnung das eingestellte Zahlungsziel, bei PayPal/Stripe den Hinweis, dass der Betrag bereits beglichen wurde. Die Zahlung selbst ordnest du in Lexware wie gewohnt über den Bankabgleich zu.
 

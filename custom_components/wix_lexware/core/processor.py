@@ -35,6 +35,8 @@ class Processor:
         notify: Callable[[str, str], Awaitable[None]],
         start_date: date | None = None,
         test_mode: bool = False,
+        test_from: date | None = None,
+        test_to: date | None = None,
     ) -> None:
         self.ledger = ledger
         self.client = client
@@ -42,6 +44,8 @@ class Processor:
         self.mode = mode
         self.start_date = start_date
         self.test_mode = test_mode
+        self.test_from = test_from
+        self.test_to = test_to
         self._persist = persist
         self._save_pdf = save_pdf
         self._notify = notify
@@ -53,8 +57,13 @@ class Processor:
         if not new:
             return entry, False
         if self.test_mode:
-            # Testmodus: nur Entwurf, ohne Freigabe und ohne Startdatum. Entwürfe lassen sich in Lexware löschen.
+            # Testmodus: nur Entwurf, ohne Freigabe und ohne Startdatum; stattdessen gilt der Testzeitraum.
+            # Entwürfe lassen sich in Lexware löschen. Auch ausgelassene Bestellungen sind Testeinträge.
             entry.test = True
+            day = local_day(order.created, self.settings.timezone)
+            if (self.test_from and day < self.test_from) or (self.test_to and day > self.test_to):
+                entry.order = {}
+                entry.set(SKIPPED, f"Bestellung vom {day.isoformat()} liegt außerhalb des Testzeitraums")
             await self._persist()
             return entry, True
         day = local_day(order.created, self.settings.timezone)

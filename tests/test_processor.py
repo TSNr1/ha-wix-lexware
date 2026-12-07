@@ -34,7 +34,7 @@ class FakeClient:
 
 
 class Setup:
-    def __init__(self, mode, stored=None, start_date=None, test_mode=False):
+    def __init__(self, mode, stored=None, start_date=None, test_mode=False, test_from=None, test_to=None):
         self.client = FakeClient()
         self.saved = []
         self.persisted = 0
@@ -42,7 +42,8 @@ class Setup:
         self.ledger = Ledger(stored)
         self.processor = Processor(
             self.ledger, self.client, InvoiceSettings(), mode, self._persist, self._save_pdf, self._notify,
-            start_date=start_date, test_mode=test_mode)
+            start_date=start_date, test_mode=test_mode,
+            test_from=test_from, test_to=test_to)
 
     async def _persist(self):
         self.persisted += 1
@@ -168,6 +169,20 @@ class TestMode(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(s.messages, [])
         await s.processor.process(entry.key)
         self.assertEqual(entry.state, DRAFT)
+
+    async def test_test_period_limits_test_orders(self):
+        # SHOP_PAYPAL ist vom 7.12.2026
+        inside = Setup(MODE_AUTO, test_mode=True, test_from=date(2026, 12, 1), test_to=date(2026, 12, 7))
+        entry, _ = await inside.receive(SHOP_PAYPAL)
+        self.assertEqual(entry.state, "received")
+        for kwargs in ({"test_from": date(2026, 12, 8)}, {"test_to": date(2026, 12, 6)}):
+            outside = Setup(MODE_AUTO, test_mode=True, **kwargs)
+            skipped, _ = await outside.receive(SHOP_PAYPAL)
+            self.assertEqual(skipped.state, SKIPPED)
+            self.assertTrue(skipped.test)
+            self.assertEqual(skipped.order, {})
+            # Beim Ausschalten wird auch der ausgelassene Testeintrag vergessen, die Bestellung ist dann wieder frei.
+            self.assertEqual(await outside.processor.set_test_mode(False), [skipped.key])
 
     async def test_switching_off_forgets_test_orders_and_keeps_the_rest(self):
         s = Setup(MODE_AUTO, start_date=date(2026, 12, 8), test_mode=True)

@@ -13,15 +13,19 @@
           "notify_service": "Benachrichtigung aufs Handy",
           "tax_note_booking": "Steuerhinweis für Buchungen",
           "tax_note_events": "Steuerhinweis für Events",
-          "tax_note_shop": "Steuerhinweis für Shop-Käufe"
+          "tax_note_shop": "Steuerhinweis für Shop-Käufe",
+          "test_from": "Testzeitraum ab",
+          "test_to": "Testzeitraum bis"
         },
         "data_description": {
-          "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt das Startdatum nicht.",
+          "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
           "mode": "Bei der Freigabe in Home Assistant prüfst du jede Bestellung, bevor die Rechnung entsteht. Ein Lexware-Entwurf kann nur in Lexware selbst fertiggestellt werden.",
           "vatfree_when_zero": "Frage vorher deinen Steuerberater, welche Leistungen steuerfrei sind.",
           "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
           "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
-          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater."
+          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
+          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze."
         }
       },
       "webhook": {
@@ -50,13 +54,17 @@
           "notify_service": "Benachrichtigung aufs Handy",
           "tax_note_booking": "Steuerhinweis für Buchungen",
           "tax_note_events": "Steuerhinweis für Events",
-          "tax_note_shop": "Steuerhinweis für Shop-Käufe"
+          "tax_note_shop": "Steuerhinweis für Shop-Käufe",
+          "test_from": "Testzeitraum ab",
+          "test_to": "Testzeitraum bis"
         },
         "data_description": {
-          "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt das Startdatum nicht.",
+          "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt stattdessen der Testzeitraum.",
           "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
           "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
-          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater."
+          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
+          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze."
         }
       }
     }

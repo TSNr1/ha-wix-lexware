@@ -48,6 +48,8 @@ class Item:
     unit_gross: Decimal
     tax_rate: Decimal
     description: str = ""
+    service_from: str = ""  # Termin dieser Position, ISO-Datum; leer = Termin der Bestellung
+    service_to: str = ""
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,23 @@ class Order:
     note: str = ""
     service_from: str = ""  # Leistungsdatum (z. B. Kurstermin), ISO-Datum
     service_to: str = ""    # Ende des Leistungszeitraums, wenn er über mehrere Tage geht
+
+    def item_period(self, item: Item) -> tuple[str, str]:
+        """Leistungszeitraum einer Position (von, bis): eigener Termin, sonst der Termin der Bestellung. ("", "") wenn keiner."""
+        start = item.service_from or self.service_from
+        if not start:
+            return "", ""
+        end = item.service_to if item.service_from else self.service_to
+        return start, end or start
+
+    @property
+    def service_period(self) -> tuple[str, str]:
+        """Frühester Beginn und spätestes Ende über Bestellung und Positionen. ("", "") wenn kein Termin bekannt ist."""
+        periods = [p for p in [(self.service_from, self.service_to or self.service_from),
+                               *(self.item_period(i) for i in self.items)] if p[0]]
+        if not periods:
+            return "", ""
+        return min(p[0] for p in periods), max(p[1] for p in periods)
 
     @property
     def key(self) -> str:
@@ -95,6 +114,16 @@ def _decimal(value: Any, field: str) -> Decimal:
     if not number.is_finite():
         raise OrderError(f"Feld {field} muss eine Zahl sein")
     return number
+
+
+def _service_range(data: Mapping[str, Any], prefix: str = "") -> tuple[str, str]:
+    start = _service_day(data.get("service_from"), f"{prefix}service_from")
+    end = _service_day(data.get("service_to"), f"{prefix}service_to")
+    if end and not start:
+        raise OrderError(f"{prefix}service_to braucht {prefix}service_from")
+    if end and end < start:
+        raise OrderError(f"{prefix}service_to liegt vor {prefix}service_from")
+    return start, end
 
 
 def _service_day(value: Any, field: str) -> str:
@@ -170,16 +199,12 @@ def parse_order(payload: Any) -> Order:
             raise OrderError(f"Position {index}: Preis darf nicht negativ sein")
         if not 0 <= tax_rate <= 100:
             raise OrderError(f"Position {index}: Steuersatz muss zwischen 0 und 100 liegen")
+        item_from, item_to = _service_range(raw, f"items[{index}].")
         items.append(Item(
             name=_text(raw, "name", required=True), description=_text(raw, "description", limit=1000),
-            quantity=quantity, unit_gross=unit_gross, tax_rate=tax_rate))
+            quantity=quantity, unit_gross=unit_gross, tax_rate=tax_rate, service_from=item_from, service_to=item_to))
 
-    service_from = _service_day(payload.get("service_from"), "service_from")
-    service_to = _service_day(payload.get("service_to"), "service_to")
-    if service_to and not service_from:
-        raise OrderError("service_to braucht service_from")
-    if service_to and service_to < service_from:
-        raise OrderError("service_to liegt vor service_from")
+    service_from, service_to = _service_range(payload)
 
     return Order(
         source=source, order_id=order_id, created=created, payment_method=method, paid=status == "paid",

@@ -97,6 +97,27 @@ class BuildInvoice(unittest.TestCase):
         self.assertNotIn("UStG", events)  # für Events ist hier keiner hinterlegt
         self.assertIn("Rechnung bitte an die Praxis.", booking)
 
+    def test_item_period_in_position_text(self):
+        data = dict(BOOKING_PREPAYMENT)
+        data["items"] = [dict(data["items"][0], description="Kurs A", service_from="2027-05-12", service_to="2027-05-14"),
+                         dict(data["items"][0], name="Kurs B", description="", service_from="2027-06-01")]
+        payload = build_invoice(parse_order(data), InvoiceSettings())
+        self.assertEqual(payload["lineItems"][0]["description"], "Kurs A\nLeistungszeitraum: 12.05.2027 – 14.05.2027")
+        self.assertEqual(payload["lineItems"][1]["description"], "Leistungsdatum: 01.06.2027")
+        # Leistungsdatum der Rechnung: erster Tag, bis zum letzten Termin
+        self.assertEqual(payload["shippingConditions"], {
+            "shippingDate": "2027-05-12T00:00:00.000+02:00", "shippingEndDate": "2027-06-01T00:00:00.000+02:00",
+            "shippingType": "serviceperiod"})
+
+    def test_items_fall_back_to_order_period(self):
+        data = dict(BOOKING_PREPAYMENT, service_from="2027-05-12", service_to="2027-05-14")
+        payload = build_invoice(parse_order(data), InvoiceSettings())
+        self.assertTrue(payload["lineItems"][0]["description"].endswith("Leistungszeitraum: 12.05.2027 – 14.05.2027"))
+
+    def test_no_dates_no_position_text(self):
+        payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings())
+        self.assertNotIn("Leistungs", payload["lineItems"][0].get("description", ""))
+
     def test_empty_tax_note_adds_nothing(self):
         payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings(tax_notes={"shop": "  "}))
         self.assertEqual(payload["remark"], "Bestellung 10001")

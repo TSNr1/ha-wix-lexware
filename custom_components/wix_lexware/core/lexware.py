@@ -44,13 +44,27 @@ def payment_text(order: Order, settings: InvoiceSettings) -> tuple[str, int]:
 
 def _shipping(order: Order, settings: InvoiceSettings, voucher_date: str) -> dict:
     """Leistungsdatum: der Termin der Veranstaltung, sonst der Tag der Bestellung."""
-    if not order.service_from:
+    first, last = order.service_period
+    if not first:
         return {"shippingDate": voucher_date, "shippingType": "service"}
-    start = _stamp(date.fromisoformat(order.service_from), settings.timezone)
-    if order.service_to and order.service_to != order.service_from:
-        end = _stamp(date.fromisoformat(order.service_to), settings.timezone)
+    start = _stamp(date.fromisoformat(first), settings.timezone)
+    if last != first:
+        end = _stamp(date.fromisoformat(last), settings.timezone)
         return {"shippingDate": start, "shippingEndDate": end, "shippingType": "serviceperiod"}
     return {"shippingDate": start, "shippingType": "service"}
+
+
+def _german(day: str) -> str:
+    return date.fromisoformat(day).strftime("%d.%m.%Y")
+
+
+def period_text(start: str, end: str) -> str:
+    """Zeile für die Position, zum Beispiel "Leistungszeitraum: 12.05.2027 – 14.05.2027"."""
+    if not start:
+        return ""
+    if end and end != start:
+        return f"Leistungszeitraum: {_german(start)} – {_german(end)}"
+    return f"Leistungsdatum: {_german(start)}"
 
 
 def build_invoice(order: Order, settings: InvoiceSettings) -> dict:
@@ -72,8 +86,9 @@ def build_invoice(order: Order, settings: InvoiceSettings) -> dict:
         price["netAmount" if vatfree else "grossAmount"] = _money(item.unit_gross)
         line = {"type": "custom", "name": item.name, "quantity": float(item.quantity),
                 "unitName": "Stück", "unitPrice": price, "discountPercentage": 0}
-        if item.description:
-            line["description"] = item.description
+        text = "\n".join(part for part in (item.description, period_text(*order.item_period(item))) if part)
+        if text:
+            line["description"] = text
         lines.append(line)
 
     label, days = payment_text(order, settings)

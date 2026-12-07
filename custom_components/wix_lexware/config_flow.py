@@ -15,7 +15,7 @@ from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_VATFREE,
+    CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE,
     CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DOMAIN, TAX_NOTES,
 )
 from .core.processor import MODE_APPROVE, MODES
@@ -41,6 +41,8 @@ def _settings_schema(hass: HomeAssistant, with_key: bool) -> vol.Schema:
             selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
     # Vorbelegt mit heute: Bestellungen von früheren Tagen bleiben unberührt, bis du das Datum bewusst änderst.
     fields[vol.Required(CONF_START_DATE, default=dt_util.now().date().isoformat())] = selector.DateSelector()
+    fields[vol.Optional(CONF_TEST_FROM)] = selector.DateSelector()
+    fields[vol.Optional(CONF_TEST_TO)] = selector.DateSelector()
     fields[vol.Required(CONF_MODE, default=MODE_APPROVE)] = selector.SelectSelector(
         selector.SelectSelectorConfig(options=list(MODES), translation_key="mode",
                                       mode=selector.SelectSelectorMode.LIST))
