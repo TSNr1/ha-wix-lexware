@@ -79,6 +79,14 @@ class BuyerNotGuestTests(unittest.TestCase):
                             ticket("Tim ", "Rummelhagen", billing, "Anne-Frank-Straße 9", "22946")]
         return order
 
+    def test_email_from_the_billing_text_becomes_the_contact_email(self):
+        payload, _ = convert(self.order(AddressTests.REAL), EVENT)
+        self.assertEqual((payload["customer"]["company"], payload["customer"]["email"]),
+                         ("Physio ZWEIPUNKTNULL Fleischmann & Mönnich GbR", "verwaltung@physio-zweipunktnull.de"))
+        self.assertNotIn("review", payload)
+        payload, _ = convert(self.order("Physiopraxis Münstermann\nPoststr. 20, 22946 Trittau"), EVENT)
+        self.assertEqual(payload["customer"]["email"], "info@praxis.example")
+
     def test_billing_field_without_the_word_rechnung_is_found_by_its_id(self):
         payload, _ = convert(self.order("Physiopraxis Münstermann\nPoststr. 20, 22946 Trittau"), EVENT)
         customer = payload["customer"]
@@ -151,6 +159,20 @@ class AddressTests(unittest.TestCase):
 
     def test_text_after_city_is_ambiguous(self):
         self.assertEqual(parse_billing_text("Rechnung: Firma A, Weg 1, 80331 München, bitte per Post").kind, AMBIGUOUS)
+
+    REAL = ("abweichende Rechnungsadresse an:\nPhysio ZWEIPUNKTNULL Fleischmann & Mönnich GbR\nGeibelstr. 29\n50931 Köln\n\n"
+            "Rechnung gerne an verwaltung@physio-zweipunktnull.de .\n\nLieben Dank für die weitere Bearbeitung!")
+
+    def test_heading_and_closing_sentences_are_ignored_and_the_email_is_taken(self):
+        b = parse_billing_text(self.REAL)
+        self.assertEqual((b.kind, b.name, b.street, b.zip, b.city, b.email),
+                         (ADDRESS, "Physio ZWEIPUNKTNULL Fleischmann & Mönnich GbR", "Geibelstr. 29", "50931", "Köln",
+                          "verwaltung@physio-zweipunktnull.de"))
+
+    def test_trailing_line_with_digits_or_a_single_word_is_still_ambiguous(self):
+        self.assertEqual(parse_billing_text("Firma A\nWeg 1\n80331 München\nTel. 089 123456").kind, AMBIGUOUS)
+        self.assertEqual(parse_billing_text("Firma A\nWeg 1\n80331 München\nÖsterreich").kind, AMBIGUOUS)
+        self.assertEqual(parse_billing_text("Firma A\nWeg 1\n80331 München\nDeutschland").kind, ADDRESS)
 
 
 class ConvertTests(unittest.TestCase):

@@ -2,6 +2,17 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.6.3] - 2026-12-07
+
+Abweichende Rechnungsadressen werden sicherer erkannt, und eine angegebene E-Mail-Adresse landet beim neuen Kunden in Lexware.
+
+### Neu
+- **E-Mail-Adresse aus dem Rechnungsadress-Feld:** Steht im Text eine E-Mail-Adresse („Rechnung gerne an verwaltung@…“), wird sie als E-Mail-Adresse des neuen Kunden in Lexware angelegt, statt der Adresse des Käufers. Gibt es keine, bleibt es bei der E-Mail des Käufers. Einen bereits vorhandenen Kunden in Lexware ändert die Integration nicht.
+
+### Verbessert
+- **Überschrift im Feld:** Einleitungen wie „abweichende Rechnungsadresse an:“ werden übersprungen und nicht mehr als zweiter Empfänger gelesen.
+- **Schlusssätze:** Freier Text in eigenen Zeilen hinter der Adresse („Lieben Dank für die weitere Bearbeitung!“) stört nicht mehr. Enthält eine solche Zeile Ziffern oder besteht sie nur aus ein bis zwei Wörtern (zum Beispiel ein anderes Land), bleibt die Bestellung unklar und es entsteht ein Entwurf. Text hinter dem Ort in derselben Zeile führt weiterhin zu einem Entwurf.
+
 ## [0.6.2] - 2026-12-07
 
 Der Dankestext lässt sich jetzt in den Optionen hinterlegen, der Steuerhinweis steht ganz oben im Schlusstext, und der Steuersatz richtet sich nach der Hauptleistung.

@@ -141,6 +141,7 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
     guests = _guest_names(order) or [guest_name]
     others = [g for g in guests if g.casefold() != guest_name.casefold()]
     name, company, notes = guest_name, "", []
+    contact_email = email
     if others and billing.kind != ADDRESS:
         # Der Käufer ist nicht der Teilnehmer, und es gibt keine eindeutige Rechnungsadresse: die Adresse im Formular
         # gehört dem Teilnehmer. Ein Mensch muss entscheiden, wohin die Rechnung geht.
@@ -148,6 +149,7 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
     if billing.kind == ADDRESS:
         name = company = billing.name
         street, zip_code, city, country = billing.street, billing.zip, billing.city, "DE"
+        contact_email = billing.email or email  # E-Mail der Rechnungsadresse gehört zum neuen Kunden in Lexware
         review = [r for r in review if not r.startswith("Adresse im Teilnehmerformular") and not r.startswith("Land")]
     elif billing.kind == NOTE:
         notes.append(f"Hinweis zur Anmeldung: {billing.note}")
@@ -196,7 +198,7 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
     payload: dict[str, Any] = {
         "source": "events", "order_id": str(order.get("orderNumber")), "created": order.get("created"),
         "payment": {"method": method, "status": "paid" if paid else "unpaid"},
-        "customer": {"name": name or email, "company": company, "email": email,
+        "customer": {"name": name or email, "company": company, "email": contact_email,
                      "street": street, "zip": zip_code, "city": city, "country": country},
         "items": neutral_items,
     }

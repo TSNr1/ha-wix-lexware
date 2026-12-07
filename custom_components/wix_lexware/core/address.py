@@ -14,7 +14,8 @@ NOTE = "note"            # nur ein Hinweis ohne Postleitzahl: Adresse aus dem Fo
 ADDRESS = "address"      # eindeutig erkannte abweichende Adresse
 AMBIGUOUS = "ambiguous"  # sieht nach einer Adresse aus, ist aber nicht eindeutig
 
-_LABEL = re.compile(r"^\s*rechnung\w*[^:\n]{0,30}:\s*", re.IGNORECASE)
+_LABEL = re.compile(r"^\s*(?:abweichende\w*\s+)?rechnung\w*[^:\n]{0,30}:\s*", re.IGNORECASE)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _CONTACT = re.compile(r"(z\.?\s*hd|zu\s+händen|c/o|attn|e-?mail|@|tel\b|telefon|ust|steuer)", re.IGNORECASE)
 _ZIP = re.compile(r"\b\d{5}\b")
 _ZIP_CITY = re.compile(r"^(?P<before>.*?)\s*\b(?P<zip>\d{5})\s+(?P<city>[^\d]+?)\s*$")
@@ -29,6 +30,7 @@ class Billing:
     zip: str = ""
     city: str = ""
     note: str = ""      # Zusätze für die Rechnung, zum Beispiel "Z.Hd. Linda Imhoff"
+    email: str = ""     # E-Mail-Adresse für die Rechnung, wenn im Text eine steht
     reason: str = ""    # bei AMBIGUOUS: warum
 
 
@@ -43,7 +45,21 @@ def parse_billing_text(text: str) -> Billing:
     if len(set(zips)) > 1:
         return Billing(AMBIGUOUS, reason="mehrere Postleitzahlen im Rechnungsadress-Feld")
 
-    tokens = [t.strip() for line in body.splitlines() for t in line.split(",") if t.strip()]
+    # Die Adresse reicht bis zur Zeile mit der Postleitzahl. Danach darf freier Text in eigenen Zeilen folgen
+    # (Dank, Hinweis auf die E-Mail), solange er keine Ziffern enthält. Hinter dem Ort in derselben Zeile bleibt es streng.
+    lines = body.splitlines()
+    zip_line = next(i for i, line in enumerate(lines) if _ZIP.search(line))
+    for line in lines[zip_line + 1:]:
+        rest = _EMAIL.sub("", line).strip(" .,;:!")
+        if not rest or rest.lower() in _COUNTRIES:
+            continue
+        # Eine Ziffer oder ein einzelnes Wort (vielleicht ein anderes Land) ist kein Schlusssatz: dann lieber ein Mensch.
+        if re.search(r"\d", rest) or len(rest.split()) < 3:
+            return Billing(AMBIGUOUS, reason="Text hinter dem Ort")
+    found = _EMAIL.search(body)
+    email = found.group(0) if found else ""
+    head = "\n".join(lines[:zip_line + 1])
+    tokens = [t.strip() for line in head.splitlines() for t in line.split(",") if t.strip()]
     zip_index = next((i for i, t in enumerate(tokens) if _ZIP.search(t)), None)
     match = _ZIP_CITY.match(tokens[zip_index]) if zip_index is not None else None
     if match is None:
@@ -65,4 +81,4 @@ def parse_billing_text(text: str) -> Billing:
         return Billing(AMBIGUOUS, reason="Empfänger nicht eindeutig" if recipients else "kein Empfänger erkannt")
     notes = [t for t in extra if "@" not in t]
     return Billing(ADDRESS, name=recipients[0], street=street, zip=match.group("zip"),
-                   city=match.group("city").strip(), note=", ".join(notes))
+                   city=match.group("city").strip(), note=", ".join(notes), email=email)
