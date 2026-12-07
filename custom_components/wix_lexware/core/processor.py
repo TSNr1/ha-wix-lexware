@@ -29,7 +29,7 @@ class InvoiceClient(Protocol):
     async def find_customers(self, *, email: str = "", name: str = "") -> list[dict]: ...
     async def get_contact(self, contact_id: str) -> dict: ...
     async def create_contact(self, payload: dict) -> str: ...
-    async def find_article(self, number: str) -> tuple[str, str]: ...
+    async def find_article(self, number: str) -> tuple[str, str, str, str]: ...
     async def create_article(self, payload: dict) -> str: ...
     async def get_invoice_pdf(self, invoice_id: str) -> bytes: ...
 
@@ -119,9 +119,9 @@ class Processor:
                     await self._persist()
                 finalize = not (entry.test or entry.draft_only or order.review)
                 if not entry.invoice_id:
-                    articles = await self._resolve_articles(order, create=not entry.test)
+                    articles, texts = await self._resolve_articles(order, create=not entry.test)
                     created = await self.client.create_invoice(
-                        build_invoice(order, self.settings, entry.contact_id, articles), finalize)
+                        build_invoice(order, self.settings, entry.contact_id, articles, texts), finalize)
                     entry.invoice_id = str(created["id"])
                     await self._persist()
                 if finalize and not entry.invoice_number:
@@ -141,15 +141,16 @@ class Processor:
             await self._persist()
             return entry
 
-    async def _resolve_articles(self, order: Order, *, create: bool) -> dict[str, str]:
-        """Artikel in Lexware zu den Positionen: {Wix-Kennung: Artikel-ID}. Fehlende Artikel entstehen nur, wenn
+    async def _resolve_articles(self, order: Order, *, create: bool) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
+        """Artikel in Lexware zu den Positionen: ({Artikelnummer: Artikel-ID}, {Artikelnummer: (Bezeichnung, Beschreibung)}). Fehlende Artikel entstehen nur, wenn
         `create` gesetzt ist (nicht im Testmodus). Ohne Artikel bleibt die Position eine freie Position."""
         found: dict[str, str] = {}
+        texts: dict[str, tuple[str, str]] = {}
         vatfree = self.settings.vatfree_when_zero and all(item.tax_rate == 0 for item in order.items)
         for item in order.items:
             if not item.article_number or item.article_number in found:
                 continue
-            article_id, kind = await self.client.find_article(item.article_number)
+            article_id, kind, title, description = await self.client.find_article(item.article_number)
             if article_id and kind and kind != article_type(order):
                 # Es gibt die Nummer schon, aber als anderer Typ (Produkt statt Service). Dann bleibt die Position frei.
                 _LOGGER.warning("Artikel %s ist in Lexware vom Typ %s, erwartet %s", item.article_number, kind, article_type(order))
@@ -158,7 +159,9 @@ class Processor:
                 article_id = await self.client.create_article(new_article(order, item, vatfree))
             if article_id:
                 found[item.article_number] = article_id
-        return found
+                if title:
+                    texts[item.article_number] = (title, description)
+        return found, texts
 
     async def _resolve_contact(self, order: Order, *, create: bool) -> tuple[str, str]:
         """Kunde in Lexware: (Kontakt-ID, Hinweis). Ohne ID wird die Adresse nur auf die Rechnung geschrieben.

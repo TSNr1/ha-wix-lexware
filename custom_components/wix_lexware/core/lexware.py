@@ -68,7 +68,8 @@ def period_text(start: str, end: str) -> str:
 
 
 def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
-                  articles: dict[str, str] | None = None) -> dict:
+                  articles: dict[str, str] | None = None,
+                  article_texts: dict[str, tuple[str, str]] | None = None) -> dict:
     """Rechnungsauftrag für Lexware. Preise sind Bruttopreise, wie sie Kunden in Wix sehen."""
     vatfree = settings.vatfree_when_zero and all(item.tax_rate == 0 for item in order.items)
     date_stamp = _stamp(local_day(order.created, settings.timezone), settings.timezone)
@@ -96,7 +97,13 @@ def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
             # Verknüpfter Artikel: Dienstleistung (Veranstaltung, Buchung) oder Material (Shop-Produkt)
             line["type"] = "material" if article_type(order) == PRODUCT else "service"
             line["id"] = article
-        text = "\n".join(part for part in (item.description, period_text(*order.item_period(item))) if part)
+        title, own_text = (article_texts or {}).get(item.article_number, ("", "")) if article else ("", "")
+        if title:
+            # Bezeichnung und Beschreibung stehen in Lexware und werden dort gepflegt. Die Beschreibung enthält
+            # den Termin schon, sonst ergänzt die Integration ihn.
+            line["name"] = title
+        text = own_text or "\n".join(
+            part for part in (item.description, period_text(*order.item_period(item))) if part)
         if text:
             line["description"] = text
         lines.append(line)

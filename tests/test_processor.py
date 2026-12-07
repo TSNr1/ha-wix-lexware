@@ -34,7 +34,8 @@ class FakeClient:
         return f"contact-{len(self.contacts_created)}"
 
     async def find_article(self, number):
-        return self.articles.get(number, ("", ""))
+        found = self.articles.get(number, ("", ""))
+        return (*found, "", "") if len(found) == 2 else found
 
     async def create_article(self, payload):
         self.articles_created.append(payload)
@@ -394,6 +395,24 @@ class Customers(unittest.IsolatedAsyncioTestCase):
         other, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events", order_id="20003"), "ANDERE-1"))
         await s.processor.process(other.key)
         self.assertEqual(s.client.created[1][0]["lineItems"][0]["type"], "custom")
+
+    async def test_name_and_description_come_from_the_lexware_article(self):
+        s = Setup(MODE_AUTO, test_mode=True)
+        s.client.articles["KGG-BEIS-0127-EB"] = (
+            "art-old", "SERVICE", "KGG Zertifikat Beispiel 01/2027 – Early Bird", "Einzelticket\n\nTermin: 14.01.2027 - 17.01.2027")
+        entry, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events")))
+        await s.processor.process(entry.key)
+        line = s.client.created[0][0]["lineItems"][0]
+        self.assertEqual(line["name"], "KGG Zertifikat Beispiel 01/2027 – Early Bird")
+        self.assertEqual(line["description"], "Einzelticket\n\nTermin: 14.01.2027 - 17.01.2027")
+
+    async def test_article_without_description_keeps_ticket_and_period(self):
+        s = Setup(MODE_AUTO, test_mode=True)
+        s.client.articles["KGG-BEIS-0127-EB"] = ("art-old", "SERVICE", "Titel aus Lexware", "")
+        entry, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events")))
+        await s.processor.process(entry.key)
+        line = s.client.created[0][0]["lineItems"][0]
+        self.assertEqual(line["name"], "Titel aus Lexware")
 
     async def test_only_exact_email_matches_count(self):
         s = Setup(MODE_AUTO)
