@@ -21,7 +21,17 @@
           "wix_site_id": "Wix site ID",
           "sync_prices": "Update article prices in Lexware from Wix",
           "poll_minutes": "Interval of the automatic fetch (minutes)",
-          "paid_sync": "Report paid invoices to Wix"
+          "paid_sync": "Report paid invoices to Wix",
+          "mail_mode": "Email the invoice to the customer",
+          "smtp_host": "Mail server (SMTP)",
+          "smtp_port": "Mail server port",
+          "smtp_security": "Encryption",
+          "smtp_user": "Mail account (user name)",
+          "smtp_password": "Mail account password",
+          "mail_from": "Sender address",
+          "mail_bcc": "Blind copy to",
+          "mail_subject": "Mail subject",
+          "mail_body": "Mail text"
         },
         "data_description": {
           "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
@@ -37,7 +47,15 @@
           "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
           "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price.",
           "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes.",
-          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read."
+          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read.",
+          "mail_mode": "The Lexware API cannot send invoices. The integration attaches the PDF of the finished invoice to a mail to the customer's address from the order itself. For business customers the PDF is the e-invoice (ZUGFeRD) and is sent unchanged. Only finished invoices are sent, never drafts. Lexware is not told that the invoice was sent.",
+          "smtp_host": "Outgoing mail server of your mail account, for example smtp.example.org. Your mail provider lists it.",
+          "smtp_user": "Usually the mail address itself.",
+          "smtp_password": "Some providers need a separate app password, not the normal password.",
+          "mail_from": "Leave empty to use the mail account.",
+          "mail_bcc": "Every sent invoice also goes here as a blind copy so you can see it. Sending by SMTP does not store a copy in the Sent folder.",
+          "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number) and name (customer).",
+          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number) and name (customer)."
         }
       },
       "webhook": {
@@ -77,7 +95,17 @@
           "wix_site_id": "Wix site ID",
           "sync_prices": "Update article prices in Lexware from Wix",
           "poll_minutes": "Interval of the automatic fetch (minutes)",
-          "paid_sync": "Report paid invoices to Wix"
+          "paid_sync": "Report paid invoices to Wix",
+          "mail_mode": "Email the invoice to the customer",
+          "smtp_host": "Mail server (SMTP)",
+          "smtp_port": "Mail server port",
+          "smtp_security": "Encryption",
+          "smtp_user": "Mail account (user name)",
+          "smtp_password": "Mail account password",
+          "mail_from": "Sender address",
+          "mail_bcc": "Blind copy to",
+          "mail_subject": "Mail subject",
+          "mail_body": "Mail text"
         },
         "data_description": {
           "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the test period applies instead.",
@@ -91,7 +119,15 @@
           "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
           "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price.",
           "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes.",
-          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read."
+          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read.",
+          "mail_mode": "The Lexware API cannot send invoices. The integration attaches the PDF of the finished invoice to a mail to the customer's address from the order itself. For business customers the PDF is the e-invoice (ZUGFeRD) and is sent unchanged. Only finished invoices are sent, never drafts. Lexware is not told that the invoice was sent.",
+          "smtp_host": "Outgoing mail server of your mail account, for example smtp.example.org. Your mail provider lists it.",
+          "smtp_user": "Usually the mail address itself.",
+          "smtp_password": "Some providers need a separate app password, not the normal password.",
+          "mail_from": "Leave empty to use the mail account.",
+          "mail_bcc": "Every sent invoice also goes here as a blind copy so you can see it. Sending by SMTP does not store a copy in the Sent folder.",
+          "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number) and name (customer).",
+          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number) and name (customer)."
         }
       }
     },
@@ -115,6 +151,19 @@
         "off": "Off",
         "approve": "Confirm in Home Assistant first",
         "auto": "Mark as paid in Wix automatically"
+      }
+    },
+    "mail_mode": {
+      "options": {
+        "off": "Off",
+        "approve": "Confirm in Home Assistant first",
+        "auto": "Send automatically once the invoice is finished"
+      }
+    },
+    "smtp_security": {
+      "options": {
+        "starttls": "STARTTLS (usually port 587)",
+        "ssl": "SSL/TLS (usually port 465)"
       }
     }
   },
@@ -241,6 +290,16 @@
     "sync_payments": {
       "name": "Check payments",
       "description": "Asks Lexware which invoices are paid and reports them to Wix, depending on the setting."
+    },
+    "send_invoice_mail": {
+      "name": "Email invoice",
+      "description": "Sends the finished invoice as a PDF to the customer. Use it to confirm, to retry after an error or to send it again.",
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example events:3181-D3B5-K51."
+        }
+      }
     }
   }
 }

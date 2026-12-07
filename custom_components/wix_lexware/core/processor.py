@@ -46,6 +46,7 @@ class Processor:
         test_mode: bool = False,
         test_from: date | None = None,
         test_to: date | None = None,
+        after_invoice: Callable[[Entry], Awaitable[None]] | None = None,
     ) -> None:
         self.ledger = ledger
         self.client = client
@@ -58,6 +59,7 @@ class Processor:
         self._persist = persist
         self._save_pdf = save_pdf
         self._notify = notify
+        self._after_invoice = after_invoice  # wird aufgerufen, wenn eine echte Rechnung fertig ist (zum Beispiel für die Mail)
         self._lock = asyncio.Lock()
 
     async def receive(self, order: Order, order_data: dict) -> tuple[Entry, bool]:
@@ -147,6 +149,11 @@ class Processor:
                 await self._notify("Rechnung fehlgeschlagen", f"{key}: {err}")
                 return entry
             await self._persist()
+            if entry.state == INVOICED and self._after_invoice is not None:
+                try:
+                    await self._after_invoice(entry)
+                except Exception as err:  # noqa: BLE001 - was nach der Rechnung kommt, darf sie nicht ungültig machen
+                    _LOGGER.warning("Schritt nach der Rechnung %s fehlgeschlagen: %s", key, err)
             return entry
 
     async def _resolve_articles(self, order: Order, *, create: bool) -> tuple[dict[str, ArticleRef], str]:

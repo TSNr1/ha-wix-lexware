@@ -18,6 +18,10 @@ SKIPPED = "skipped"  # Bestellung liegt vor dem Startdatum und wird bewusst nich
 PAID_WAITING = "waiting"  # Lexware meldet bezahlt, die Übernahme nach Wix wartet auf Freigabe
 PAID_DONE = "done"        # in Wix als bezahlt markiert (oder dort schon bezahlt)
 PAID_FAILED = "failed"    # Wix hat die Änderung abgelehnt, Fehler steht in paid_error
+# Zustand der Mail mit der Rechnung an den Kunden
+MAIL_WAITING = "waiting"  # versandbereit, wartet auf die Bestätigung in Home Assistant
+MAIL_SENT = "sent"
+MAIL_FAILED = "failed"    # Fehler steht in mail_error
 STATES = (RECEIVED, PENDING, WORKING, INVOICED, DRAFT, ERROR, REJECTED, SKIPPED)
 
 
@@ -39,6 +43,10 @@ class Entry:
     error: str = ""
     paid_state: str = ""      # "", PAID_WAITING, PAID_DONE oder PAID_FAILED
     paid_error: str = ""
+    mail_state: str = ""      # "", MAIL_WAITING, MAIL_SENT oder MAIL_FAILED
+    mail_error: str = ""
+    mail_to: str = ""
+    mail_sent_at: str = ""
     test: bool = False  # im Testmodus entstanden: nur Entwurf, wird beim Ausschalten des Testmodus vergessen
     updated_at: str = field(default_factory=_now)
 

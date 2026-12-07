@@ -2,8 +2,10 @@
 import copy
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -761,3 +763,68 @@ async def test_subscription_to_payment_events_is_created_once(hass, aioclient_mo
     assert len(posts) == 1
     assert posts[0][2] == {"eventType": "payment.changed",
                            "callbackUrl": f"https://ha.example.org/api/webhook/{WEBHOOK_ID}_lexware"}
+
+
+def _invoice_with_pdf(hass_storage, tmp_path, key="events:A-1", test=False):
+    pdf = tmp_path / "RE0001.pdf"
+    pdf.write_bytes(PDF)
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE, "data": {"test_mode": False, "orders": {
+        key: {"key": key, "state": "invoiced", "invoice_id": "inv-1", "invoice_number": "RE0001", "pdf_path": str(pdf),
+              "test": test, "order": {"customer": {"name": "Max Muster", "email": "max@example.org"}}}}}}
+
+
+async def test_invoice_mail_is_sent_through_the_configured_server(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    entry = _entry("auto", mail_mode="approve", smtp_host="smtp.example.org", smtp_port=587, smtp_security="starttls",
+                   smtp_user="info@fieom.de", smtp_password="geheim", mail_bcc="info@fieom.de")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=None, context=None):
+            sent.append(("connect", host, port))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def starttls(self, context=None):
+            sent.append(("starttls",))
+
+        def login(self, user, password):
+            sent.append(("login", user, password))
+
+        def send_message(self, message, to_addrs=None):
+            sent.append(("send", message["To"], message["From"], message["Subject"], to_addrs))
+
+    with patch("custom_components.wix_lexware.manager.smtplib.SMTP", FakeSMTP):
+        await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
+
+    assert ("connect", "smtp.example.org", 587) in sent and ("starttls",) in sent
+    assert ("login", "info@fieom.de", "geheim") in sent
+    assert ("send", "max@example.org", "info@fieom.de", "Rechnung RE0001", ["max@example.org", "info@fieom.de"]) in sent
+    stored = _stored_entry(hass_storage)
+    assert (stored["mail_state"], stored["mail_to"]) == ("sent", "max@example.org")
+
+
+async def test_invoice_mail_without_server_fails_and_says_why(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    entry = _entry("auto", mail_mode="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
+    assert _stored_entry(hass_storage)["mail_state"] == "failed"
+
+
+async def test_invoice_mail_refuses_test_orders_and_unknown_orders(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path, test=True)
+    entry = _entry("auto", mail_mode="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    for key in ("events:A-1", "events:gibt-es-nicht"):
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": key}, blocking=True)
