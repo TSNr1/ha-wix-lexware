@@ -120,6 +120,7 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
         review.append("Name oder E-Mail fehlt")
 
     title, start, end = event_period(event)
+    event_id = _clean(order.get("eventId"))
     if not start:
         review.append("Termin der Veranstaltung nicht ermittelt")
 
@@ -132,7 +133,8 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
         ticket = _clean(item.get("name"))
         neutral_items.append({
             "name": title or ticket, "description": f"Ticket: {ticket}" if title else "",
-            "quantity": item.get("quantity") or 1, "unit_gross": price, "tax_rate": 0})
+            "quantity": item.get("quantity") or 1, "unit_gross": price, "tax_rate": 0,
+            **({"article_id": event_id} if event_id and title else {})})
 
     payload: dict[str, Any] = {
         "source": "events", "order_id": str(order.get("orderNumber")), "created": order.get("created"),

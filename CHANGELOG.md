@@ -2,9 +2,15 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
-## [0.3.1] - 2026-12-07
+## [0.4.0] - 2026-12-07
 
-Das Leistungsdatum zeigt nur noch den ersten Tag der Veranstaltung. Der Zusatz "z. Hd." fällt weg.
+Veranstaltungen und Produkte werden als Artikel in Lexware angelegt und auf den Rechnungen verknüpft. Außerdem zeigt das Leistungsdatum nur noch den ersten Tag.
+
+### Neu
+- **Artikel in Lexware:** Jede Veranstaltung wird als Artikel vom Typ *Dienstleistung* angelegt, Shop-Produkte als *Produkt*. Die Position auf der Rechnung ist mit diesem Artikel verknüpft (Positionstyp *Dienstleistung* beziehungsweise *Material*). Der Preis auf der Rechnung bleibt der tatsächlich bezahlte Preis des Tickets.
+- **Artikelnummern:** Die Integration vergibt sie selbst, zum Beispiel `WIX-EV-3F2A9C1B` für Veranstaltungen, `WIX-SH-…` für Shop-Produkte und `WIX-BU-…` für Buchungen. Darüber findet sie den Artikel bei der nächsten Bestellung wieder, es entstehen keine Doppelungen. Die Tickettypen stehen weiterhin in der Positionsbeschreibung.
+- **Testmodus:** Hier entstehen keine Artikel, denn sie lassen sich in Lexware nicht per Schnittstelle löschen. Gibt es den Artikel schon, wird er verwendet, sonst bleibt es eine freie Position.
+- **Webhook:** Positionen können optional ein Feld `article_id` mitbringen (stabile Kennung des Artikels in Wix). Ohne dieses Feld bleibt die Position frei, wie bisher.
 
 ### Geändert
 - **Leistungsdatum:** Im Feld *Leistungsdatum* der Rechnung steht nur noch der erste Tag der Veranstaltung. Bei mehrtägigen Veranstaltungen erschien bisher der ganze Zeitraum dort. Den kompletten Zeitraum (von – bis) nennt weiterhin der Text der Position, zum Beispiel "Leistungszeitraum: 14.01.2027 – 17.01.2027".

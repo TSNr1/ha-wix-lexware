@@ -104,6 +104,10 @@ class ConvertTests(unittest.TestCase):
         self.assertIn("Teilnehmer: Erika Muster", order.note)
         self.assertEqual(order.review, "")
 
+    def test_items_carry_the_event_id_as_article(self):
+        payload, _ = convert(raw_order(), EVENT)
+        self.assertEqual(payload["items"][0]["article_id"], "ev1")
+
     def test_contact_line_zhd_is_not_put_on_the_invoice(self):
         text = "Rechnung bitte an:\nExample GmbH\nZ.Hd. Max Beispiel\nHauptstr. 25, 41751 Viersen"
         order = parse_order(convert(with_billing(text), EVENT)[0])

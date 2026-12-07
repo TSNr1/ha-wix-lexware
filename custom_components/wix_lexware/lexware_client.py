@@ -62,6 +62,16 @@ class LexwareClient:
         created = await self._json("POST", "/contacts", json=payload)
         return str(created["id"])
 
+    async def find_article(self, number: str) -> str:
+        """ID des Artikels mit dieser Artikelnummer, leer wenn es ihn nicht gibt."""
+        data = await self._json("GET", "/articles", params=[("articleNumber", number)])
+        content = [a for a in data.get("content", []) if isinstance(a, dict) and a.get("articleNumber") == number]
+        return str(content[0]["id"]) if content else ""
+
+    async def create_article(self, payload: dict) -> str:
+        created = await self._json("POST", "/articles", json=payload)
+        return str(created["id"])
+
     async def create_invoice(self, payload: dict, finalize: bool) -> dict:
         # Ohne finalize entsteht ein Entwurf. Einen bestehenden Entwurf kann die API nicht fertigstellen.
         params = {"finalize": "true"} if finalize else None

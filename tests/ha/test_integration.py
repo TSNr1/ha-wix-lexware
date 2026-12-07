@@ -29,6 +29,8 @@ def _customers(aioclient_mock, found=None):
     """Kundensuche in Lexware: ohne Treffer, neue Kunden bekommen die ID c-new."""
     aioclient_mock.get(f"{API}/contacts", json={"content": found or [], "last": True})
     aioclient_mock.post(f"{API}/contacts", json={"id": "c-new"})
+    aioclient_mock.get(f"{API}/articles", json={"content": [], "last": True})
+    aioclient_mock.post(f"{API}/articles", json={"id": "a-new"})
 
 
 def _lexware(aioclient_mock):
@@ -415,6 +417,8 @@ async def test_import_wix_orders_in_test_mode_creates_only_drafts_and_skips_canc
     assert len(posts) == 1 and "finalize" not in str(posts[0][1])
     line = posts[0][2]["lineItems"][0]
     assert line["name"] == "KGG Beispielstadt" and "14.01.2027" in line["description"]
+    assert line["type"] == "custom"  # im Testmodus entstehen keine Artikel
+    assert not [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/articles")]
     assert posts[0][2]["shippingConditions"]["shippingType"] == "service"
 
     again = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26"}, blocking=True, return_response=True)

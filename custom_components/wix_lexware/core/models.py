@@ -50,6 +50,7 @@ class Item:
     description: str = ""
     service_from: str = ""  # Termin dieser Position, ISO-Datum; leer = Termin der Bestellung
     service_to: str = ""
+    article_id: str = ""  # stabile Kennung des Artikels in Wix (Veranstaltung, Produkt); leer = freie Position
 
 
 @dataclass(frozen=True)
@@ -203,7 +204,8 @@ def parse_order(payload: Any) -> Order:
         item_from, item_to = _service_range(raw, f"items[{index}].")
         items.append(Item(
             name=_text(raw, "name", required=True), description=_text(raw, "description", limit=1000),
-            quantity=quantity, unit_gross=unit_gross, tax_rate=tax_rate, service_from=item_from, service_to=item_to))
+            quantity=quantity, unit_gross=unit_gross, tax_rate=tax_rate, service_from=item_from, service_to=item_to,
+            article_id=_text(raw, "article_id", limit=100)))
 
     service_from, service_to = _service_range(payload)
 

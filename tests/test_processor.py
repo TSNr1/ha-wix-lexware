@@ -19,6 +19,8 @@ class FakeClient:
         self.details = {}        # was get_contact liefert
         self.contacts_created = []
         self.lookups = []
+        self.articles = {}       # Artikelnummer -> ID
+        self.articles_created = []
 
     async def find_customers(self, *, email="", name=""):
         self.lookups.append({"email": email, "name": name})
@@ -30,6 +32,14 @@ class FakeClient:
     async def create_contact(self, payload):
         self.contacts_created.append(payload)
         return f"contact-{len(self.contacts_created)}"
+
+    async def find_article(self, number):
+        return self.articles.get(number, "")
+
+    async def create_article(self, payload):
+        self.articles_created.append(payload)
+        self.articles[payload["articleNumber"]] = f"art-{len(self.articles_created)}"
+        return self.articles[payload["articleNumber"]]
 
     async def create_invoice(self, payload, finalize):
         self.created.append((payload, finalize))
@@ -340,6 +350,42 @@ class Customers(unittest.IsolatedAsyncioTestCase):
         await s.processor.process(entry.key)
         self.assertEqual(s.client.created[0][0]["address"], {"contactId": "c-known"})
         self.assertEqual((s.client.contacts_created, entry.contact_id, entry.state), ([], "c-known", INVOICED))
+
+    @staticmethod
+    def with_article(data, article_id="3f2a9c1b-0000-4000-8000-000000000000"):
+        return dict(data, items=[dict(data["items"][0], article_id=article_id)])
+
+    async def test_event_becomes_a_service_article_and_is_reused(self):
+        s = Setup(MODE_AUTO)
+        data = self.with_article(dict(SHOP_PAYPAL, source="events"))
+        first, _ = await s.receive(data)
+        await s.processor.process(first.key)
+        article = s.client.articles_created[0]
+        self.assertEqual((article["type"], article["articleNumber"], article["unitName"]), ("SERVICE", "WIX-EV-3F2A9C1B", "Stück"))
+        line = s.client.created[0][0]["lineItems"][0]
+        self.assertEqual((line["type"], line["id"]), ("service", "art-1"))
+        second, _ = await s.receive(dict(data, order_id="20002"))
+        await s.processor.process(second.key)
+        self.assertEqual(len(s.client.articles_created), 1)  # der Artikel wird wiederverwendet
+        self.assertEqual(s.client.created[1][0]["lineItems"][0]["id"], "art-1")
+
+    async def test_shop_product_becomes_a_product_article(self):
+        s = Setup(MODE_AUTO)
+        entry, _ = await s.receive(self.with_article(SHOP_PAYPAL))
+        await s.processor.process(entry.key)
+        self.assertEqual(s.client.articles_created[0]["type"], "PRODUCT")
+        self.assertEqual(s.client.created[0][0]["lineItems"][0]["type"], "material")
+
+    async def test_test_mode_uses_existing_articles_but_creates_none(self):
+        s = Setup(MODE_AUTO, test_mode=True)
+        s.client.articles["WIX-EV-3F2A9C1B"] = "art-old"
+        entry, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events")))
+        await s.processor.process(entry.key)
+        self.assertEqual(s.client.articles_created, [])
+        self.assertEqual(s.client.created[0][0]["lineItems"][0]["id"], "art-old")
+        other, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events", order_id="20003"), "99999999-x"))
+        await s.processor.process(other.key)
+        self.assertEqual(s.client.created[1][0]["lineItems"][0]["type"], "custom")
 
     async def test_only_exact_email_matches_count(self):
         s = Setup(MODE_AUTO)
