@@ -2,6 +2,18 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.4.2] - 2026-12-07
+
+Abweichende Rechnungsadressen werden auch erkannt, wenn der Text das Wort "Rechnung" nicht enthält, und der Käufer wird nicht mehr mit der Adresse eines Teilnehmers vermischt. Außerdem übernimmt die Rechnung Bezeichnung und Beschreibung eines verknüpften Artikels aus Lexware.
+
+### Behoben
+- **Rechnungsadresse nicht erkannt:** Die Integration suchte das Freitextfeld des Anmeldeformulars bisher nur an dem Wort "Rechnung" im eingetragenen Text. Hatte jemand einfach "Physiopraxis Münstermann, Poststr. 20, 22946 Trittau" eingetragen, wurde die Adresse ignoriert, und die Rechnung ging an den Käufer mit der privaten Adresse eines Teilnehmers. Jetzt wird das Feld auch an seiner Kennung erkannt (`custom-1681120fed3`), und als Notlösung jedes Freitextfeld mit einer fünfstelligen Postleitzahl.
+- **Teilnehmer bei mehreren Tickets:** In der Anmerkung stehen jetzt alle Teilnehmer der Bestellung, bisher stand dort der Käufer.
+
+### Neu
+- **Bezeichnung und Beschreibung aus Lexware:** Findet die Integration den Artikel zur Position, übernimmt die Rechnung dessen Bezeichnung und Beschreibung (zum Beispiel den Termin) aus Lexware, statt den Veranstaltungstitel aus Wix und "Ticket: …" zu schreiben. Die Texte pflegst du damit nur noch in Lexware. Hat der Artikel keine Beschreibung, bleibt es bei "Ticket: …" und dem Leistungszeitraum. Ohne verknüpften Artikel ändert sich nichts.
+- **Käufer weicht vom Teilnehmer ab:** Hat jemand Tickets für andere gekauft und keine eindeutige Rechnungsadresse eingetragen, entsteht nur ein Entwurf mit dem Hinweis, dass die Adresse im Formular dem Teilnehmer gehört. Die Rechnung geht dann nicht versehentlich an die falsche Anschrift.
+
 ## [0.4.1] - 2026-12-07
 
 Die Artikelnummern sind kürzer (höchstens 18 Zeichen) und enthalten nur noch Buchstaben und Ziffern. Außerdem prüft die Integration jetzt den Typ vorhandener Artikel.

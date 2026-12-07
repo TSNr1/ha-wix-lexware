@@ -64,6 +64,39 @@ class ArticleNumberTests(unittest.TestCase):
         self.assertNotEqual(make_number("KGG Bonn 01/2027", "Early Bird"), make_number("KGG Bonn 01/2027", "Regulär"))
 
 
+def ticket(first, last, billing=None, street="Weg 1", zip_code="12345"):
+    form = [{"inputName": "custom-168111efb00", "value": "Physiotherapeut", "values": []},
+            {"inputName": "address", "value": "", "values": [street, "Ort", "Bayern", "Deutschland", zip_code]}]
+    if billing:
+        form.append({"inputName": "custom-1681120fed3", "value": billing, "values": []})
+    return {"guestDetails": {"firstName": first, "lastName": last, "form": {"inputValues": form}}}
+
+
+class BuyerNotGuestTests(unittest.TestCase):
+    def order(self, billing):
+        order = raw_order(firstName="Bernhard", lastName="Münstermann", email="info@praxis.example")
+        order["tickets"] = [ticket("Jandrik", "Paulsen", billing, "Wiesengrund 13", "23843"),
+                            ticket("Tim ", "Rummelhagen", billing, "Anne-Frank-Straße 9", "22946")]
+        return order
+
+    def test_billing_field_without_the_word_rechnung_is_found_by_its_id(self):
+        payload, _ = convert(self.order("Physiopraxis Münstermann\nPoststr. 20, 22946 Trittau"), EVENT)
+        customer = payload["customer"]
+        self.assertEqual((customer["company"], customer["street"], customer["zip"], customer["city"]),
+                         ("Physiopraxis Münstermann", "Poststr. 20", "22946", "Trittau"))
+        self.assertEqual(payload["note"], "Teilnehmer: Jandrik Paulsen, Tim Rummelhagen")
+        self.assertNotIn("review", payload)
+
+    def test_buyer_differs_from_guest_without_billing_address_needs_review(self):
+        payload, _ = convert(self.order(None), EVENT)
+        self.assertIn("weicht vom Teilnehmer", payload["review"])
+
+    def test_buyer_who_is_the_guest_needs_no_review(self):
+        order = raw_order(firstName="Erika", lastName="Muster")
+        order["tickets"] = [ticket("Erika", "Muster")]
+        self.assertNotIn("review", convert(order, EVENT)[0])
+
+
 class DiscountTests(unittest.TestCase):
     def coupon_order(self):
         discount = {"amount": {"amount": "49.00"}, "afterDiscount": {"amount": "441.00"}, "code": "CARE"}

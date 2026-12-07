@@ -62,11 +62,16 @@ class LexwareClient:
         created = await self._json("POST", "/contacts", json=payload)
         return str(created["id"])
 
-    async def find_article(self, number: str) -> tuple[str, str]:
-        """(ID, Typ) des Artikels mit dieser Artikelnummer, leer wenn es ihn nicht gibt. Typ ist SERVICE oder PRODUCT."""
+    async def find_article(self, number: str) -> tuple[str, str, str, str]:
+        """(ID, Typ, Bezeichnung, Beschreibung) des Artikels mit dieser Artikelnummer, leer wenn es ihn nicht gibt.
+        Typ ist SERVICE oder PRODUCT."""
         data = await self._json("GET", "/articles", params=[("articleNumber", number)])
         content = [a for a in data.get("content", []) if isinstance(a, dict) and a.get("articleNumber") == number]
-        return (str(content[0]["id"]), str(content[0].get("type") or "").upper()) if content else ("", "")
+        if not content:
+            return "", "", "", ""
+        found = content[0]
+        return (str(found["id"]), str(found.get("type") or "").upper(),
+                str(found.get("title") or "").strip(), str(found.get("description") or "").strip())
 
     async def create_article(self, payload: dict) -> str:
         created = await self._json("POST", "/articles", json=payload)
