@@ -618,6 +618,7 @@ async def test_live_fetch_window_starts_at_last_fetch_with_overlap(hass, aioclie
 
     _set_test_mode(hass_storage, False)
     hass_storage[STORAGE]["data"]["last_fetch"] = {"shop": "2026-12-05", "events": "2026-12-05"}
+    hass_storage[STORAGE]["data"]["start_date_applied"] = "2026-12-01"
     entry = await _setup_with_wix(hass, aioclient_mock, start_date="2026-12-01")
     since, until = entry.runtime_data.fetch_window("shop")
     assert since.date() == date(2026, 12, 2) and until is None  # 3 Tage zurück
@@ -658,3 +659,15 @@ async def test_a_later_start_date_keeps_everything(hass, aioclient_mock, hass_st
     assert set(entry.runtime_data.ledger.entries) == {"events:AAAA"}
     assert entry.runtime_data.last_fetch == {"shop": "2026-12-07"}
     assert hass_storage[STORAGE]["data"]["start_date_applied"] == "2026-12-05"
+
+
+async def test_moving_the_start_date_earlier_also_resets_the_fetch_window_without_skipped_orders(hass, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, False)
+    data = hass_storage[STORAGE]["data"]
+    data["start_date_applied"] = "2026-12-05"
+    data["last_fetch"] = {"shop": "2026-12-07", "events": "2026-12-07"}
+    entry = await _setup_with_wix(hass, aioclient_mock, start_date="2026-12-01")
+    manager = entry.runtime_data
+    assert manager.last_fetch == {"shop": "2026-12-01", "events": "2026-12-01"}
+    since, _ = manager.fetch_window("events")
+    assert since.date().isoformat() == "2026-12-01"
