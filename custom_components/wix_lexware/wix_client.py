@@ -68,7 +68,8 @@ class WixClient:
             conditions.append({"purchasedDate": {"$lt": _utc(until)}})
         body: dict[str, Any] = {
             "search": {
-                "filter": {"$and": conditions},
+                # Wix verlangt für $and mindestens zwei Bedingungen; mit nur einer steht sie allein im Filter.
+                "filter": conditions[0] if len(conditions) == 1 else {"$and": conditions},
                 "sort": [{"fieldName": "purchasedDate", "order": "ASC"}],
                 "cursorPaging": {"limit": min(PAGE_SIZE, limit) if limit else PAGE_SIZE},
             }

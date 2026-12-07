@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.1.2] - 2026-12-07
+
+Korrigiert den Abruf von Bestellungen ohne Enddatum.
+
+### Behoben
+- **Wix lehnte die Abfrage ohne Enddatum ab** ("Incorrect number of arguments for logical operator $and"). Wix erlaubt die Verknüpfung `$and` nur mit mindestens zwei Bedingungen. Ohne Enddatum, also bei der Prüfung des Schlüssels in der Einrichtung und beim Dienst `fetch_wix_orders` ohne *Bis*, bestand der Filter aber nur aus einer Bedingung. Jetzt steht eine einzelne Bedingung allein im Filter. Die Meldung zeigte außerdem, dass der Schlüssel selbst gültig ist und Bestellungen lesen darf.
+
 ## [0.1.1] - 2026-12-07
 
 Korrigiert die Prüfung des Wix-Schlüssels in der Einrichtung.
