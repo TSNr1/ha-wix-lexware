@@ -1,0 +1,92 @@
+"""Wix → Lexware: neue Buchungen und Bestellungen aus Wix werden zu Rechnungen in Lexware Office."""
+from __future__ import annotations
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry
+from datetime import datetime, time, timedelta
+
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.util import dt as dt_util
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+
+from .const import DOMAIN
+from .manager import WixLexwareManager
+from .wix_client import WixError
+
+PLATFORMS = ["sensor", "switch"]
+SERVICE_APPROVE = "approve_order"
+SERVICE_REJECT = "reject_order"
+SERVICE_RETRY = "retry_order"
+SERVICE_SCHEMA = vol.Schema({vol.Required("order"): cv.string})
+SERVICE_FETCH_WIX = "fetch_wix_orders"
+FETCH_WIX_SCHEMA = vol.Schema({
+    vol.Required("since"): cv.date,
+    vol.Optional("until"): cv.date,
+    vol.Optional("limit", default=5): vol.All(vol.Coerce(int), vol.Range(min=1, max=200)),
+})
+
+type WixLexwareConfigEntry = ConfigEntry[WixLexwareManager]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) -> bool:
+    manager = WixLexwareManager(hass, entry)
+    await manager.async_setup()
+    entry.runtime_data = manager
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_reload))
+    _register_services(hass)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) -> bool:
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    entry.runtime_data.async_unload()
+    for service in (SERVICE_APPROVE, SERVICE_REJECT, SERVICE_RETRY, SERVICE_FETCH_WIX):
+        hass.services.async_remove(DOMAIN, service)
+    return True
+
+
+async def _reload(hass: HomeAssistant, entry: WixLexwareConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+def _register_services(hass: HomeAssistant) -> None:
+    def manager() -> WixLexwareManager:
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            if getattr(entry, "runtime_data", None) is not None:
+                return entry.runtime_data
+        raise ServiceValidationError("Wix → Lexware ist nicht eingerichtet")
+
+    def make(action: str):
+        async def handler(call: ServiceCall) -> None:
+            processor = manager().processor
+            try:
+                await getattr(processor, action)(call.data["order"])
+            except (KeyError, ValueError) as err:
+                raise ServiceValidationError(str(err).strip("'\"")) from err
+
+        return handler
+
+    for service, action in ((SERVICE_APPROVE, "approve"), (SERVICE_REJECT, "reject"), (SERVICE_RETRY, "retry")):
+        hass.services.async_register(DOMAIN, service, make(action), schema=SERVICE_SCHEMA)
+
+    async def fetch_wix_orders(call: ServiceCall) -> dict:
+        """Zeigt Bestellungen aus Wix unverändert an (nur lesen). Zum Prüfen der Verbindung und zum Testen."""
+        wix = manager().wix
+        if wix is None:
+            raise ServiceValidationError("Es ist kein Wix-Schlüssel eingetragen (Einstellungen der Integration)")
+        zone = dt_util.get_default_time_zone()
+        since = datetime.combine(call.data["since"], time.min, tzinfo=zone)
+        until = call.data.get("until")
+        until_dt = datetime.combine(until + timedelta(days=1), time.min, tzinfo=zone) if until else None
+        try:
+            orders = await wix.search_orders(since, until_dt, limit=call.data["limit"])
+        except WixError as err:
+            raise ServiceValidationError(str(err)) from err
+        return {"count": len(orders), "orders": orders}
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_FETCH_WIX, fetch_wix_orders, schema=FETCH_WIX_SCHEMA, supports_response=SupportsResponse.ONLY)

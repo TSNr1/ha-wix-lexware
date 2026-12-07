@@ -1,0 +1,120 @@
+# Wix → Lexware
+
+Home-Assistant-Integration, die neue Bestellungen aus Wix (Booking, Shop, Events) als Rechnungen in **Lexware Office** anlegt.
+
+> **Stand 0.1.0 (Grundgerüst):** Webhook, Prüfung, Lexware-Rechnung, PDF-Ablage, Freigabe und Fehlerbehandlung sind da. Die Abbildung der echten Wix-Bestelldaten und der Mailversand an den Kunden folgen in eigenen Versionen (siehe [Noch offen](#noch-offen)).
+
+## So funktioniert es
+
+1. Wix schickt eine neue Bestellung per `POST` an die Webhook-Adresse deiner Home-Assistant-Instanz.
+2. Die Integration prüft das Geheimnis und das Format und merkt sich die Bestellung unter einem Schlüssel wie `shop:10001`. Dieselbe Bestellung wird nie zweimal verarbeitet.
+3. Liegt die Bestellung **vor dem Startdatum**, wird sie ignoriert (siehe unten). Sonst geht es je nach Ablauf (Optionen) weiter:
+   - **Automatisch:** Die Rechnung wird sofort in Lexware angelegt und fertiggestellt.
+   - **Freigabe in Home Assistant:** Du bekommst eine Benachrichtigung und gibst mit `wix_lexware.approve_order` frei (oder lehnst mit `wix_lexware.reject_order` ab). Erst dann entsteht die Rechnung.
+   - **Testmodus (Schalter, nach der Einrichtung an):** Es entstehen nur Entwürfe in Lexware, siehe [Testmodus](#testmodus-erst-probieren-dann-echt).
+4. Nach dem Fertigstellen liest die Integration die Rechnungsnummer und lädt das PDF nach `config/wix_lexware/rechnungen/`.
+
+Die Lexware-API kann einen Entwurf nicht nachträglich fertigstellen. Deshalb findet die Freigabe in Home Assistant *vor* dem Anlegen statt.
+
+## Wix-Anbindung
+
+Trage in der Einrichtung (oder später in den Optionen) einen **Wix-API-Schlüssel** ein. Du legst ihn unter manage.wix.com/account/api-keys an, beschränkt auf deine Website und mit den Berechtigungen für Wix Stores, Wix eCommerce, Wix Bookings und Wix Events. Wix bietet dort nur Pakete mit *Verwalten* an. Die Integration liest damit ausschließlich, behandle den Schlüssel trotzdem wie ein Passwort. Hat dein Konto nur eine Website, findet die Integration die Website-ID selbst, sonst trägst du sie ein.
+
+Der Dienst `wix_lexware.fetch_wix_orders` (Entwicklerwerkzeuge → Aktionen) zeigt Bestellungen eines Zeitraums unverändert an. Er legt nichts an und verändert nichts.
+
+## Testmodus: erst probieren, dann echt
+
+Der Schalter **Testmodus** (Geräteseite *Wix → Lexware*) ist nach der Einrichtung **an**.
+
+- **An:** Für jede Bestellung entsteht nur ein **Entwurf** in Lexware, ohne Rechnungsnummer und ohne PDF. Es gibt keine Freigabe. Das **Startdatum gilt nicht**; stattdessen legst du in den Optionen einen **Testzeitraum** (ab / bis, beide optional) fest, damit du gezielt mit Bestellungen der letzten Wochen testen kannst. Bestellungen außerhalb des Zeitraums werden ausgelassen. Entwürfe löschst du in Lexware einfach, eine Stornierung ist nicht nötig.
+- **Aus:** Es entstehen echte, fertige Rechnungen (je nach Ablauf sofort oder nach Freigabe). Alle im Testmodus entstandenen Bestellungen werden dabei vergessen, damit dieselbe Bestellung danach echt verarbeitet werden kann. Die Entwürfe in Lexware bleiben bestehen und müssen von dir gelöscht werden.
+
+Der Schalter behält seinen Zustand auch nach einem Neustart.
+
+## Startdatum: nichts Altes anfassen
+
+Die Integration holt **nichts selbst aus Wix ab**. Sie bearbeitet nur, was Wix ihr schickt. Trotzdem gibt es beim Einrichten ein **Startdatum**, damit nie versehentlich alte Bestellungen Rechnungen auslösen, zum Beispiel wenn Wix eine Meldung wiederholt oder du eine alte Vorkasse-Bestellung heute als bezahlt markierst.
+
+- Maßgeblich ist der Tag, an dem die Bestellung **aufgegeben** wurde (in der Zeitzone von Home Assistant), nicht der Zahlungstag. Der Starttag selbst zählt mit.
+- Im **Testmodus** gilt das Startdatum nicht, sondern der Testzeitraum (siehe oben); das Startdatum wirkt erst, wenn du den Testmodus ausschaltest.
+- Das Startdatum ist mit **heute** vorbelegt. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast.
+- Eine ignorierte Bestellung bekommt keine Rechnung und keine Benachrichtigung. Wix erhält trotzdem die Antwort 200 (`"status": "skipped"`), damit es die Meldung nicht wiederholt. Gespeichert wird nur ihr Schlüssel, keine Kundendaten.
+- Ein späteres Ändern des Datums holt bereits ignorierte Bestellungen **nicht** nach.
+- Die Integration vergleicht nicht mit bestehenden Rechnungen in Lexware. Das Startdatum ist die Grenze zwischen "von Hand" und "automatisch". Liegt am Starttag schon eine handgemachte Rechnung, beginne einen Tag später oder nutze zuerst die Freigabe.
+
+## Einrichten
+
+1. In Lexware Office unter *Weitere Apps → Öffentliche API* einen API-Schlüssel anlegen.
+2. Den Ordner `custom_components/wix_lexware` nach `config/custom_components/` kopieren (oder per HACS als eigenes Repository hinzufügen, sobald das Repo öffentlich ist) und Home Assistant neu starten.
+3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Wix → Lexware.* API-Schlüssel eintragen, Startdatum prüfen und den Ablauf wählen. Danach ist der Testmodus an, es entstehen also zunächst nur Entwürfe.
+4. Im letzten Schritt zeigt die Integration die **Webhook-Adresse** und das **Geheimnis**. Beide stehen später auch unter *Optionen*.
+
+Damit Wix die Adresse erreicht, muss Home Assistant von außen erreichbar sein, zum Beispiel über Home Assistant Cloud oder einen Tunnel. Das Geheimnis wird im Header `X-Webhook-Secret` mitgeschickt; ohne es antwortet die Integration mit 401.
+
+## Testbestellung
+
+```bash
+curl -X POST "<Webhook-Adresse>" \
+  -H "X-Webhook-Secret: <Geheimnis>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": "shop",
+    "order_id": "test-1",
+    "created": "2026-12-07T08:15:00+01:00",
+    "payment": {"method": "paypal"},
+    "customer": {"name": "Erika Muster", "email": "erika@example.org",
+                 "street": "Hauptstr. 1", "zip": "31860", "city": "Emmerthal", "country": "DE"},
+    "items": [{"name": "Kursskript", "quantity": 2, "unit_gross": "11.90", "tax_rate": 19}]
+  }'
+```
+
+Solange der Testmodus an ist, entsteht dabei nur ein Entwurf in Lexware. **Vorsicht:** Ist der Testmodus aus, entsteht eine echte, fertiggestellte Rechnung in deiner Buchhaltung.
+
+## Das neutrale Bestellformat
+
+| Feld | Pflicht | Inhalt |
+| --- | --- | --- |
+| `source` | ja | `booking`, `shop` oder `events` |
+| `order_id` | ja | Bestellnummer aus Wix; zusammen mit `source` der Schlüssel gegen Doppelungen |
+| `created` | ja | Zeitpunkt (ISO 8601); ohne Zeitzone gilt die von Home Assistant |
+| `payment.method` | ja | `paypal`, `stripe` (sofort bezahlt) oder `prepayment` (Vorkasse) |
+| `payment.status` | nein | `paid` oder `unpaid`; Standard: bezahlt bei PayPal/Stripe, offen bei Vorkasse |
+| `customer` | ja | `name` oder `company`, `email` (Pflicht); `street`, `zip`, `city`, `country` (Standard `DE`) |
+| `items[]` | ja | je Position `name`, `unit_gross` (Brutto-Einzelpreis), `tax_rate` (Prozent), optional `quantity` (Standard 1) und `description` |
+| `note` | nein | Text für die Rechnungsbemerkung |
+| `service_from`, `service_to` | nein | Leistungsdatum, zum Beispiel der Kurstermin (ISO-Datum). `service_to` nur bei mehreren Tagen. Ohne Angabe gilt der Tag der Bestellung |
+| `items[].service_from`, `items[].service_to` | nein | Termin einer einzelnen Position. Er steht in der Positionsbeschreibung als *Leistungsdatum: 01.06.2027* oder *Leistungszeitraum: 12.05.2027 – 14.05.2027*. Fehlt er, gilt der Termin der Bestellung. Das Leistungsdatum der Rechnung ist der früheste Beginn, bei mehreren Tagen mit Ende am spätesten Termin |
+
+Bei Vorkasse bekommt die Rechnung das eingestellte Zahlungsziel, bei PayPal/Stripe den Hinweis, dass der Betrag bereits beglichen wurde. Die Zahlung selbst ordnest du in Lexware wie gewohnt über den Bankabgleich zu.
+
+## Steuerhinweise
+
+Auf jeder Rechnung steht als Schlusstext ein Hinweis passend zum Bereich. Vorgabe: Buchungen und Events *Umsatzsteuerfreie Leistung nach § 4 Nr. 21 a) bb) UStG.*, Shop-Käufe *Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.* Die Texte stehen in den Optionen und lassen sich ändern oder leeren. Sie sind Vorschläge, lass die Formulierung von deinem Steuerberater bestätigen. Haben alle Positionen 0 %, entsteht die Rechnung ohne Umsatzsteuer (Option *ohne Umsatzsteuer*, standardmäßig an).
+
+## Dienste und Sensoren
+
+| Dienst | Wirkung |
+| --- | --- |
+| `wix_lexware.approve_order` | gibt eine wartende Bestellung frei, die Rechnung entsteht |
+| `wix_lexware.reject_order` | lehnt eine wartende Bestellung ab, es entsteht nichts |
+| `wix_lexware.retry_order` | macht bei einer fehlgeschlagenen Bestellung dort weiter, wo es gehakt hat; eine schon angelegte Rechnung wird nicht doppelt erstellt |
+
+Alle drei erwarten den Bestellschlüssel (`order`), zum Beispiel `shop:10001`. Die Schlüssel stehen in den Attributen der Sensoren *Bestellungen zur Freigabe* und *Fehlgeschlagene Bestellungen*. Dazu gibt es den Sensor *Letzte Rechnung* mit der Rechnungsnummer.
+
+## Noch offen
+
+- Abbildung der echten Wix-Daten (Booking und Shop über die eCommerce-Bestellung, Events über den eigenen Event-Webhook) auf das neutrale Format, inklusive Steuersätzen je Produkt.
+- Versand der PDF-Rechnung per Mail an den Kunden (die Lexware-API kann keine Mails verschicken).
+- Kontakte in Lexware anlegen und zuordnen.
+
+## Datenschutz
+
+Bestelldaten enthalten personenbezogene Daten. Die Integration schreibt sie nicht ins Protokoll (nur Fehlerarten und Bestellschlüssel). Sie liegen im Home-Assistant-Speicher und als PDF im Ordner `wix_lexware/rechnungen`.
+
+## Entwicklung
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+Der Kern (`custom_components/wix_lexware/core`) kommt ohne Home Assistant aus und ist vollständig getestet.

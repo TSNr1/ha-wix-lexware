@@ -1,0 +1,65 @@
+name: Release
+
+# Legt beim Merge auf main automatisch ein GitHub-Release an, sobald sich die Version
+# in custom_components/wix_lexware/manifest.json ändert. Als Beschreibung dient der
+# passende Abschnitt aus CHANGELOG.md. Existiert der Tag schon, passiert nichts.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - custom_components/wix_lexware/manifest.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Version lesen
+        id: ver
+        run: |
+          version="$(python3 -c "import json; print(json.load(open('custom_components/wix_lexware/manifest.json'))['version'])")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null || \
+             gh release view "v$version" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release v$version gibt es schon, nichts zu tun."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Tests
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          python3 -m unittest discover -s tests
+      - name: Release-Beschreibung aus dem Changelog
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          awk -v v="${{ steps.ver.outputs.version }}" '
+            /^## \[/ { if (found) exit; found = ($0 ~ "^## \\[" v "\\]") ; next }
+            found { print }
+          ' CHANGELOG.md | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::Im CHANGELOG.md fehlt der Abschnitt für Version ${{ steps.ver.outputs.version }}."
+            exit 1
+          fi
+          cat release-notes.md
+      - name: Release anlegen
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          gh release create "v${{ steps.ver.outputs.version }}" \
+            --target "${{ github.sha }}" \
+            --title "${{ steps.ver.outputs.version }}" \
+            --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

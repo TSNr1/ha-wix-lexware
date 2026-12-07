@@ -1,0 +1,33 @@
+"""Konstanten der Wix-Lexware-Integration."""
+DOMAIN = "wix_lexware"
+
+CONF_API_KEY = "api_key"
+CONF_MODE = "mode"
+CONF_NOTIFY = "notify_service"
+CONF_PAYMENT_DAYS = "payment_term_days"
+CONF_VATFREE = "vatfree_when_zero"
+CONF_START_DATE = "start_date"
+CONF_WIX_API_KEY = "wix_api_key"
+CONF_WIX_SITE_ID = "wix_site_id"
+CONF_TEST_FROM = "test_from"
+CONF_TEST_TO = "test_to"
+CONF_TAX_NOTE_BOOKING = "tax_note_booking"
+CONF_TAX_NOTE_EVENTS = "tax_note_events"
+CONF_TAX_NOTE_SHOP = "tax_note_shop"
+# Steuerhinweis je Quelle: Konfigurationsschlüssel und Vorgabetext. Die Texte sind in den Optionen änderbar.
+TAX_NOTES = {
+    "booking": (CONF_TAX_NOTE_BOOKING, "Umsatzsteuerfreie Leistung nach § 4 Nr. 21 a) bb) UStG."),
+    "events": (CONF_TAX_NOTE_EVENTS, "Umsatzsteuerfreie Leistung nach § 4 Nr. 21 a) bb) UStG."),
+    "shop": (CONF_TAX_NOTE_SHOP, "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."),
+}
+CONF_WEBHOOK_ID = "webhook_id"
+CONF_SECRET = "secret"
+
+DEFAULT_PAYMENT_DAYS = 14
+SECRET_HEADER = "X-Webhook-Secret"
+
+STORAGE_KEY = f"{DOMAIN}.orders"
+STORAGE_VERSION = 1
+PDF_DIR = ("wix_lexware", "rechnungen")
+
+SIGNAL_UPDATE = f"{DOMAIN}_update"

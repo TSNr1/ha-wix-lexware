@@ -1,0 +1,328 @@
+"""Ende-zu-Ende-Test in einer echten Home-Assistant-Instanz. Lexware wird nachgestellt."""
+import copy
+import sys
+from pathlib import Path
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from samples import BOOKING_PREPAYMENT, SHOP_PAYPAL  # noqa: E402
+
+from custom_components.wix_lexware.const import DOMAIN  # noqa: E402
+
+SECRET = "geheim-geheim-geheim"
+WEBHOOK_ID = "wix-test-hook"
+API = "https://api.lexware.io/v1"
+PDF = b"%PDF-1.7 Rechnung"
+
+
+def _entry(mode: str, start_date: str | None = None, **extra) -> MockConfigEntry:
+    data = {"api_key": "key", "mode": mode, "payment_term_days": 14, "vatfree_when_zero": False,
+            "webhook_id": WEBHOOK_ID, "secret": SECRET}
+    if start_date:
+        data["start_date"] = start_date
+    return MockConfigEntry(domain=DOMAIN, data={**data, **extra})
+
+
+def _lexware(aioclient_mock):
+    aioclient_mock.post(f"{API}/invoices?finalize=true", json={"id": "inv-1"})
+    aioclient_mock.post(f"{API}/invoices", json={"id": "draft-1"})
+    aioclient_mock.get(f"{API}/invoices/inv-1", json={"voucherNumber": "RE0001"})
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
+
+
+def _entity_id(hass, entry, key, platform="sensor"):
+    """Entität über ihre feste ID suchen, denn der Anzeigename hängt von der Sprache ab."""
+    from homeassistant.helpers import entity_registry as er
+
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}")
+    assert entity_id, key
+    return entity_id
+
+
+def _state(hass, entry, key, platform="sensor"):
+    return hass.states.get(_entity_id(hass, entry, key, platform))
+
+
+STORAGE = "wix_lexware.orders"
+
+
+def _set_test_mode(hass_storage, on):
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE,
+                             "data": {"orders": {}, "test_mode": on}}
+
+
+async def _post(client, payload, secret=SECRET):
+    headers = {"X-Webhook-Secret": secret} if secret is not None else {}
+    return await client.post(f"/api/webhook/{WEBHOOK_ID}", json=payload, headers=headers)
+
+
+@pytest.fixture(autouse=True)
+def _live_by_default(hass_storage):
+    """Die meisten Tests prüfen den echten Betrieb, also Testmodus aus."""
+    _set_test_mode(hass_storage, False)
+
+
+@pytest.fixture(autouse=True)
+def _no_throttle(monkeypatch):
+    monkeypatch.setattr("custom_components.wix_lexware.lexware_client.MIN_INTERVAL", 0)
+
+
+async def test_config_flow_checks_key_and_shows_webhook(hass, aioclient_mock):
+    aioclient_mock.get(f"{API}/profile", status=401)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    form = {"api_key": "falsch", "start_date": "2026-12-08", "mode": "approve", "payment_term_days": 14,
+            "vatfree_when_zero": False}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], form)
+    assert result["errors"] == {"base": "invalid_auth"}
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/profile", json={"companyName": "FIEOM"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**form, "api_key": "richtig"})
+    assert result["step_id"] == "webhook"
+    assert len(result["description_placeholders"]["secret"]) >= 32
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] == "create_entry"
+    assert result["data"]["api_key"] == "richtig"
+    assert result["data"]["start_date"] == "2026-12-08"
+    assert result["data"]["webhook_id"] and result["data"]["secret"]
+
+
+async def test_start_date_defaults_to_today(hass, aioclient_mock):
+    from homeassistant.util import dt as dt_util
+
+    aioclient_mock.get(f"{API}/profile", json={})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": False})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["data"]["start_date"] == dt_util.now().date().isoformat()
+
+
+async def test_webhook_rejects_wrong_secret_and_bad_orders(hass, hass_client_no_auth, aioclient_mock):
+    entry = _entry("approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+
+    assert (await _post(client, SHOP_PAYPAL, secret="falsch")).status == 401
+    assert (await _post(client, SHOP_PAYPAL, secret=None)).status == 401
+    broken = copy.deepcopy(SHOP_PAYPAL)
+    broken["items"] = []
+    response = await _post(client, broken)
+    assert response.status == 422
+    assert "Position" in (await response.json())["error"]
+    assert aioclient_mock.call_count == 0
+
+
+async def test_approval_flow_creates_invoice_and_pdf(hass, hass_client_no_auth, aioclient_mock):
+    _lexware(aioclient_mock)
+    entry = _entry("approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+
+    response = await _post(client, SHOP_PAYPAL)
+    assert response.status == 200
+    assert await response.json() == {"status": "pending_approval", "duplicate": False}
+    assert aioclient_mock.call_count == 0
+    assert _state(hass, entry, "pending_orders").state == "1"
+    assert _state(hass, entry, "pending_orders").attributes["orders"] == ["shop:10001"]
+
+    # Dieselbe Bestellung noch einmal: erkannt, nichts doppelt.
+    assert await (await _post(client, SHOP_PAYPAL)).json() == {"status": "pending_approval", "duplicate": True}
+
+    await hass.services.async_call(DOMAIN, "approve_order", {"order": "shop:10001"}, blocking=True)
+    assert _state(hass, entry, "pending_orders").state == "0"
+    assert _state(hass, entry, "last_invoice").state == "RE0001"
+    invoice_calls = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
+    assert len(invoice_calls) == 1
+    body = invoice_calls[0][2]
+    assert body["taxConditions"] == {"taxType": "gross"}
+    assert body["lineItems"][0]["unitPrice"]["grossAmount"] == 11.9
+    assert invoice_calls[0][1].query_string == "finalize=true"
+    assert Path(hass.config.path("wix_lexware", "rechnungen", "RE0001.pdf")).read_bytes() == PDF
+
+
+async def test_auto_mode_runs_in_background_and_failed_pdf_can_be_retried(hass, hass_client_no_auth, aioclient_mock):
+    aioclient_mock.post(f"{API}/invoices?finalize=true", json={"id": "inv-1"})
+    aioclient_mock.get(f"{API}/invoices/inv-1", json={"voucherNumber": "RE0001"})
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", status=500, text="kaputt")
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+
+    assert (await _post(client, BOOKING_PREPAYMENT)).status == 200
+    await hass.async_block_till_done(wait_background_tasks=True)
+    errors = _state(hass, entry, "error_orders")
+    assert errors.state == "1"
+    assert "500" in errors.attributes["orders"]["booking:b-77"]
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
+    await hass.services.async_call(DOMAIN, "retry_order", {"order": "booking:b-77"}, blocking=True)
+    assert _state(hass, entry, "error_orders").state == "0"
+    assert [c for c in aioclient_mock.mock_calls if c[0] == "POST"] == []  # keine zweite Rechnung
+
+
+async def test_test_mode_creates_only_a_draft_and_ignores_start_date(hass, hass_client_no_auth, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    _lexware(aioclient_mock)
+    entry = _entry("approve", start_date="2026-12-08")  # SHOP_PAYPAL ist vom 7.12., dazu Freigabe-Ablauf
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert _state(hass, entry, "test_mode", "switch").state == "on"
+    client = await hass_client_no_auth()
+    await _post(client, SHOP_PAYPAL)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
+    assert len(posts) == 1 and "finalize" not in str(posts[0][1])  # Entwurf
+    assert [c for c in aioclient_mock.mock_calls if c[0] == "GET"] == []  # keine Nummer, kein PDF
+
+
+async def test_test_period_skips_orders_outside_it(hass, hass_client_no_auth, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    _lexware(aioclient_mock)
+    entry = _entry("auto", test_from="2026-12-08")  # SHOP_PAYPAL ist vom 7.12.
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+    assert (await (await _post(client, SHOP_PAYPAL)).json())["status"] == "skipped"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [c for c in aioclient_mock.mock_calls if c[0] == "POST"] == []
+
+
+async def test_test_mode_is_on_by_default(hass, hass_storage, aioclient_mock):
+    hass_storage.pop(STORAGE, None)  # frische Installation
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert _state(hass, entry, "test_mode", "switch").state == "on"
+
+
+async def test_switching_test_mode_off_goes_live_and_forgets_test_orders(hass, hass_client_no_auth, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    _lexware(aioclient_mock)
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+    await _post(client, SHOP_PAYPAL)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass_storage[STORAGE]["data"]["orders"]["shop:10001"]["test"] is True
+
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": _entity_id(hass, entry, "test_mode", "switch")}, blocking=True)
+    assert _state(hass, entry, "test_mode", "switch").state == "off"
+    assert hass_storage[STORAGE]["data"]["orders"] == {}
+    assert hass_storage[STORAGE]["data"]["test_mode"] is False
+
+    aioclient_mock.clear_requests()
+    _lexware(aioclient_mock)
+    assert (await (await _post(client, SHOP_PAYPAL)).json())["duplicate"] is False
+    await hass.async_block_till_done(wait_background_tasks=True)
+    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
+    assert len(posts) == 1 and "finalize=true" in str(posts[0][1])
+
+
+async def test_orders_before_the_start_date_are_ignored(hass, hass_client_no_auth, aioclient_mock):
+    _lexware(aioclient_mock)
+    entry = _entry("auto", start_date="2026-12-08")  # SHOP_PAYPAL ist vom 7.12.
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+
+    response = await _post(client, SHOP_PAYPAL)
+    assert response.status == 200  # 200, damit Wix die Meldung nicht wiederholt
+    assert await response.json() == {"status": "skipped", "duplicate": False}
+    assert await (await _post(client, SHOP_PAYPAL)).json() == {"status": "skipped", "duplicate": True}
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert aioclient_mock.call_count == 0
+    assert _state(hass, entry, "pending_orders").state == "0"
+    assert _state(hass, entry, "error_orders").state == "0"
+
+    # Eine Bestellung ab dem Startdatum läuft normal durch.
+    newer = copy.deepcopy(SHOP_PAYPAL)
+    newer.update(order_id="10002", created="2026-12-08T09:00:00+01:00")
+    assert (await (await _post(client, newer)).json())["status"] in ("received", "working", "invoiced")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len([c for c in aioclient_mock.mock_calls if c[0] == "POST"]) == 1
+
+
+async def test_services_report_unknown_orders(hass, aioclient_mock):
+    from homeassistant.exceptions import ServiceValidationError
+
+    entry = _entry("approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "approve_order", {"order": "shop:gibt-es-nicht"}, blocking=True)
+
+
+WIX = "https://www.wixapis.com"
+
+
+async def test_config_flow_checks_wix_key_and_finds_the_site(hass, aioclient_mock):
+    aioclient_mock.get(f"{API}/profile", json={})
+    aioclient_mock.post(f"{WIX}/site-list/v2/sites/query", json={"sites": [{"id": "site-1", "name": "FIEOM"}]})
+    aioclient_mock.get(f"{WIX}/site-properties/v4/properties", json={"properties": {"timeZone": "Europe/Berlin"}})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {
+        "api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": True, "wix_api_key": "wix-key"})
+    assert result["step_id"] == "webhook"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert (result["data"]["wix_api_key"], result["data"]["wix_site_id"]) == ("wix-key", "site-1")
+    # Der Schlüssel geht nur als Authorization-Kopf an Wix, die Website als eigener Kopf.
+    props = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/properties")][0]
+    assert props[3]["Authorization"] == "wix-key" and props[3]["wix-site-id"] == "site-1"
+
+
+async def test_config_flow_rejects_bad_wix_key_and_several_sites(hass, aioclient_mock):
+    aioclient_mock.get(f"{API}/profile", json={})
+    aioclient_mock.post(f"{WIX}/site-list/v2/sites/query", status=403)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    form = {"api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": True, "wix_api_key": "x"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], form)
+    assert result["errors"] == {"base": "invalid_wix_auth"}
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/profile", json={})
+    aioclient_mock.post(f"{WIX}/site-list/v2/sites/query", json={"sites": [{"id": "a"}, {"id": "b"}]})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], form)
+    assert result["errors"] == {"base": "wix_site_unknown"}
+
+
+async def test_fetch_wix_orders_service_sends_the_period_and_site(hass, aioclient_mock):
+    first = {"orders": [{"number": "1"}, {"number": "2"}],
+             "metadata": {"hasNext": True, "cursors": {"next": "CUR"}}}
+    second = {"orders": [{"number": "3"}], "metadata": {"hasNext": False}}
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json=first)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json=first)
+    result = await hass.services.async_call(
+        DOMAIN, "fetch_wix_orders", {"since": "2026-11-15", "until": "2026-12-07", "limit": 2},
+        blocking=True, return_response=True)
+    assert result["count"] == 2
+    call = aioclient_mock.mock_calls[0]
+    body = call[2]["search"]
+    assert body["filter"]["$and"][0]["purchasedDate"]["$gte"] == "2026-11-14T23:00:00Z"  # Mitternacht Berlin
+    assert body["filter"]["$and"][1]["purchasedDate"]["$lt"] == "2026-12-07T23:00:00Z"   # Tag nach "bis"
+    assert call[3]["wix-site-id"] == "site-1"
+
+
+async def test_fetch_wix_orders_needs_a_key(hass, aioclient_mock):
+    from homeassistant.exceptions import ServiceValidationError
+
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "fetch_wix_orders", {"since": "2026-11-15"}, blocking=True, return_response=True)

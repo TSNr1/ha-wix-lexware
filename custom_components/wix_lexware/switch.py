@@ -1,0 +1,48 @@
+"""Schalter *Testmodus*: Ist er an, entstehen nur Entwürfe in Lexware; ist er aus, echte Rechnungen."""
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import DOMAIN, SIGNAL_UPDATE
+from .manager import WixLexwareManager
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+    async_add_entities([TestModeSwitch(entry.runtime_data, entry)])
+
+
+class TestModeSwitch(SwitchEntity):
+    __test__ = False  # kein pytest-Testfall, trotz des Namens
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "test_mode"
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        self._manager = manager
+        self._attr_unique_id = f"{entry.entry_id}_test_mode"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    @property
+    def is_on(self) -> bool:
+        return self._manager.test_mode
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._manager.async_set_test_mode(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._manager.async_set_test_mode(False)
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_UPDATE, self._refresh))
+
+    @callback
+    def _refresh(self) -> None:
+        self.async_write_ha_state()

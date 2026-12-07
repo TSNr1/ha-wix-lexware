@@ -1,0 +1,19 @@
+{
+  "domain": "wix_lexware",
+  "name": "Wix → Lexware",
+  "codeowners": [
+    "@TSNr1"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "webhook"
+  ],
+  "documentation": "https://github.com/TSNr1/ha-wix-lexware",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/TSNr1/ha-wix-lexware/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

@@ -1,0 +1,166 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Wix → Lexware",
+        "description": "Neue Bestellungen aus Wix werden zu Rechnungen in Lexware Office. Den API-Schlüssel legst du in Lexware Office unter *Weitere Apps → Öffentliche API* an.",
+        "data": {
+          "api_key": "API-Schlüssel von Lexware Office",
+          "start_date": "Startdatum",
+          "mode": "Ablauf",
+          "payment_term_days": "Zahlungsziel bei Vorkasse (Tage)",
+          "vatfree_when_zero": "Rechnungen ohne Umsatzsteuer ausstellen, wenn alle Positionen 0 % haben",
+          "notify_service": "Benachrichtigung aufs Handy",
+          "tax_note_booking": "Steuerhinweis für Buchungen",
+          "tax_note_events": "Steuerhinweis für Events",
+          "tax_note_shop": "Steuerhinweis für Shop-Käufe",
+          "test_from": "Testzeitraum ab",
+          "test_to": "Testzeitraum bis",
+          "wix_api_key": "Wix-API-Schlüssel",
+          "wix_site_id": "Wix-Website-ID"
+        },
+        "data_description": {
+          "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
+          "mode": "Bei der Freigabe in Home Assistant prüfst du jede Bestellung, bevor die Rechnung entsteht. Ein Lexware-Entwurf kann nur in Lexware selbst fertiggestellt werden.",
+          "vatfree_when_zero": "Frage vorher deinen Steuerberater, welche Leistungen steuerfrei sind.",
+          "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
+          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
+          "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
+          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden."
+        }
+      },
+      "webhook": {
+        "title": "In Wix eintragen",
+        "description": "Wix schickt neue Bestellungen an diese Adresse (Methode POST). Das Geheimnis gehört im Header `X-Webhook-Secret` mit.\n\nAdresse: `{url}`\n\nGeheimnis: `{secret}`\n\nDu findest beides später unter *Optionen* wieder."
+      }
+    },
+    "error": {
+      "invalid_auth": "Lexware lehnt den API-Schlüssel ab.",
+      "cannot_connect": "Lexware ist nicht erreichbar.",
+      "invalid_wix_auth": "Wix lehnt den Schlüssel ab oder er hat zu wenige Rechte.",
+      "wix_site_unknown": "Das Konto hat mehrere Websites. Bitte die Website-ID eintragen.",
+      "cannot_connect_wix": "Wix ist nicht erreichbar."
+    },
+    "abort": {
+      "single_instance_allowed": "Die Integration ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Wix → Lexware",
+        "description": "Wix schickt neue Bestellungen per POST an `{url}` mit dem Header `X-Webhook-Secret: {secret}`.",
+        "data": {
+          "start_date": "Startdatum",
+          "mode": "Ablauf",
+          "payment_term_days": "Zahlungsziel bei Vorkasse (Tage)",
+          "vatfree_when_zero": "Rechnungen ohne Umsatzsteuer ausstellen, wenn alle Positionen 0 % haben",
+          "notify_service": "Benachrichtigung aufs Handy",
+          "tax_note_booking": "Steuerhinweis für Buchungen",
+          "tax_note_events": "Steuerhinweis für Events",
+          "tax_note_shop": "Steuerhinweis für Shop-Käufe",
+          "test_from": "Testzeitraum ab",
+          "test_to": "Testzeitraum bis",
+          "wix_api_key": "Wix-API-Schlüssel",
+          "wix_site_id": "Wix-Website-ID"
+        },
+        "data_description": {
+          "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt stattdessen der Testzeitraum.",
+          "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
+          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
+          "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
+          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Lexware lehnt den API-Schlüssel ab.",
+      "cannot_connect": "Lexware ist nicht erreichbar.",
+      "invalid_wix_auth": "Wix lehnt den Schlüssel ab oder er hat zu wenige Rechte.",
+      "wix_site_unknown": "Das Konto hat mehrere Websites. Bitte die Website-ID eintragen.",
+      "cannot_connect_wix": "Wix ist nicht erreichbar."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "auto": "Automatisch: Rechnung sofort fertigstellen",
+        "approve": "Freigabe in Home Assistant, dann fertigstellen"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "pending_orders": {
+        "name": "Bestellungen zur Freigabe"
+      },
+      "error_orders": {
+        "name": "Fehlgeschlagene Bestellungen"
+      },
+      "last_invoice": {
+        "name": "Letzte Rechnung"
+      }
+    },
+    "switch": {
+      "test_mode": {
+        "name": "Testmodus"
+      }
+    }
+  },
+  "services": {
+    "approve_order": {
+      "name": "Bestellung freigeben",
+      "description": "Gibt eine wartende Bestellung frei. Danach entsteht die Rechnung in Lexware.",
+      "fields": {
+        "order": {
+          "name": "Bestellung",
+          "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."
+        }
+      }
+    },
+    "reject_order": {
+      "name": "Bestellung ablehnen",
+      "description": "Lehnt eine wartende Bestellung ab. Es entsteht keine Rechnung.",
+      "fields": {
+        "order": {
+          "name": "Bestellung",
+          "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."
+        }
+      }
+    },
+    "retry_order": {
+      "name": "Fehlgeschlagene Bestellung wiederholen",
+      "description": "Macht bei einer fehlgeschlagenen Bestellung dort weiter, wo es gehakt hat. Eine schon angelegte Rechnung wird nicht doppelt erstellt.",
+      "fields": {
+        "order": {
+          "name": "Bestellung",
+          "description": "Schlüssel der Bestellung, zum Beispiel shop:10001."
+        }
+      }
+    },
+    "fetch_wix_orders": {
+      "name": "Wix-Bestellungen anzeigen",
+      "description": "Liest Bestellungen aus Wix und zeigt sie unverändert an. Es wird nichts angelegt oder verändert.",
+      "fields": {
+        "since": {
+          "name": "Ab",
+          "description": "Erster Tag (Kaufdatum)."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Letzter Tag, einschließlich. Leer für bis jetzt."
+        },
+        "limit": {
+          "name": "Anzahl",
+          "description": "Höchstens so viele Bestellungen."
+        }
+      }
+    }
+  }
+}

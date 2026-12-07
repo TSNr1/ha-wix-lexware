@@ -1,0 +1,166 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Wix → Lexware",
+        "description": "New orders from Wix become invoices in Lexware Office. Create the API key in Lexware Office under *More apps → Public API*.",
+        "data": {
+          "api_key": "Lexware Office API key",
+          "start_date": "Start date",
+          "mode": "Workflow",
+          "payment_term_days": "Payment term for prepayment (days)",
+          "vatfree_when_zero": "Issue invoices without VAT when all items are at 0 %",
+          "notify_service": "Phone notification",
+          "tax_note_booking": "Tax note for bookings",
+          "tax_note_events": "Tax note for events",
+          "tax_note_shop": "Tax note for shop purchases",
+          "test_from": "Test period from",
+          "test_to": "Test period until",
+          "wix_api_key": "Wix API key",
+          "wix_site_id": "Wix site ID"
+        },
+        "data_description": {
+          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
+          "mode": "With approval in Home Assistant you check each order before the invoice is created. A Lexware draft can only be finalized in Lexware itself.",
+          "vatfree_when_zero": "Ask your tax advisor first which services are VAT-exempt.",
+          "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
+          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit.",
+          "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
+          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically."
+        }
+      },
+      "webhook": {
+        "title": "Enter this in Wix",
+        "description": "Wix sends new orders to this address (method POST). The secret goes in the `X-Webhook-Secret` header.\n\nAddress: `{url}`\n\nSecret: `{secret}`\n\nYou can find both again under *Options*."
+      }
+    },
+    "error": {
+      "invalid_auth": "Lexware rejects the API key.",
+      "cannot_connect": "Lexware cannot be reached.",
+      "invalid_wix_auth": "Wix rejects the key or it lacks permissions.",
+      "wix_site_unknown": "The account has several sites. Please enter the site ID.",
+      "cannot_connect_wix": "Wix cannot be reached."
+    },
+    "abort": {
+      "single_instance_allowed": "The integration is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Wix → Lexware",
+        "description": "Wix sends new orders by POST to `{url}` with the header `X-Webhook-Secret: {secret}`.",
+        "data": {
+          "start_date": "Start date",
+          "mode": "Workflow",
+          "payment_term_days": "Payment term for prepayment (days)",
+          "vatfree_when_zero": "Issue invoices without VAT when all items are at 0 %",
+          "notify_service": "Phone notification",
+          "tax_note_booking": "Tax note for bookings",
+          "tax_note_events": "Tax note for events",
+          "tax_note_shop": "Tax note for shop purchases",
+          "test_from": "Test period from",
+          "test_to": "Test period until",
+          "wix_api_key": "Wix API key",
+          "wix_site_id": "Wix site ID"
+        },
+        "data_description": {
+          "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the test period applies instead.",
+          "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
+          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit.",
+          "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
+          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Lexware rejects the API key.",
+      "cannot_connect": "Lexware cannot be reached.",
+      "invalid_wix_auth": "Wix rejects the key or it lacks permissions.",
+      "wix_site_unknown": "The account has several sites. Please enter the site ID.",
+      "cannot_connect_wix": "Wix cannot be reached."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "auto": "Automatic: finalize the invoice right away",
+        "approve": "Approve in Home Assistant, then finalize"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "pending_orders": {
+        "name": "Orders awaiting approval"
+      },
+      "error_orders": {
+        "name": "Failed orders"
+      },
+      "last_invoice": {
+        "name": "Last invoice"
+      }
+    },
+    "switch": {
+      "test_mode": {
+        "name": "Test mode"
+      }
+    }
+  },
+  "services": {
+    "approve_order": {
+      "name": "Approve order",
+      "description": "Approves a waiting order. The invoice is then created in Lexware.",
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example shop:10001."
+        }
+      }
+    },
+    "reject_order": {
+      "name": "Reject order",
+      "description": "Rejects a waiting order. No invoice is created.",
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example shop:10001."
+        }
+      }
+    },
+    "retry_order": {
+      "name": "Retry failed order",
+      "description": "Continues a failed order where it stopped. An invoice that already exists is not created twice.",
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example shop:10001."
+        }
+      }
+    },
+    "fetch_wix_orders": {
+      "name": "Show Wix orders",
+      "description": "Reads orders from Wix and shows them unchanged. Nothing is created or changed.",
+      "fields": {
+        "since": {
+          "name": "From",
+          "description": "First day (purchase date)."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Last day, inclusive. Empty for until now."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "At most this many orders."
+        }
+      }
+    }
+  }
+}

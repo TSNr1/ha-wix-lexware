@@ -1,0 +1,281 @@
+import unittest
+
+import corepath  # noqa: F401
+from datetime import date
+
+from core.ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, Ledger
+from core.lexware import InvoiceSettings
+from core.models import parse_order
+from core.processor import MODE_APPROVE, MODE_AUTO, Processor
+from samples import BOOKING_PREPAYMENT, SHOP_PAYPAL
+
+
+class FakeClient:
+    def __init__(self):
+        self.created = []
+        self.fail_number = 0
+        self.fail_pdf = 0
+
+    async def create_invoice(self, payload, finalize):
+        self.created.append((payload, finalize))
+        return {"id": f"inv-{len(self.created)}"}
+
+    async def get_invoice(self, invoice_id):
+        if self.fail_number:
+            self.fail_number -= 1
+            raise RuntimeError("Lexware nicht erreichbar")
+        return {"voucherNumber": "RE0001"}
+
+    async def get_invoice_pdf(self, invoice_id):
+        if self.fail_pdf:
+            self.fail_pdf -= 1
+            raise RuntimeError("PDF nicht bereit")
+        return b"%PDF-1.7 test"
+
+
+class Setup:
+    def __init__(self, mode, stored=None, start_date=None, test_mode=False, test_from=None, test_to=None):
+        self.client = FakeClient()
+        self.saved = []
+        self.persisted = 0
+        self.messages = []
+        self.ledger = Ledger(stored)
+        self.processor = Processor(
+            self.ledger, self.client, InvoiceSettings(), mode, self._persist, self._save_pdf, self._notify,
+            start_date=start_date, test_mode=test_mode,
+            test_from=test_from, test_to=test_to)
+
+    async def _persist(self):
+        self.persisted += 1
+
+    async def _save_pdf(self, name, data):
+        self.saved.append((name, data))
+        return f"/config/wix_lexware/{name}.pdf"
+
+    async def _notify(self, title, message):
+        self.messages.append((title, message))
+
+    async def receive(self, sample):
+        order = parse_order(sample)
+        entry, new = await self.processor.receive(order, sample)
+        return entry, new
+
+
+class AutoMode(unittest.IsolatedAsyncioTestCase):
+    async def test_full_run_creates_invoice_number_and_pdf(self):
+        s = Setup(MODE_AUTO)
+        entry, new = await s.receive(SHOP_PAYPAL)
+        self.assertTrue(new)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+        self.assertEqual(entry.invoice_number, "RE0001")
+        self.assertEqual(s.saved, [("RE0001", b"%PDF-1.7 test")])
+        self.assertEqual(entry.pdf_path, "/config/wix_lexware/RE0001.pdf")
+        self.assertTrue(s.client.created[0][1])  # finalize=True
+
+    async def test_duplicate_webhook_creates_no_second_invoice(self):
+        s = Setup(MODE_AUTO)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        again, new = await s.receive(SHOP_PAYPAL)
+        self.assertFalse(new)
+        self.assertIs(again, entry)
+        await s.processor.process(entry.key)
+        self.assertEqual(len(s.client.created), 1)
+
+    async def test_retry_after_failed_pdf_does_not_create_another_invoice(self):
+        s = Setup(MODE_AUTO)
+        s.client.fail_pdf = 1
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, ERROR)
+        self.assertEqual(entry.invoice_id, "inv-1")
+        self.assertEqual(entry.invoice_number, "RE0001")
+        self.assertIn("PDF nicht bereit", entry.error)
+        self.assertEqual(s.messages[-1][0], "Rechnung fehlgeschlagen")
+        await s.processor.retry(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+        self.assertEqual(entry.error, "")
+        self.assertEqual(len(s.client.created), 1)
+
+    async def test_retry_after_failed_number_lookup(self):
+        s = Setup(MODE_AUTO)
+        s.client.fail_number = 1
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, ERROR)
+        await s.processor.retry(entry.key)
+        self.assertEqual((entry.state, entry.invoice_number, len(s.client.created)), (INVOICED, "RE0001", 1))
+
+    async def test_retry_only_for_failed_orders(self):
+        s = Setup(MODE_AUTO)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        with self.assertRaises(ValueError):
+            await s.processor.retry(entry.key)
+        with self.assertRaises(KeyError):
+            await s.processor.retry("shop:unbekannt")
+
+    async def test_state_survives_dump_and_load(self):
+        s = Setup(MODE_AUTO)
+        s.client.fail_pdf = 1
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        restored = Setup(MODE_AUTO, stored=s.ledger.dump())
+        again = restored.ledger.entries[entry.key]
+        self.assertEqual((again.state, again.invoice_id), (ERROR, "inv-1"))
+        await restored.processor.retry(entry.key)
+        self.assertEqual(again.state, INVOICED)
+        self.assertEqual(restored.client.created, [])
+
+
+class ApproveMode(unittest.IsolatedAsyncioTestCase):
+    async def test_waits_for_approval_then_creates(self):
+        s = Setup(MODE_APPROVE)
+        entry, _ = await s.receive(BOOKING_PREPAYMENT)
+        self.assertEqual(entry.state, PENDING)
+        self.assertEqual(s.client.created, [])
+        self.assertEqual(s.messages[0][0], "Neue Bestellung wartet auf Freigabe")
+        await s.processor.approve(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+        self.assertEqual(len(s.client.created), 1)
+
+    async def test_reject_creates_nothing_and_blocks_a_second_run(self):
+        s = Setup(MODE_APPROVE)
+        entry, _ = await s.receive(BOOKING_PREPAYMENT)
+        await s.processor.reject(entry.key)
+        self.assertEqual(entry.state, REJECTED)
+        await s.processor.process(entry.key)
+        self.assertEqual(s.client.created, [])
+        with self.assertRaises(ValueError):
+            await s.processor.approve(entry.key)
+
+
+class TestMode(unittest.IsolatedAsyncioTestCase):
+    __test__ = True
+
+    async def test_creates_only_a_draft_without_number_and_pdf(self):
+        s = Setup(MODE_AUTO, test_mode=True)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        self.assertTrue(entry.test)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, DRAFT)
+        self.assertFalse(s.client.created[0][1])  # finalize=False
+        self.assertEqual((entry.invoice_number, entry.pdf_path, s.saved), ("", "", []))
+
+    async def test_no_approval_and_no_start_date_in_test_mode(self):
+        s = Setup(MODE_APPROVE, start_date=date(2026, 12, 8), test_mode=True)
+        entry, _ = await s.receive(SHOP_PAYPAL)  # bestellt am 7.12., vor dem Startdatum, und Freigabe-Ablauf
+        self.assertEqual(entry.state, "received")
+        self.assertEqual(s.messages, [])
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, DRAFT)
+
+    async def test_test_period_limits_test_orders(self):
+        # SHOP_PAYPAL ist vom 7.12.2026
+        inside = Setup(MODE_AUTO, test_mode=True, test_from=date(2026, 12, 1), test_to=date(2026, 12, 7))
+        entry, _ = await inside.receive(SHOP_PAYPAL)
+        self.assertEqual(entry.state, "received")
+        for kwargs in ({"test_from": date(2026, 12, 8)}, {"test_to": date(2026, 12, 6)}):
+            outside = Setup(MODE_AUTO, test_mode=True, **kwargs)
+            skipped, _ = await outside.receive(SHOP_PAYPAL)
+            self.assertEqual(skipped.state, SKIPPED)
+            self.assertTrue(skipped.test)
+            self.assertEqual(skipped.order, {})
+            # Beim Ausschalten wird auch der ausgelassene Testeintrag vergessen, die Bestellung ist dann wieder frei.
+            self.assertEqual(await outside.processor.set_test_mode(False), [skipped.key])
+
+    async def test_switching_off_forgets_test_orders_and_keeps_the_rest(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 8), test_mode=True)
+        test_entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(test_entry.key)
+        forgotten = await s.processor.set_test_mode(False)
+        self.assertEqual(forgotten, [test_entry.key])
+        self.assertNotIn(test_entry.key, s.ledger.entries)
+        self.assertFalse(s.processor.test_mode)
+        # Echt: Dieselbe alte Bestellung liegt jetzt vor dem Startdatum und wird ignoriert, nicht doppelt angelegt.
+        again, new = await s.receive(SHOP_PAYPAL)
+        self.assertTrue(new)
+        self.assertEqual(again.state, SKIPPED)
+        self.assertFalse(again.test)
+
+    async def test_live_orders_after_test_mode_are_finalized(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 7), test_mode=True)
+        test_entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(test_entry.key)
+        await s.processor.set_test_mode(False)
+        entry, new = await s.receive(SHOP_PAYPAL)
+        self.assertTrue(new)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+        self.assertEqual([c[1] for c in s.client.created], [False, True])  # erst Entwurf, dann echte Rechnung
+
+    async def test_test_flag_survives_dump_and_load(self):
+        s = Setup(MODE_AUTO, test_mode=True)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        restored = Setup(MODE_AUTO, stored=s.ledger.dump(), test_mode=False)
+        self.assertTrue(restored.ledger.entries[entry.key].test)
+        self.assertEqual(await restored.processor.set_test_mode(False), [entry.key])
+
+
+class StartDate(unittest.IsolatedAsyncioTestCase):
+    async def test_order_before_start_date_is_skipped_without_any_effect(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 8))
+        entry, new = await s.receive(SHOP_PAYPAL)  # bestellt am 7.12.
+        self.assertTrue(new)
+        self.assertEqual(entry.state, SKIPPED)
+        self.assertIn("2026-12-07", entry.error)
+        self.assertIn("2026-12-08", entry.error)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, SKIPPED)
+        self.assertEqual((s.client.created, s.messages, s.saved), ([], [], []))
+
+    async def test_no_customer_data_is_kept_for_skipped_orders(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 8))
+        await s.receive(SHOP_PAYPAL)
+        import json
+        stored = json.dumps(s.ledger.dump())
+        self.assertNotIn("erika@example.org", stored)
+        self.assertNotIn("Muster", stored)
+        self.assertIn("shop:10001", stored)
+
+    async def test_order_on_start_day_is_processed(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 7))
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        self.assertEqual(entry.state, "received")
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+
+    async def test_skipped_order_sent_again_stays_skipped_even_with_earlier_start_date(self):
+        s = Setup(MODE_AUTO, start_date=date(2026, 12, 8))
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        later = Setup(MODE_AUTO, stored=s.ledger.dump(), start_date=date(2026, 1, 1))
+        again, new = await later.receive(SHOP_PAYPAL)
+        self.assertFalse(new)
+        self.assertEqual(again.state, SKIPPED)
+        await later.processor.process(entry.key)
+        self.assertEqual(later.client.created, [])
+
+    async def test_approval_mode_does_not_ask_about_skipped_orders(self):
+        s = Setup(MODE_APPROVE, start_date=date(2026, 12, 8))
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        self.assertEqual(entry.state, SKIPPED)
+        self.assertEqual(s.messages, [])
+        with self.assertRaises(ValueError):
+            await s.processor.approve(entry.key)
+
+    async def test_start_date_counts_in_local_time(self):
+        late_utc = dict(SHOP_PAYPAL, created="2026-12-06T23:30:00+00:00")  # in Berlin schon der 7.12.
+        on_time = Setup(MODE_AUTO, start_date=date(2026, 12, 7))
+        self.assertEqual((await on_time.receive(late_utc))[0].state, "received")
+        too_early = Setup(MODE_AUTO, start_date=date(2026, 12, 8))
+        self.assertEqual((await too_early.receive(late_utc))[0].state, SKIPPED)
+
+    async def test_without_start_date_everything_is_processed(self):
+        old = dict(SHOP_PAYPAL, created="2020-01-01T10:00:00+01:00")
+        s = Setup(MODE_AUTO)
+        self.assertEqual((await s.receive(old))[0].state, "received")
+
+
+if __name__ == "__main__":
+    unittest.main()
