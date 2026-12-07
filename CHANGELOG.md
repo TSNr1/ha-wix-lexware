@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.7.1] - 2026-12-07
+
+Die Beschriftung der Einstellung zur Umsatzsteuerfreiheit passt jetzt zum tatsächlichen Verhalten.
+
+### Behoben
+- **Beschriftung *Rechnungen ohne Umsatzsteuer ausstellen*:** Dort stand noch "wenn alle Positionen 0 % haben". Seit Version 0.6.2 entscheidet aber die Hauptleistung, also der Steuersatz der teuersten Position. Die Einstellung heißt jetzt "wenn die Hauptleistung 0 % hat". Am Verhalten ändert sich nichts.
+
 ## [0.7.0] - 2026-12-07
 
 Wer eine Rechnung in Lexware als bezahlt markiert, kann die Bestellung in Wix jetzt gleich mit als bezahlt markieren lassen. Das betrifft Bestellungen mit Vorkasse, zum Beispiel von Hand gebuchte Tickets.
