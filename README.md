@@ -1,5 +1,7 @@
 # Wix → Lexware
 
+<p align="center"><img src="assets/logo.svg" alt="Logo: Home Assistant verbindet Wix und Lexware Office" width="160"></p>
+
 Home-Assistant-Integration, die neue Bestellungen aus Wix (Booking, Shop, Events) als Rechnungen in **Lexware Office** anlegt.
 
 > **Stand 0.1.0 (Grundgerüst):** Webhook, Prüfung, Lexware-Rechnung, PDF-Ablage, Freigabe und Fehlerbehandlung sind da. Die Abbildung der echten Wix-Bestelldaten und der Mailversand an den Kunden folgen in eigenen Versionen (siehe [Noch offen](#noch-offen)).
