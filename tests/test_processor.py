@@ -34,12 +34,12 @@ class FakeClient:
         return f"contact-{len(self.contacts_created)}"
 
     async def find_article(self, number):
-        return self.articles.get(number, "")
+        return self.articles.get(number, ("", ""))
 
     async def create_article(self, payload):
         self.articles_created.append(payload)
-        self.articles[payload["articleNumber"]] = f"art-{len(self.articles_created)}"
-        return self.articles[payload["articleNumber"]]
+        self.articles[payload["articleNumber"]] = (f"art-{len(self.articles_created)}", payload["type"])
+        return self.articles[payload["articleNumber"]][0]
 
     async def create_invoice(self, payload, finalize):
         self.created.append((payload, finalize))
@@ -376,9 +376,17 @@ class Customers(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(s.client.articles_created[0]["type"], "PRODUCT")
         self.assertEqual(s.client.created[0][0]["lineItems"][0]["type"], "material")
 
+    async def test_article_of_the_wrong_type_is_not_used(self):
+        s = Setup(MODE_AUTO)
+        s.client.articles["KGG-BEIS-0127-EB"] = ("art-prod", "PRODUCT")
+        entry, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events")))
+        await s.processor.process(entry.key)
+        line = s.client.created[0][0]["lineItems"][0]
+        self.assertEqual((line["type"], "id" in line, s.client.articles_created), ("custom", False, []))
+
     async def test_test_mode_uses_existing_articles_but_creates_none(self):
         s = Setup(MODE_AUTO, test_mode=True)
-        s.client.articles["KGG-BEIS-0127-EB"] = "art-old"
+        s.client.articles["KGG-BEIS-0127-EB"] = ("art-old", "SERVICE")
         entry, _ = await s.receive(self.with_article(dict(SHOP_PAYPAL, source="events")))
         await s.processor.process(entry.key)
         self.assertEqual(s.client.articles_created, [])

@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.4.1] - 2026-12-07
+
+Die Artikelnummern sind kürzer (höchstens 18 Zeichen) und enthalten nur noch Buchstaben und Ziffern. Außerdem prüft die Integration jetzt den Typ vorhandener Artikel.
+
+### Geändert
+- **Typ prüfen:** Gibt es einen Artikel mit der Nummer schon, aber als Produkt statt als Service (oder umgekehrt), verwendet die Integration ihn nicht, sondern schreibt die Position als freie Zeile und vermerkt es im Protokoll. Veranstaltungen müssen in Lexware als Service angelegt sein, Shop-Artikel als Produkt.
+- **Artikelnummern höchstens 18 Zeichen:** Lexware nimmt längere Nummern nicht an. Aus "KGG Zertifikat Bensheim 01/2027" mit dem Ticket "Early Bird KGG" wird jetzt `KGG-BENS-0127-EB`, aus "Webinar: Screening in Therapie und Training 02/2027" mit "Screening Webinar" wird `W-SCRE-0227-SW`. Der Termin (MM/JJJJ) wird zu MMJJ, Umlaute werden zu ae, oe, ue, Füllwörter wie "Zertifikat", "Therapie", "und" fallen weg, Webinare tragen ein W. Bei der Ticketart zählen die Anfangsbuchstaben der Wörter, die nicht schon im Titel stehen. Ist die Nummer trotzdem zu lang, werden die Wörter weiter gekürzt.
+
 ## [0.4.0] - 2026-12-07
 
 Veranstaltungen und Produkte werden als Artikel in Lexware angelegt und auf den Rechnungen verknüpft. Außerdem zeigt das Leistungsdatum nur noch den ersten Tag.

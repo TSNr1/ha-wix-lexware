@@ -13,32 +13,52 @@ def article_type(order: Order) -> str:
     return PRODUCT if order.source == "shop" else SERVICE
 
 
-def _words(text: str) -> list[str]:
-    """Wörter in Großbuchstaben. Kürzel wie KGG bleiben ganz, andere Wörter werden auf vier Buchstaben gekürzt."""
-    result = []
-    for word in re.findall(r"[0-9A-Za-zÄÖÜäöüß]+", text):
-        result.append(word.upper() if word.isupper() or word.isdigit() else word[:4].upper())
-    return result
+_TRANSLIT = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})
+# Wörter, die in Titeln oft vorkommen und nichts zur Unterscheidung beitragen
+_FILLER = {"in", "und", "der", "die", "das", "am", "im", "mal", "fuer", "zur", "zum", "de", "of", "the",
+           "zertifikat", "zusatzkurs", "fachkonzept", "therapie", "training", "kurs", "anders", "als", "wiedenbrueck"}
+MAX_LENGTH = 18  # Lexware nimmt Artikelnummern nur bis zu dieser Länge an
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[0-9A-Za-z]+", text.translate(_TRANSLIT))
 
 
 def make_number(title: str, ticket: str = "") -> str:
-    """Artikelnummer aus Thema, Ort, Termin und Ticketart, zum Beispiel "KGG Beispielstadt 01/2027" + "Early Bird KGG"
-    wird zu KGG-BEIS-0127-EB-KGG. Ein Termin am Ende des Titels (MM/JJJJ) wird zu MMJJ."""
+    """Kurze Artikelnummer aus Thema, Ort, Termin und Ticketart, höchstens 18 Zeichen.
+
+    "KGG Zertifikat Bensheim 01/2027" mit dem Ticket "Early Bird KGG" wird zu KGG-BENS-0127-EB. Der Termin am Ende
+    des Titels (MM/JJJJ) wird zu MMJJ. Kürzel wie KGG bleiben ganz, andere Wörter werden auf vier Buchstaben gekürzt,
+    Füllwörter fallen weg. Bei der Ticketart zählen die Anfangsbuchstaben der Wörter, die nicht schon im Titel stehen.
+    Ist die Nummer zu lang, werden die Wörter weiter gekürzt.
+    """
     match = _DATE.search(title)
     date_part = f"{int(match.group(1)):02d}{match.group(2)[2:]}" if match else ""
-    topic = _words(_DATE.sub(" ", title))
-    ticket_part: list[str] = []
-    initials = ""
-    for word in re.findall(r"[0-9A-Za-zÄÖÜäöüß]+", ticket):
-        if word.isupper() or word.isdigit():
-            ticket_part.extend([initials, word.upper()] if initials else [word.upper()])
-            initials = ""
+    title_tokens = _tokens(_DATE.sub(" ", title).replace("T-Rena", "TRena"))
+    words = []  # (Text, kürzbar)
+    for token in title_tokens:
+        low = token.lower()
+        if low == "webinar":
+            words.append(("W", False))
+        elif low not in _FILLER:
+            words.append((token.upper(), not (token.isupper() or token.isdigit())))
+    words = [(w[:4], True) if shrink else (w, False) for w, shrink in words]
+    known = {t.lower() for t in title_tokens}
+    own = [t for t in _tokens(ticket) if t.lower() not in _FILLER]
+    new = [t for t in own if t.lower() not in known]
+    ticket_part = "".join(t[0].upper() for t in (new or own))
+
+    def build() -> str:
+        return "-".join([*(w for w, _ in words), *([date_part] if date_part else []), *([ticket_part] if ticket_part else [])])
+
+    while len(build()) > MAX_LENGTH and words:
+        shrinkable = [i for i, (w, s) in enumerate(words) if s and len(w) > 2]
+        if shrinkable:
+            i = max(shrinkable, key=lambda k: len(words[k][0]))
+            words[i] = (words[i][0][:-1], True)
         else:
-            initials += word[0].upper()
-    if initials:
-        ticket_part.append(initials)
-    parts = [*topic, *([date_part] if date_part else []), *ticket_part]
-    return "-".join(parts)[:60]
+            words.pop()
+    return build()[:MAX_LENGTH]
 
 
 def new_article(order: Order, item: Item, vatfree: bool) -> dict:

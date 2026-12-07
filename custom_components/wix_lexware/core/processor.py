@@ -11,7 +11,7 @@ from datetime import date
 from typing import Awaitable, Callable, Protocol
 
 from .ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, WORKING, Entry, Ledger
-from .articles import new_article
+from .articles import article_type, new_article
 from .contacts import company_name, emails_of, new_contact, norm
 from .lexware import InvoiceSettings, build_invoice
 from .models import Order, local_day, parse_order
@@ -29,7 +29,7 @@ class InvoiceClient(Protocol):
     async def find_customers(self, *, email: str = "", name: str = "") -> list[dict]: ...
     async def get_contact(self, contact_id: str) -> dict: ...
     async def create_contact(self, payload: dict) -> str: ...
-    async def find_article(self, number: str) -> str: ...
+    async def find_article(self, number: str) -> tuple[str, str]: ...
     async def create_article(self, payload: dict) -> str: ...
     async def get_invoice_pdf(self, invoice_id: str) -> bytes: ...
 
@@ -149,7 +149,11 @@ class Processor:
         for item in order.items:
             if not item.article_number or item.article_number in found:
                 continue
-            article_id = await self.client.find_article(item.article_number)
+            article_id, kind = await self.client.find_article(item.article_number)
+            if article_id and kind and kind != article_type(order):
+                # Es gibt die Nummer schon, aber als anderer Typ (Produkt statt Service). Dann bleibt die Position frei.
+                _LOGGER.warning("Artikel %s ist in Lexware vom Typ %s, erwartet %s", item.article_number, kind, article_type(order))
+                continue
             if not article_id and create:
                 article_id = await self.client.create_article(new_article(order, item, vatfree))
             if article_id:
