@@ -180,6 +180,9 @@
       },
       "last_fetch": {
         "name": "Last fetch"
+      },
+      "orders_overview": {
+        "name": "Orders overview"
       }
     },
     "switch": {

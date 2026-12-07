@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, SIGNAL_UPDATE
 from .core.ledger import ERROR, PENDING
+from .core.overview import overview
 from .manager import WixLexwareManager
 
 
@@ -33,6 +34,10 @@ SENSORS = (
         value=lambda m: len(m.ledger.in_state(ERROR)),
         attrs=lambda m: {"orders": {e.key: e.error for e in m.ledger.in_state(ERROR)}}),
     WixLexwareSensorDescription(
+        key="orders_overview", translation_key="orders_overview", state_class=SensorStateClass.MEASUREMENT,
+        value=lambda m: len(m.ledger.entries),
+        attrs=lambda m: {"orders": overview(list(m.ledger.entries.values()))}),
+    WixLexwareSensorDescription(
         key="last_fetch", translation_key="last_fetch", device_class=SensorDeviceClass.TIMESTAMP,
         value=lambda m: m.last_fetch_at),
     WixLexwareSensorDescription(
@@ -50,6 +55,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class WixLexwareSensor(SensorEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
+    _unrecorded_attributes = frozenset({"orders"})  # lange Liste, soll nicht in die Datenbank
     entity_description: WixLexwareSensorDescription
 
     def __init__(self, manager: WixLexwareManager, entry: ConfigEntry, description: WixLexwareSensorDescription) -> None:
