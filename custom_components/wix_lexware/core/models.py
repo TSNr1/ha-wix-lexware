@@ -54,6 +54,7 @@ class Item:
     article_title: str = ""    # Bezeichnung des Artikels, sonst der Name der Position
     discount: bool = False     # Rabattzeile mit negativem Betrag (zum Beispiel Gutschein)
     addon_number: str = ""     # Zusatzleistung im Preis (Installationsservice): Artikelnummer in Lexware, eigene Rechnungszeile
+    participants: str = ""     # Namen der Teilnehmer (Veranstaltungen), stehen als Zeile "Teilnehmer: ..." unter der Position
 
 
 @dataclass(frozen=True)
@@ -211,7 +212,7 @@ def parse_order(payload: Any) -> Order:
             quantity=quantity, unit_gross=unit_gross, tax_rate=tax_rate, service_from=item_from, service_to=item_to,
             article_number=_text(raw, "article_number", limit=60),
             article_title=_text(raw, "article_title", limit=255), discount=is_discount,
-            addon_number=_text(raw, "addon_number", limit=60)))
+            addon_number=_text(raw, "addon_number", limit=60), participants=_text(raw, "participants", limit=500)))
 
     service_from, service_to = _service_range(payload)
 

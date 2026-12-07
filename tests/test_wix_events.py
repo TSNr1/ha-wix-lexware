@@ -84,7 +84,7 @@ class BuyerNotGuestTests(unittest.TestCase):
         customer = payload["customer"]
         self.assertEqual((customer["company"], customer["street"], customer["zip"], customer["city"]),
                          ("Physiopraxis Münstermann", "Poststr. 20", "22946", "Trittau"))
-        self.assertEqual(payload["note"], "Teilnehmer: Jandrik Paulsen, Tim Rummelhagen")
+        self.assertEqual(payload["items"][0]["participants"], "Jandrik Paulsen, Tim Rummelhagen")
         self.assertNotIn("review", payload)
 
     def test_buyer_differs_from_guest_without_billing_address_needs_review(self):
@@ -185,7 +185,7 @@ class ConvertTests(unittest.TestCase):
         order = parse_order(payload)
         self.assertEqual((order.customer.company, order.customer.street, order.customer.zip, order.customer.city),
                          ("Physiotherapie Meyer", "Warnowallee 26", "18107", "Rostock"))
-        self.assertIn("Teilnehmer: Erika Muster", order.note)
+        self.assertEqual(order.items[0].participants, "Erika Muster")
         self.assertEqual(order.review, "")
 
     def test_items_carry_the_event_id_as_article(self):

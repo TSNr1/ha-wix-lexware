@@ -2,6 +2,16 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.6.1] - 2026-12-07
+
+Bei Ticket-Rechnungen steht jetzt der Name der Teilnehmer auf der Rechnung.
+
+### Neu
+- **Teilnehmer auf der Rechnung:** Unter jeder Ticketposition steht eine Zeile „Teilnehmer: Vorname Nachname“. Gibt es mehrere Teilnehmer, stehen alle Namen durch Komma getrennt in dieser Zeile. Das gilt auch, wenn Käufer und Teilnehmer dieselbe Person sind. Rabattzeilen bekommen keine Teilnehmerzeile.
+
+### Geändert
+- Bei abweichender Rechnungsadresse steht der Teilnehmer nicht mehr im Schlusstext der Rechnung, sondern in der Zeile unter der Position.
+
 ## [0.6.0] - 2026-12-07
 
 Bestellungen aus Wix lassen sich jetzt auf Knopfdruck oder ganz von selbst abrufen.
