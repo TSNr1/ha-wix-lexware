@@ -13,10 +13,6 @@ Bestellungen aus Wix lassen sich jetzt auf Knopfdruck oder ganz von selbst abruf
 - **Neue Einstellung „Abstand des automatischen Abrufs“** (Vorgabe 15 Minuten, mindestens 5).
 - **Zeitraum automatisch:** Im Testmodus gilt der Testzeitraum. Im Livebetrieb geht jeder Abruf vom letzten erfolgreichen Abruf drei Tage zurück, aber nie vor das Startdatum. Bekannte Bestellungen werden nicht doppelt verarbeitet.
 
-## [0.5.1] - 2026-12-07
-
-Ein Leerzeichen hinter einer Artikelnummer in Lexware verhindert die Verknüpfung nicht mehr.
-
 ### Verbessert
 - **Artikel werden toleranter gefunden:** Die Integration ignoriert Leerzeichen am Rand der Artikelnummer und die Groß- und Kleinschreibung. Findet der Filter von Lexware (er vergleicht exakt) nichts, durchsucht sie die Artikelliste selbst. Vorher blieb die Position in so einem Fall eine freie Position ohne Bezeichnung und Text aus Lexware, ohne dass es auffiel.
 
