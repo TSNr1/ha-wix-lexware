@@ -73,7 +73,7 @@ PRODUCT_CODES = {
     "THEORG DokuAssistent All in One Paket": "TODAAIO", "THEORG DokuAssistent Basis Paket": "TODAB",
     "THEORG Klemmbrett - Set": "TOKLSet", "THEORG Klemmbrett - Behandlungsvertrag Heilpraktik": "TOKLBVH",
     "THEORG Klemmbrett - Behandlungsvertrag Physiotherapie": "TOKLBVP", "THEORG Klemmbrett - Datenschutzinfo": "TOKLDSI",
-    "TheORG Erstkontaktbogen - Screening": "SCRTO", "TheORG Fallanamnesebogen HWS-Nacken": "HWSTO",
+    "TheORG Erstkontaktbogen - Screening": "TODAEKF", "TheORG Fallanamnesebogen HWS-Nacken": "HWSTO",
     "TheORG Fallanamnesebogen untere Extremität": "UExTO", "TheORG Fallanamnesebogen unterer Rücken": "LWSTO",
     "TheORG Fallanamnesebogen Obere Extremität": "OExTO", "TheORG Fallanamnesebogen MLD": "MLDTO",
     "TheORG Fallanamnese-Set Gynäkologie": "GYNTO", "TheORG Patientenspezifische Funktionsskala": "PSFSTO",

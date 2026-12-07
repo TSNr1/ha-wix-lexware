@@ -130,7 +130,7 @@ class ShopNumbers(unittest.TestCase):
         ("THEORG DokuAssistent All in One Paket", [("Mitarbeiterzahl", "20+"), ("Installationsservice", "Nein")], "TODAAIO2000"),
         ("THEORG DokuAssistent Basis Paket", [("Mitarbeiterzahl", "6-10")], "TODAB0610"),
         ("THEORG Klemmbrett - Set", [("Mitarbeiterzahl", "10-20")], "TOKLSet1020"),
-        ("TheORG Erstkontaktbogen - Screening", [("Mitarbeiterzahl", "1-5")], "SCRTO0150"),
+        ("TheORG Erstkontaktbogen - Screening", [("Mitarbeiterzahl", "1-5")], "TODAEKF0150"),
         # Ohne bekanntes Kürzel oder ohne Größe entsteht eine Kurzform aus dem Namen
         ("Neues Produkt Blau", [("Mitarbeiterzahl", "1-5")], "PROD-BLAU-1-5"),
         ("TheORG Fallanamnesebogen HWS-Nacken", [], "FALL-HWS-NACK"),
