@@ -31,6 +31,39 @@ def _form_values(order: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     return list((order.get("checkoutForm") or {}).get("inputValues") or [])
 
 
+# Freitextfeld "Ihre Nachricht an uns! z.B. abweichende Rechnungsadresse" im Anmeldeformular. Wix liefert nur die
+# Feld-Kennung, nicht die Beschriftung. Fehlt das Wort "Rechnung" im Text, erkennt die Integration das Feld daran.
+BILLING_FIELD_IDS = {"custom-1681120fed3"}
+
+
+def _guest_names(order: Mapping[str, Any]) -> list[str]:
+    """Namen der Teilnehmer aus den Tickets, ohne Doppelte."""
+    names: list[str] = []
+    for ticket in order.get("tickets") or []:
+        guest = ticket.get("guestDetails") or {}
+        name = f"{_clean(guest.get('firstName'))} {_clean(guest.get('lastName'))}".strip()
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def _billing_text(order: Mapping[str, Any]) -> str:
+    """Text des Feldes für die abweichende Rechnungsadresse. Bei mehreren Tickets zählt das erste ausgefüllte Feld."""
+    forms = [((t.get("guestDetails") or {}).get("form") or {}).get("inputValues") or [] for t in order.get("tickets") or []]
+    forms.append((order.get("checkoutForm") or {}).get("inputValues") or [])
+    for test in (
+        lambda n, v: n.startswith("custom") and "rechnung" in v.lower(),
+        lambda n, v: n in BILLING_FIELD_IDS,
+        lambda n, v: n.startswith("custom") and re.search(r"\b\d{5}\b", v) is not None,
+    ):
+        for form in forms:
+            for entry in form:
+                name, value = str(entry.get("inputName", "")), str(entry.get("value") or "").strip()
+                if value and test(name, value):
+                    return value
+    return ""
+
+
 def _input(values: list[Mapping[str, Any]], name: str) -> Mapping[str, Any]:
     return next((v for v in values if v.get("inputName") == name), {})
 
@@ -103,15 +136,19 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
     else:
         review.append("Adresse im Teilnehmerformular fehlt oder ist unvollständig")
 
-    billing_text = next(
-        (str(v.get("value")) for v in values
-         if str(v.get("inputName", "")).startswith("custom") and "rechnung" in str(v.get("value") or "").lower()), "")
+    billing_text = _billing_text(order)
     billing = parse_billing_text(billing_text)
+    guests = _guest_names(order) or [guest_name]
+    others = [g for g in guests if g.casefold() != guest_name.casefold()]
     name, company, notes = guest_name, "", []
+    if others and billing.kind != ADDRESS:
+        # Der Käufer ist nicht der Teilnehmer, und es gibt keine eindeutige Rechnungsadresse: die Adresse im Formular
+        # gehört dem Teilnehmer. Ein Mensch muss entscheiden, wohin die Rechnung geht.
+        review.append(f"Käufer {guest_name} weicht vom Teilnehmer {', '.join(guests)} ab, Rechnungsadresse unklar")
     if billing.kind == ADDRESS:
         name = company = billing.name
         street, zip_code, city, country = billing.street, billing.zip, billing.city, "DE"
-        notes.append(f"Teilnehmer: {guest_name}")
+        notes.append(f"Teilnehmer: {', '.join(guests)}")
         review = [r for r in review if not r.startswith("Adresse im Teilnehmerformular") and not r.startswith("Land")]
     elif billing.kind == NOTE:
         notes.append(f"Hinweis zur Anmeldung: {billing.note}")
