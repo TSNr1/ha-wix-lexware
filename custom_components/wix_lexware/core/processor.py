@@ -156,7 +156,7 @@ class Processor:
         Zusatzleistung, die es in Lexware nicht gibt)."""
         found: dict[str, ArticleRef] = {}
         problems: list[str] = []
-        vatfree = self.settings.vatfree_when_zero and all(item.tax_rate == 0 for item in order.items)
+        vatfree = self.settings.vatfree_when_zero and order.tax_rate == 0
         for item in order.items:
             if item.addon_number and item.addon_number not in found:
                 addon = await self.client.find_article(item.addon_number)

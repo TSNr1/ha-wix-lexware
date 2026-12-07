@@ -15,7 +15,7 @@ from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_API_KEY, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
+    CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
     CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
 from .core.processor import MODE_APPROVE, MODES
@@ -59,6 +59,7 @@ def _settings_schema(hass: HomeAssistant, with_key: bool) -> vol.Schema:
         selector.NumberSelectorConfig(min=5, max=1440, step=5, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX))
     for key, default in TAX_NOTES.values():
         fields[vol.Optional(key, default=default)] = selector.TextSelector()
+    fields[vol.Optional(CONF_CLOSING_TEXT, default="")] = selector.TextSelector(selector.TextSelectorConfig(multiline=True))
     notify = _notify_services(hass)
     if notify:
         fields[vol.Optional(CONF_NOTIFY)] = selector.SelectSelector(

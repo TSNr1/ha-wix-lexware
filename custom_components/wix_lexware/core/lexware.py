@@ -22,6 +22,7 @@ class InvoiceSettings:
     title: str = "Rechnung"
     timezone: str = "Europe/Berlin"
     tax_notes: Mapping[str, str] = field(default_factory=dict)  # Steuerhinweis je Quelle (booking, events, shop)
+    closing_text: str = ""  # Dankessatz o. Ä. ganz am Ende des Schlusstextes, für alle Quellen gleich
 
 
 def _money(value: Decimal) -> float:
@@ -76,7 +77,7 @@ def _price(amount: Decimal, rate: Decimal, vatfree: bool) -> dict:
 
 def _line(order: Order, item, ref: ArticleRef | None, unit: Decimal, vatfree: bool, *, split: bool) -> dict:
     line = {"type": "custom", "name": item.name, "quantity": float(item.quantity), "unitName": "Stück",
-            "unitPrice": _price(unit, item.tax_rate, vatfree), "discountPercentage": 0}
+            "unitPrice": _price(unit, order.tax_rate, vatfree), "discountPercentage": 0}
     if ref:
         # Verknüpfter Artikel: Dienstleistung (Veranstaltung, Buchung) oder Material (Shop-Produkt)
         line["type"] = "material" if (ref.type or article_type(order)) == PRODUCT else "service"
@@ -96,10 +97,10 @@ def _line(order: Order, item, ref: ArticleRef | None, unit: Decimal, vatfree: bo
     return line
 
 
-def _addon_line(item, addon: ArticleRef, price: Decimal, vatfree: bool) -> dict:
+def _addon_line(order: Order, item, addon: ArticleRef, price: Decimal, vatfree: bool) -> dict:
     line = {"type": "material" if addon.type == PRODUCT else "service", "id": addon.id,
             "name": addon.title or "Installationsservice", "quantity": float(item.quantity), "unitName": "Stück",
-            "unitPrice": _price(price, item.tax_rate, vatfree), "discountPercentage": 0}
+            "unitPrice": _price(price, order.tax_rate, vatfree), "discountPercentage": 0}
     if addon.description:
         line["description"] = addon.description
     return line
@@ -108,7 +109,7 @@ def _addon_line(item, addon: ArticleRef, price: Decimal, vatfree: bool) -> dict:
 def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
                   articles: dict[str, ArticleRef] | None = None) -> dict:
     """Rechnungsauftrag für Lexware. Preise sind Bruttopreise, wie sie Kunden in Wix sehen."""
-    vatfree = settings.vatfree_when_zero and all(item.tax_rate == 0 for item in order.items)
+    vatfree = settings.vatfree_when_zero and order.tax_rate == 0  # Steuersatz der Hauptleistung gilt für alle
     date_stamp = _stamp(local_day(order.created, settings.timezone), settings.timezone)
 
     customer = order.customer
@@ -134,15 +135,19 @@ def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
         unit = item.unit_gross - addon_price if addon else item.unit_gross
         lines.append(_line(order, item, ref, unit, vatfree, split=bool(addon)))
         if addon:
-            lines.append(_addon_line(item, addon, addon_price, vatfree))
+            lines.append(_addon_line(order, item, addon, addon_price, vatfree))
 
     label, days = payment_text(order, settings)
-    remark_parts = [f"Bestellung {order.order_id}"]
-    if order.note:
-        remark_parts.append(order.note)
+    # Der Steuerhinweis steht ganz oben im Schlusstext, direkt unter dem Sternchen der Vorlage.
+    remark_parts = []
     tax_note = (settings.tax_notes.get(order.source) or "").strip()
     if tax_note:
         remark_parts.append(tax_note)
+    remark_parts.append(f"Bestellung {order.order_id}")
+    if order.note:
+        remark_parts.append(order.note)
+    if settings.closing_text.strip():
+        remark_parts.append(settings.closing_text.strip())
     return {
         "voucherDate": date_stamp,
         "address": address,

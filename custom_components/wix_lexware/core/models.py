@@ -89,6 +89,14 @@ class Order:
         return min(p[0] for p in periods), max(p[1] for p in periods)
 
     @property
+    def tax_rate(self) -> Decimal:
+        """Steuersatz der ganzen Rechnung: der Satz der Hauptleistung, also der Position mit dem höchsten Betrag.
+        Rabattzeilen zählen nicht. Bei gleichem Betrag gilt die erste Position."""
+        priced = [i for i in self.items if not i.discount] or list(self.items)
+        main = max(priced, key=lambda i: i.unit_gross * i.quantity)
+        return main.tax_rate
+
+    @property
     def key(self) -> str:
         """Eindeutiger Schlüssel einer Bestellung. Er verhindert doppelte Rechnungen bei erneut gesendeten Webhooks."""
         return f"{self.source}:{self.order_id}"
