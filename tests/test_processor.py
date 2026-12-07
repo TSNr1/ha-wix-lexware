@@ -15,6 +15,21 @@ class FakeClient:
         self.created = []
         self.fail_number = 0
         self.fail_pdf = 0
+        self.customers = []      # was find_customers liefert
+        self.details = {}        # was get_contact liefert
+        self.contacts_created = []
+        self.lookups = []
+
+    async def find_customers(self, *, email="", name=""):
+        self.lookups.append({"email": email, "name": name})
+        return self.customers
+
+    async def get_contact(self, contact_id):
+        return self.details[contact_id]
+
+    async def create_contact(self, payload):
+        self.contacts_created.append(payload)
+        return f"contact-{len(self.contacts_created)}"
 
     async def create_invoice(self, payload, finalize):
         self.created.append((payload, finalize))
@@ -307,3 +322,92 @@ class ReviewOrders(unittest.IsolatedAsyncioTestCase):
         await s.processor.process(entry.key)
         self.assertEqual(entry.state, INVOICED)
         self.assertTrue(s.client.created[0][1])
+
+
+class Customers(unittest.IsolatedAsyncioTestCase):
+    """Rechnungen gehören zu Kunden in Lexware: vorhandene verwenden, fehlende anlegen, Unklares prüfen lassen."""
+
+    EMAIL = SHOP_PAYPAL["customer"]["email"]
+
+    def known(self, contact_id="c-known", emails=None):
+        return {"id": contact_id, "roles": {"customer": {}}, "person": {"lastName": "Muster"},
+                "emailAddresses": {"business": emails or [self.EMAIL.upper()]}}
+
+    async def test_existing_customer_is_used_and_nothing_is_created(self):
+        s = Setup(MODE_AUTO)
+        s.client.customers = [self.known()]
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual(s.client.created[0][0]["address"], {"contactId": "c-known"})
+        self.assertEqual((s.client.contacts_created, entry.contact_id, entry.state), ([], "c-known", INVOICED))
+
+    async def test_only_exact_email_matches_count(self):
+        s = Setup(MODE_AUTO)
+        s.client.customers = [self.known("c-other", ["x" + self.EMAIL])]  # enthält die Adresse nur als Teilstück
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual(len(s.client.contacts_created), 1)
+        self.assertEqual(entry.contact_id, "contact-1")
+
+    async def test_new_customer_is_created_with_role_address_and_email(self):
+        s = Setup(MODE_AUTO)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        payload = s.client.contacts_created[0]
+        self.assertEqual(payload["roles"], {"customer": {}})
+        self.assertEqual(payload["person"], {"firstName": "Erika", "lastName": "Muster"})
+        self.assertEqual(payload["addresses"]["billing"][0]["zip"], "31860")
+        self.assertEqual(payload["emailAddresses"], {"business": [self.EMAIL]})
+        self.assertEqual(s.client.created[0][0]["address"], {"contactId": "contact-1"})
+        self.assertEqual(entry.state, INVOICED)
+
+    async def test_test_mode_uses_existing_customers_but_creates_none(self):
+        s = Setup(MODE_AUTO, test_mode=True)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual(s.client.contacts_created, [])
+        self.assertEqual(s.client.created[0][0]["address"]["name"], "Erika Muster")  # Adresse nur auf der Rechnung
+        s2 = Setup(MODE_AUTO, test_mode=True)
+        s2.client.customers = [self.known()]
+        entry2, _ = await s2.receive(SHOP_PAYPAL)
+        await s2.processor.process(entry2.key)
+        self.assertEqual(s2.client.created[0][0]["address"], {"contactId": "c-known"})
+
+    async def test_several_matching_customers_make_only_a_draft_and_notify(self):
+        s = Setup(MODE_AUTO)
+        s.client.customers = [self.known("c1"), self.known("c2")]
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual((entry.state, entry.draft_only, s.client.created[0][1]), (DRAFT, True, False))
+        self.assertEqual(s.client.contacts_created, [])
+        self.assertIn("mehrere Kunden", s.messages[-1][1])
+        self.assertEqual(s.client.created[0][0]["address"]["name"], "Erika Muster")
+
+    async def test_company_is_found_by_exact_name_only(self):
+        sample = {**BOOKING_PREPAYMENT}
+        company = sample["customer"].get("company") or sample["customer"]["name"]
+        sample = {**sample, "customer": {**sample["customer"], "company": company}}
+        s = Setup(MODE_AUTO)
+        s.client.customers = [{"id": "c-co", "company": {"name": company.upper()}}, {"id": "c-x", "company": {"name": company + " Nord"}}]
+        entry, _ = await s.receive(sample)
+        await s.processor.process(entry.key)
+        self.assertEqual(s.client.lookups[0], {"email": "", "name": company})
+        self.assertEqual(entry.contact_id, "c-co")
+
+    async def test_retry_reuses_the_created_customer(self):
+        s = Setup(MODE_AUTO)
+        s.client.fail_number = 1
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, ERROR)
+        await s.processor.retry(entry.key)
+        self.assertEqual(len(s.client.contacts_created), 1)
+        self.assertEqual(len(s.client.created), 1)
+
+    async def test_customer_fields_survive_dump_and_load(self):
+        s = Setup(MODE_AUTO)
+        s.client.customers = [self.known("c1"), self.known("c2")]
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        again = Ledger(s.ledger.dump()).entries[entry.key]
+        self.assertEqual((again.contact_id, again.draft_only), ("", True))

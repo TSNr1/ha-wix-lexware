@@ -28,6 +28,8 @@ class Entry:
     state: str = RECEIVED
     received_at: str = field(default_factory=_now)
     invoice_id: str = ""
+    contact_id: str = ""      # Kunde in Lexware, zu dem die Rechnung gehört
+    draft_only: bool = False   # bei der Kundensuche unklar geworden: nur Entwurf, ein Mensch prüft
     invoice_number: str = ""
     pdf_path: str = ""
     error: str = ""

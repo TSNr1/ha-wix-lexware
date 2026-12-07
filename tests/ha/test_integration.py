@@ -25,7 +25,14 @@ def _entry(mode: str, start_date: str | None = None, **extra) -> MockConfigEntry
     return MockConfigEntry(domain=DOMAIN, data={**data, **extra})
 
 
+def _customers(aioclient_mock, found=None):
+    """Kundensuche in Lexware: ohne Treffer, neue Kunden bekommen die ID c-new."""
+    aioclient_mock.get(f"{API}/contacts", json={"content": found or [], "last": True})
+    aioclient_mock.post(f"{API}/contacts", json={"id": "c-new"})
+
+
 def _lexware(aioclient_mock):
+    _customers(aioclient_mock)
     aioclient_mock.post(f"{API}/invoices?finalize=true", json={"id": "inv-1"})
     aioclient_mock.post(f"{API}/invoices", json={"id": "draft-1"})
     aioclient_mock.get(f"{API}/invoices/inv-1", json={"voucherNumber": "RE0001"})
@@ -136,7 +143,7 @@ async def test_approval_flow_creates_invoice_and_pdf(hass, hass_client_no_auth, 
     await hass.services.async_call(DOMAIN, "approve_order", {"order": "shop:10001"}, blocking=True)
     assert _state(hass, entry, "pending_orders").state == "0"
     assert _state(hass, entry, "last_invoice").state == "RE0001"
-    invoice_calls = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
+    invoice_calls = [c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/invoices" in str(c[1])]
     assert len(invoice_calls) == 1
     body = invoice_calls[0][2]
     assert body["taxConditions"] == {"taxType": "gross"}
@@ -146,6 +153,7 @@ async def test_approval_flow_creates_invoice_and_pdf(hass, hass_client_no_auth, 
 
 
 async def test_auto_mode_runs_in_background_and_failed_pdf_can_be_retried(hass, hass_client_no_auth, aioclient_mock):
+    _customers(aioclient_mock)
     aioclient_mock.post(f"{API}/invoices?finalize=true", json={"id": "inv-1"})
     aioclient_mock.get(f"{API}/invoices/inv-1", json={"voucherNumber": "RE0001"})
     aioclient_mock.get(f"{API}/invoices/inv-1/file", status=500, text="kaputt")
@@ -164,7 +172,7 @@ async def test_auto_mode_runs_in_background_and_failed_pdf_can_be_retried(hass, 
     aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
     await hass.services.async_call(DOMAIN, "retry_order", {"order": "booking:b-77"}, blocking=True)
     assert _state(hass, entry, "error_orders").state == "0"
-    assert [c for c in aioclient_mock.mock_calls if c[0] == "POST"] == []  # keine zweite Rechnung
+    assert [c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/invoices" in str(c[1])] == []  # keine zweite Rechnung
 
 
 async def test_test_mode_creates_only_a_draft_and_ignores_start_date(hass, hass_client_no_auth, aioclient_mock, hass_storage):
@@ -177,9 +185,9 @@ async def test_test_mode_creates_only_a_draft_and_ignores_start_date(hass, hass_
     client = await hass_client_no_auth()
     await _post(client, SHOP_PAYPAL)
     await hass.async_block_till_done(wait_background_tasks=True)
-    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
+    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/invoices" in str(c[1])]
     assert len(posts) == 1 and "finalize" not in str(posts[0][1])  # Entwurf
-    assert [c for c in aioclient_mock.mock_calls if c[0] == "GET"] == []  # keine Nummer, kein PDF
+    assert [c for c in aioclient_mock.mock_calls if c[0] == "GET" and "/invoices" in str(c[1])] == []  # keine Nummer, kein PDF
 
 
 async def test_test_period_skips_orders_outside_it(hass, hass_client_no_auth, aioclient_mock, hass_storage):
@@ -191,7 +199,7 @@ async def test_test_period_skips_orders_outside_it(hass, hass_client_no_auth, ai
     client = await hass_client_no_auth()
     assert (await (await _post(client, SHOP_PAYPAL)).json())["status"] == "skipped"
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert [c for c in aioclient_mock.mock_calls if c[0] == "POST"] == []
+    assert [c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/invoices" in str(c[1])] == []
 
 
 async def test_test_mode_is_on_by_default(hass, hass_storage, aioclient_mock):
@@ -223,7 +231,7 @@ async def test_switching_test_mode_off_goes_live_and_forgets_test_orders(hass, h
     _lexware(aioclient_mock)
     assert (await (await _post(client, SHOP_PAYPAL)).json())["duplicate"] is False
     await hass.async_block_till_done(wait_background_tasks=True)
-    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
+    posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/invoices" in str(c[1])]
     assert len(posts) == 1 and "finalize=true" in str(posts[0][1])
 
 
@@ -248,7 +256,7 @@ async def test_orders_before_the_start_date_are_ignored(hass, hass_client_no_aut
     newer.update(order_id="10002", created="2026-12-08T09:00:00+01:00")
     assert (await (await _post(client, newer)).json())["status"] in ("received", "working", "invoiced")
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert len([c for c in aioclient_mock.mock_calls if c[0] == "POST"]) == 1
+    assert len([c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/invoices" in str(c[1])]) == 1
 
 
 async def test_services_report_unknown_orders(hass, aioclient_mock):
@@ -396,6 +404,7 @@ async def test_import_wix_orders_in_test_mode_creates_only_drafts_and_skips_canc
     aioclient_mock.get(f"{WIX}/events/v1/orders", json=EVENT_ORDERS)
     aioclient_mock.get(f"{WIX}/events/v3/events/ev1", json=EVENT)
     aioclient_mock.post(f"{API}/invoices", json={"id": "inv-1"})
+    _customers(aioclient_mock)
 
     result = await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-11-26"}, blocking=True, return_response=True)
     await hass.async_block_till_done()
@@ -427,3 +436,24 @@ async def test_fetch_summary_hides_personal_data(hass, aioclient_mock):
         blocking=True, return_response=True)
     assert result["orders"][0] == {"source": "events", "number": "OK1", "created": "2026-12-01T11:00:00Z",
                                    "status": "PAID", "method": "payPal", "total": "460.00", "items": ["Early Bird"]}
+
+
+async def test_existing_lexware_customer_is_used_instead_of_a_new_one(hass, hass_client_no_auth, aioclient_mock):
+    known = {"id": "c-known", "roles": {"customer": {}}, "person": {"lastName": "Muster"},
+             "emailAddresses": {"business": ["Erika.Muster@Example.org"]}}
+    aioclient_mock.post(f"{API}/invoices?finalize=true", json={"id": "inv-1"})
+    aioclient_mock.get(f"{API}/invoices/inv-1", json={"voucherNumber": "RE0001"})
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
+    _customers(aioclient_mock, found=[known])
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client = await hass_client_no_auth()
+    sample = {**SHOP_PAYPAL, "customer": {**SHOP_PAYPAL["customer"], "email": "erika.muster@example.org"}}
+    await _post(client, sample)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    lookup = next(c for c in aioclient_mock.mock_calls if c[0] == "GET" and str(c[1]).startswith(f"{API}/contacts"))
+    assert lookup[1].query["customer"] == "true" and lookup[1].query["email"] == "erika.muster@example.org"
+    assert not [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/contacts")]
+    invoice = next(c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/invoices" in str(c[1]))
+    assert invoice[2]["address"] == {"contactId": "c-known"}

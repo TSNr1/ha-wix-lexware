@@ -67,18 +67,22 @@ def period_text(start: str, end: str) -> str:
     return f"Leistungsdatum: {_german(start)}"
 
 
-def build_invoice(order: Order, settings: InvoiceSettings) -> dict:
+def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "") -> dict:
     """Rechnungsauftrag für Lexware. Preise sind Bruttopreise, wie sie Kunden in Wix sehen."""
     vatfree = settings.vatfree_when_zero and all(item.tax_rate == 0 for item in order.items)
     date_stamp = _stamp(local_day(order.created, settings.timezone), settings.timezone)
 
     customer = order.customer
-    address: dict = {"name": customer.company or customer.name, "countryCode": customer.country}
-    if customer.company and customer.name != customer.company:
-        address["supplement"] = customer.name
-    for key, value in (("street", customer.street), ("zip", customer.zip), ("city", customer.city)):
-        if value:
-            address[key] = value
+    if contact_id:
+        # Vorhandener Kunde in Lexware: Name und Adresse kommen von dort.
+        address: dict = {"contactId": contact_id}
+    else:
+        address = {"name": customer.company or customer.name, "countryCode": customer.country}
+        if customer.company and customer.name != customer.company:
+            address["supplement"] = customer.name
+        for key, value in (("street", customer.street), ("zip", customer.zip), ("city", customer.city)):
+            if value:
+                address[key] = value
 
     lines = []
     for item in order.items:

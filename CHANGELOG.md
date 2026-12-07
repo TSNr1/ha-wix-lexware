@@ -2,6 +2,19 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.3.0] - 2026-12-07
+
+Rechnungen hängen jetzt an Kunden in Lexware Office. Bestehende Kunden werden verwendet, fehlende angelegt.
+
+### Neu
+- **Bestehende Kunden werden erkannt:** Vor der Rechnung sucht die Integration den Kunden in Lexware. Privatpersonen erkennt sie an der E-Mail-Adresse, Firmen am Namen, jeweils nur bei genauer Übereinstimmung (Groß- und Kleinschreibung spielt keine Rolle). Lexware sucht selbst nach Teilstücken, deshalb prüft die Integration das Ergebnis noch einmal genau. Ein gefundener Kunde wird mit seiner ID an die Rechnung gehängt. Name und Adresse kommen dann aus Lexware und werden nicht überschrieben.
+- **Neue Kunden werden angelegt:** Gibt es noch keinen Kunden, entsteht einer mit der Rolle *Kunde*, der Rechnungsadresse und der E-Mail-Adresse. Die Rechnung hängt an diesem neuen Kunden. Bei einem Fehler nach dem Anlegen legt ein erneuter Versuch den Kunden nicht noch einmal an.
+- **Im Testmodus entstehen keine Kunden.** Kunden lassen sich in Lexware nicht so leicht löschen wie Entwürfe. Im Testmodus werden bestehende Kunden trotzdem gefunden und verwendet, damit du die Zuordnung prüfen kannst. Ohne Treffer steht die Adresse nur auf dem Entwurf.
+- **Mehrere Treffer:** Passen mehrere Kunden in Lexware zur selben E-Mail-Adresse oder zum selben Firmennamen, entsteht nur ein Entwurf ohne Kundenverknüpfung und du bekommst eine Benachrichtigung. Du ordnest den Kunden in Lexware selbst zu und stellst die Rechnung fertig.
+
+### Hinweis
+- Die Kundensuche und das Anlegen nutzen die Kontakte-Schnittstelle von Lexware. Die Feldnamen stammen aus der Dokumentation und sind noch nicht an echten Daten bestätigt. Der Testmodus prüft das gefahrlos, denn er legt keine Kunden an.
+
 ## [0.2.1] - 2026-12-07
 
 Korrigiert den Zahlungshinweis bei Vorkasse-Bestellungen, die bereits bezahlt sind.

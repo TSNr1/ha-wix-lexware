@@ -11,6 +11,7 @@ from datetime import date
 from typing import Awaitable, Callable, Protocol
 
 from .ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, WORKING, Entry, Ledger
+from .contacts import company_name, emails_of, new_contact, norm
 from .lexware import InvoiceSettings, build_invoice
 from .models import Order, local_day, parse_order
 
@@ -24,6 +25,9 @@ MODES = (MODE_AUTO, MODE_APPROVE)
 class InvoiceClient(Protocol):
     async def create_invoice(self, payload: dict, finalize: bool) -> dict: ...
     async def get_invoice(self, invoice_id: str) -> dict: ...
+    async def find_customers(self, *, email: str = "", name: str = "") -> list[dict]: ...
+    async def get_contact(self, contact_id: str) -> dict: ...
+    async def create_contact(self, payload: dict) -> str: ...
     async def get_invoice_pdf(self, invoice_id: str) -> bytes: ...
 
 
@@ -103,9 +107,17 @@ class Processor:
             try:
                 order = parse_order(entry.order)
                 # Testbestellungen und unklare Bestellungen werden nie fertiggestellt, es bleibt beim Entwurf.
-                finalize = not entry.test and not order.review
+                if not entry.invoice_id and not entry.contact_id:
+                    entry.contact_id, unclear = await self._resolve_contact(order, create=not entry.test)
+                    if unclear:
+                        entry.draft_only = True
+                        await self._notify("Rechnungsentwurf bitte prüfen", f"{order.customer.name}, {order.key}: {unclear}. "
+                                           f"In Lexware liegt ein Entwurf, den du prüfst und selbst fertigstellst.")
+                    await self._persist()
+                finalize = not (entry.test or entry.draft_only or order.review)
                 if not entry.invoice_id:
-                    created = await self.client.create_invoice(build_invoice(order, self.settings), finalize)
+                    created = await self.client.create_invoice(
+                        build_invoice(order, self.settings, entry.contact_id), finalize)
                     entry.invoice_id = str(created["id"])
                     await self._persist()
                 if finalize and not entry.invoice_number:
@@ -124,6 +136,36 @@ class Processor:
                 return entry
             await self._persist()
             return entry
+
+    async def _resolve_contact(self, order: Order, *, create: bool) -> tuple[str, str]:
+        """Kunde in Lexware: (Kontakt-ID, Hinweis). Ohne ID wird die Adresse nur auf die Rechnung geschrieben.
+
+        Der Hinweis ist leer, wenn alles eindeutig ist, und nennt sonst den Grund für einen Entwurf. Neue Kunden
+        entstehen nur, wenn `create` gesetzt ist (nicht im Testmodus, denn Kunden lassen sich nicht so leicht löschen
+        wie Entwürfe).
+        """
+        customer = order.customer
+        if customer.company:
+            wanted = norm(customer.company)
+            matches = [c for c in await self.client.find_customers(name=customer.company) if company_name(c) == wanted] \
+                if len(wanted) >= 3 else []
+            what = f"Firma {customer.company}"
+        else:
+            matches = []
+            if "@" in customer.email and len(customer.email) >= 3:
+                wanted = norm(customer.email)
+                for found in await self.client.find_customers(email=customer.email):
+                    emails = emails_of(found) or emails_of(await self.client.get_contact(str(found["id"])))
+                    if wanted in emails:
+                        matches.append(found)
+            what = f"E-Mail {customer.email}"
+        if len(matches) == 1:
+            return str(matches[0]["id"]), ""
+        if len(matches) > 1:
+            return "", f"In Lexware gibt es mehrere Kunden zu {what}"
+        if not create:
+            return "", ""
+        return await self.client.create_contact(new_contact(customer)), ""
 
     async def set_test_mode(self, on: bool) -> list[str]:
         """Schaltet den Testmodus um. Beim Ausschalten werden die Testbestellungen vergessen (Schlüssel kommen zurück)."""
