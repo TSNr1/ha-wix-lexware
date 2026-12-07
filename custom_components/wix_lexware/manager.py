@@ -5,6 +5,9 @@ import asyncio
 import hmac
 import logging
 import re
+import smtplib
+import ssl
+from email.message import EmailMessage
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -25,10 +28,13 @@ from .const import (
     CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
     CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     CONF_CLOSING_TEXT, CONF_PAID_SYNC, LEXWARE_PAYMENT_EVENT,
+    CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST,
+    CONF_SMTP_PASSWORD, CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SSL, SMTP_STARTTLS,
     TAX_NOTES,
 )
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
+from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MailSettings, Mailer
 from .core.paid import PAID_APPROVE, PAID_OFF, PaymentSync
 from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
@@ -49,6 +55,7 @@ class WixLexwareManager:
         self.processor: Processor | None = None
         self.wix: WixClient | None = None
         self.payments: PaymentSync | None = None
+        self.mailer: Mailer | None = None
         self._lexware: LexwareClient | None = None
         self.auto_fetch = False                    # Schalter: Bestellungen automatisch abholen (sonst nur auf Knopfdruck)
         self.last_fetch: dict[str, str] = {}       # je Quelle (events, shop): Tag des letzten erfolgreichen Abrufs
@@ -77,6 +84,10 @@ class WixLexwareManager:
         return f"{self.webhook_id}_lexware"
 
     @property
+    def mail_mode(self) -> str:
+        return str(self._config.get(CONF_MAIL_MODE, MAIL_APPROVE))
+
+    @property
     def paid_sync_mode(self) -> str:
         return str(self._config.get(CONF_PAID_SYNC, PAID_APPROVE))
 
@@ -100,9 +111,17 @@ class WixLexwareManager:
             timezone=self.hass.config.time_zone,
             tax_notes={source: config.get(key, default) for source, (key, default) in TAX_NOTES.items()},
             closing_text=str(config.get(CONF_CLOSING_TEXT, "") or ""))
+        user = str(config.get(CONF_SMTP_USER) or "")
+        self.mailer = Mailer(
+            self.ledger,
+            MailSettings(
+                sender=str(config.get(CONF_MAIL_FROM) or user), bcc=str(config.get(CONF_MAIL_BCC) or ""),
+                subject=str(config.get(CONF_MAIL_SUBJECT) or DEFAULT_SUBJECT), body=str(config.get(CONF_MAIL_BODY) or DEFAULT_BODY)),
+            self.mail_mode, send=self._smtp_send, read_pdf=self._read_pdf, persist=self._persist, notify=self._notify)
         self.processor = Processor(
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
             persist=self._persist, save_pdf=self._save_pdf, notify=self._notify,
+            after_invoice=self.mailer.after_invoice,
             start_date=date.fromisoformat(config[CONF_START_DATE]) if config.get(CONF_START_DATE) else None,
             test_mode=bool((stored or {}).get("test_mode", True)),
             test_from=date.fromisoformat(config[CONF_TEST_FROM]) if config.get(CONF_TEST_FROM) else None,
@@ -233,6 +252,40 @@ class WixLexwareManager:
 
         await self.hass.async_add_executor_job(write)
         return str(path)
+
+    async def _read_pdf(self, path: str) -> bytes:
+        return await self.hass.async_add_executor_job(Path(path).read_bytes)
+
+    async def _smtp_send(self, message: EmailMessage, recipients: list[str]) -> None:
+        """Schickt die Mail über das eingetragene Postfach. Läuft im Hintergrund, damit Home Assistant nicht wartet."""
+        config = self._config
+        host = str(config.get(CONF_SMTP_HOST) or "").strip()
+        user = str(config.get(CONF_SMTP_USER) or "")
+        if not host or not user:
+            raise HomeAssistantError("Der Mailserver (SMTP) ist in den Einstellungen nicht eingetragen")
+        port = int(config.get(CONF_SMTP_PORT) or 587)
+        security = str(config.get(CONF_SMTP_SECURITY) or SMTP_STARTTLS)
+        password = str(config.get(CONF_SMTP_PASSWORD) or "")
+
+        def send() -> None:
+            context = ssl.create_default_context()
+            if security == SMTP_SSL:
+                server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
+            else:
+                server = smtplib.SMTP(host, port, timeout=30)
+            with server:
+                if security != SMTP_SSL:
+                    server.starttls(context=context)
+                server.login(user, password)
+                server.send_message(message, to_addrs=recipients)
+
+        await self.hass.async_add_executor_job(send)
+
+    async def async_send_invoice_mail(self, key: str) -> None:
+        assert self.mailer is not None
+        entry = await self.mailer.send(key)
+        if entry.mail_state != "sent":
+            raise HomeAssistantError(entry.mail_error or "Die Mail wurde nicht verschickt")
 
     async def _notify(self, title: str, message: str) -> None:
         persistent_notification.async_create(

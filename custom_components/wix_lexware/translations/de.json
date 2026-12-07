@@ -21,7 +21,17 @@
           "wix_site_id": "Wix-Website-ID",
           "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
           "poll_minutes": "Abstand des automatischen Abrufs (Minuten, Vorgabe 300 = 5 Stunden)",
-          "paid_sync": "Bezahlte Rechnungen an Wix melden"
+          "paid_sync": "Bezahlte Rechnungen an Wix melden",
+          "mail_mode": "Rechnung per Mail an den Kunden schicken",
+          "smtp_host": "Mailserver (SMTP)",
+          "smtp_port": "Port des Mailservers",
+          "smtp_security": "Verschlüsselung",
+          "smtp_user": "Mailkonto (Benutzername)",
+          "smtp_password": "Passwort des Mailkontos",
+          "mail_from": "Absenderadresse",
+          "mail_bcc": "Blindkopie an",
+          "mail_subject": "Betreff der Mail",
+          "mail_body": "Text der Mail"
         },
         "data_description": {
           "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
@@ -37,7 +47,15 @@
           "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
           "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix.",
           "poll_minutes": "So oft holt die Integration neue Bestellungen aus Wix, wenn der Schalter „Automatisch abrufen“ an ist. Mindestens 5 Minuten.",
-          "paid_sync": "Wenn du eine Rechnung in Lexware als bezahlt markierst (zum Beispiel bei Vorkasse oder bei von Hand gebuchten Bestellungen), kann die Bestellung in Wix ebenfalls als bezahlt markiert werden. Dazu muss Lexware Home Assistant über eine öffentliche https-Adresse erreichen können. Lexware wird dabei nur gelesen."
+          "paid_sync": "Wenn du eine Rechnung in Lexware als bezahlt markierst (zum Beispiel bei Vorkasse oder bei von Hand gebuchten Bestellungen), kann die Bestellung in Wix ebenfalls als bezahlt markiert werden. Dazu muss Lexware Home Assistant über eine öffentliche https-Adresse erreichen können. Lexware wird dabei nur gelesen.",
+          "mail_mode": "Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb das PDF der fertigen Rechnung selbst an eine Mail an die Kundenadresse aus der Bestellung. Bei Firmenkunden ist das PDF die E-Rechnung (ZUGFeRD) und wird unverändert verschickt. Es gehen nur fertige Rechnungen raus, nie Entwürfe. Lexware erfährt nicht, dass die Rechnung verschickt wurde.",
+          "smtp_host": "Server für den Mailversand deines Mailkontos, zum Beispiel smtp.example.org. Das steht bei deinem Mailanbieter.",
+          "smtp_user": "Meist die Mailadresse selbst.",
+          "smtp_password": "Bei manchen Anbietern ein eigenes App-Passwort, nicht das normale Passwort.",
+          "mail_from": "Leer lassen, um das Mailkonto zu verwenden.",
+          "mail_bcc": "Jede verschickte Rechnung geht zusätzlich als Blindkopie hierhin, damit du sie siehst. Ein Versand per SMTP legt keine Kopie im Ordner Gesendet ab.",
+          "mail_subject": "Leer lassen für den Vorgabetext. Platzhalter in geschweiften Klammern: number (Rechnungsnummer) und name (Kunde).",
+          "mail_body": "Leer lassen für den Vorgabetext. Platzhalter in geschweiften Klammern: number (Rechnungsnummer) und name (Kunde)."
         }
       },
       "webhook": {
@@ -77,7 +95,17 @@
           "wix_site_id": "Wix-Website-ID",
           "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
           "poll_minutes": "Abstand des automatischen Abrufs (Minuten, Vorgabe 300 = 5 Stunden)",
-          "paid_sync": "Bezahlte Rechnungen an Wix melden"
+          "paid_sync": "Bezahlte Rechnungen an Wix melden",
+          "mail_mode": "Rechnung per Mail an den Kunden schicken",
+          "smtp_host": "Mailserver (SMTP)",
+          "smtp_port": "Port des Mailservers",
+          "smtp_security": "Verschlüsselung",
+          "smtp_user": "Mailkonto (Benutzername)",
+          "smtp_password": "Passwort des Mailkontos",
+          "mail_from": "Absenderadresse",
+          "mail_bcc": "Blindkopie an",
+          "mail_subject": "Betreff der Mail",
+          "mail_body": "Text der Mail"
         },
         "data_description": {
           "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt stattdessen der Testzeitraum.",
@@ -91,7 +119,15 @@
           "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
           "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix.",
           "poll_minutes": "So oft holt die Integration neue Bestellungen aus Wix, wenn der Schalter „Automatisch abrufen“ an ist. Mindestens 5 Minuten.",
-          "paid_sync": "Wenn du eine Rechnung in Lexware als bezahlt markierst (zum Beispiel bei Vorkasse oder bei von Hand gebuchten Bestellungen), kann die Bestellung in Wix ebenfalls als bezahlt markiert werden. Dazu muss Lexware Home Assistant über eine öffentliche https-Adresse erreichen können. Lexware wird dabei nur gelesen."
+          "paid_sync": "Wenn du eine Rechnung in Lexware als bezahlt markierst (zum Beispiel bei Vorkasse oder bei von Hand gebuchten Bestellungen), kann die Bestellung in Wix ebenfalls als bezahlt markiert werden. Dazu muss Lexware Home Assistant über eine öffentliche https-Adresse erreichen können. Lexware wird dabei nur gelesen.",
+          "mail_mode": "Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb das PDF der fertigen Rechnung selbst an eine Mail an die Kundenadresse aus der Bestellung. Bei Firmenkunden ist das PDF die E-Rechnung (ZUGFeRD) und wird unverändert verschickt. Es gehen nur fertige Rechnungen raus, nie Entwürfe. Lexware erfährt nicht, dass die Rechnung verschickt wurde.",
+          "smtp_host": "Server für den Mailversand deines Mailkontos, zum Beispiel smtp.example.org. Das steht bei deinem Mailanbieter.",
+          "smtp_user": "Meist die Mailadresse selbst.",
+          "smtp_password": "Bei manchen Anbietern ein eigenes App-Passwort, nicht das normale Passwort.",
+          "mail_from": "Leer lassen, um das Mailkonto zu verwenden.",
+          "mail_bcc": "Jede verschickte Rechnung geht zusätzlich als Blindkopie hierhin, damit du sie siehst. Ein Versand per SMTP legt keine Kopie im Ordner Gesendet ab.",
+          "mail_subject": "Leer lassen für den Vorgabetext. Platzhalter in geschweiften Klammern: number (Rechnungsnummer) und name (Kunde).",
+          "mail_body": "Leer lassen für den Vorgabetext. Platzhalter in geschweiften Klammern: number (Rechnungsnummer) und name (Kunde)."
         }
       }
     },
@@ -115,6 +151,19 @@
         "off": "Aus",
         "approve": "Erst in Home Assistant bestätigen",
         "auto": "Automatisch in Wix als bezahlt markieren"
+      }
+    },
+    "mail_mode": {
+      "options": {
+        "off": "Aus",
+        "approve": "Erst in Home Assistant bestätigen",
+        "auto": "Automatisch verschicken, sobald die Rechnung fertig ist"
+      }
+    },
+    "smtp_security": {
+      "options": {
+        "starttls": "STARTTLS (meist Port 587)",
+        "ssl": "SSL/TLS (meist Port 465)"
       }
     }
   },
@@ -241,6 +290,16 @@
     "sync_payments": {
       "name": "Zahlungen abgleichen",
       "description": "Fragt bei Lexware ab, welche Rechnungen bezahlt sind, und meldet sie je nach Einstellung an Wix."
+    },
+    "send_invoice_mail": {
+      "name": "Rechnung per Mail verschicken",
+      "description": "Schickt die fertige Rechnung als PDF per Mail an den Kunden. Zum Bestätigen, nach einem Fehler oder um sie noch einmal zu schicken.",
+      "fields": {
+        "order": {
+          "name": "Bestellung",
+          "description": "Schlüssel der Bestellung, zum Beispiel events:3181-D3B5-K51."
+        }
+      }
     }
   }
 }

@@ -15,9 +15,12 @@ from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_PAID_SYNC, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
+    CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_PAID_SYNC,
+    CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST, CONF_SMTP_PASSWORD,
+    CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SECURITIES, SMTP_STARTTLS, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
     CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
+from .core.mail import MAIL_APPROVE, MAIL_MODES
 from .core.paid import PAID_APPROVE, PAID_MODES
 from .core.processor import MODE_APPROVE, MODES
 from .lexware_client import LexwareAuthError, LexwareClient, LexwareError
@@ -55,6 +58,22 @@ def _settings_schema(hass: HomeAssistant, with_key: bool) -> vol.Schema:
     fields[vol.Required(CONF_PAID_SYNC, default=PAID_APPROVE)] = selector.SelectSelector(
         selector.SelectSelectorConfig(options=list(PAID_MODES), translation_key="paid_sync",
                                       mode=selector.SelectSelectorMode.LIST))
+    fields[vol.Required(CONF_MAIL_MODE, default=MAIL_APPROVE)] = selector.SelectSelector(
+        selector.SelectSelectorConfig(options=list(MAIL_MODES), translation_key="mail_mode",
+                                      mode=selector.SelectSelectorMode.LIST))
+    fields[vol.Optional(CONF_SMTP_HOST)] = selector.TextSelector()
+    fields[vol.Required(CONF_SMTP_PORT, default=587)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=1, max=65535, step=1, mode=selector.NumberSelectorMode.BOX))
+    fields[vol.Required(CONF_SMTP_SECURITY, default=SMTP_STARTTLS)] = selector.SelectSelector(
+        selector.SelectSelectorConfig(options=list(SMTP_SECURITIES), translation_key="smtp_security",
+                                      mode=selector.SelectSelectorMode.LIST))
+    fields[vol.Optional(CONF_SMTP_USER)] = selector.TextSelector()
+    fields[vol.Optional(CONF_SMTP_PASSWORD)] = selector.TextSelector(
+        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+    fields[vol.Optional(CONF_MAIL_FROM)] = selector.TextSelector()
+    fields[vol.Optional(CONF_MAIL_BCC)] = selector.TextSelector()
+    fields[vol.Optional(CONF_MAIL_SUBJECT)] = selector.TextSelector()
+    fields[vol.Optional(CONF_MAIL_BODY)] = selector.TextSelector(selector.TextSelectorConfig(multiline=True))
     fields[vol.Required(CONF_PAYMENT_DAYS, default=DEFAULT_PAYMENT_DAYS)] = selector.NumberSelector(
         selector.NumberSelectorConfig(min=1, max=90, step=1, mode=selector.NumberSelectorMode.BOX))
     fields[vol.Required(CONF_VATFREE, default=True)] = selector.BooleanSelector()

@@ -21,6 +21,7 @@ SERVICE_REJECT = "reject_order"
 SERVICE_RETRY = "retry_order"
 SERVICE_CONFIRM_PAYMENT = "confirm_payment"
 SERVICE_SYNC_PAYMENTS = "sync_payments"
+SERVICE_SEND_MAIL = "send_invoice_mail"
 SERVICE_SCHEMA = vol.Schema({vol.Required("order"): cv.string})
 SERVICE_FETCH_WIX = "fetch_wix_orders"
 SERVICE_IMPORT_WIX = "import_wix_orders"
@@ -56,7 +57,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) 
         return False
     entry.runtime_data.async_unload()
     for service in (SERVICE_APPROVE, SERVICE_REJECT, SERVICE_RETRY, SERVICE_FETCH_WIX, SERVICE_IMPORT_WIX,
-                    SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS):
+                    SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS, SERVICE_SEND_MAIL):
         hass.services.async_remove(DOMAIN, service)
     return True
 
@@ -131,10 +132,18 @@ def _register_services(hass: HomeAssistant) -> None:
         except (KeyError, ValueError) as err:
             raise ServiceValidationError(str(err).strip("'\"")) from err
 
+    async def send_invoice_mail(call: ServiceCall) -> None:
+        """Schickt die fertige Rechnung als PDF per Mail an den Kunden (nach Bestätigung, nach einem Fehler oder noch einmal)."""
+        try:
+            await manager().async_send_invoice_mail(call.data["order"])
+        except (KeyError, ValueError) as err:
+            raise ServiceValidationError(str(err).strip("'\"")) from err
+
     async def sync_payments(call: ServiceCall) -> dict:
         handled = await manager().async_sync_payments()
         return {"orders": handled}
 
+    hass.services.async_register(DOMAIN, SERVICE_SEND_MAIL, send_invoice_mail, schema=SERVICE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_CONFIRM_PAYMENT, confirm_payment, schema=SERVICE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SYNC_PAYMENTS, sync_payments, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(

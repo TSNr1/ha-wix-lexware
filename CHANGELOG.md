@@ -2,6 +2,19 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.8.0] - 2026-12-07
+
+Die fertige Rechnung kann jetzt direkt aus Home Assistant per Mail an den Kunden gehen. Die Lexware-API kann keine Rechnungen verschicken, deshalb hängt die Integration das PDF, das sie bei Lexware abgeholt hat, selbst an eine Mail.
+
+### Neu
+- **Rechnung per Mail an den Kunden:** Das PDF der fertigen Rechnung geht unverändert als Anhang an die E-Mail-Adresse aus der Bestellung. Bei Firmenkunden ist dieses PDF die E-Rechnung (ZUGFeRD mit eingebettetem XML), die Lexware erzeugt hat. Verschickt werden nur fertige, echte Rechnungen, nie Entwürfe und nie Testbestellungen, und nur mit gültiger Kundenadresse.
+- **Neue Einstellung *Rechnung per Mail an den Kunden schicken*** mit *Aus*, *Erst in Home Assistant bestätigen* (Vorgabe) und *Automatisch verschicken, sobald die Rechnung fertig ist*. Bei der Bestätigung kommt eine Meldung aufs Handy, und du schickst mit dem Dienst `wix_lexware.send_invoice_mail` (Bestellschlüssel, zum Beispiel `events:3181-D3B5-K51`). Derselbe Dienst wiederholt den Versand nach einem Fehler oder schickt eine Rechnung noch einmal.
+- **Eigene Mail-Einstellungen:** Mailserver (SMTP), Port, Verschlüsselung (STARTTLS oder SSL/TLS), Mailkonto, Passwort, Absenderadresse, Blindkopie, Betreff und Text. In Betreff und Text stehen die Platzhalter `{number}` (Rechnungsnummer) und `{name}` (Kunde). Vorgabe für den Betreff: *Rechnung {number}*. Eine Blindkopie an die eigene Adresse ersetzt den Eintrag im Ordner *Gesendet*, den ein Versand per SMTP nicht anlegt.
+- **Stand pro Bestellung:** Die Integration merkt sich, ob, wann und an wen die Mail ging, und meldet Fehler aufs Handy. Lexware erfährt nicht, dass die Rechnung verschickt wurde, weil die API dafür nichts anbietet.
+
+### Hinweise
+- Schon vorhandene Rechnungen werden nicht von selbst verschickt, nur neu fertiggestellte. Ältere schickst du bei Bedarf mit dem Dienst.
+- Das Passwort trägst du nur in den Einstellungen ein. Manche Anbieter verlangen dafür ein eigenes App-Passwort.
 ## [0.7.1] - 2026-12-07
 
 Die Beschriftung der Einstellung zur Umsatzsteuerfreiheit passt jetzt zum tatsächlichen Verhalten.

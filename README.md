@@ -59,6 +59,16 @@ Bei Bestellungen mit Vorkasse (zum Beispiel von Hand gebucht) ist die Bestellung
 - **Sicherheit:** Die Meldung von Lexware ist nur ein Anstoß. Der Zahlungsstand wird immer bei Lexware abgefragt (nur lesend), ein gefälschter Aufruf löst also nichts aus.
 - **Wix:** Tickets werden über *Bestellung bestätigen* als bezahlt markiert, Shop-Bestellungen über den Zahlungsstatus. Der API-Schlüssel braucht die Berechtigung *Bestellungen verwalten*.
 
+## Rechnung per Mail an den Kunden
+
+Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb das PDF der fertigen Rechnung selbst an eine Mail und schickt sie über dein Mailkonto (SMTP) an die Adresse aus der Bestellung.
+
+- **Nur echte, fertige Rechnungen:** nie Entwürfe, nie Testbestellungen, nur mit gültiger Kundenadresse. Neu fertiggestellte Rechnungen werden einmal behandelt; ältere schickst du bei Bedarf mit dem Dienst.
+- **Einstellung *Rechnung per Mail an den Kunden schicken*:** *Aus*, *Erst in Home Assistant bestätigen* (Vorgabe) oder *Automatisch*. Bei der Bestätigung bekommst du eine Meldung und schickst mit `wix_lexware.send_invoice_mail` (Bestellschlüssel). Derselbe Dienst wiederholt den Versand nach einem Fehler.
+- **E-Rechnung:** Bei Firmenkunden ist das Lexware-PDF eine ZUGFeRD-E-Rechnung. Sie geht unverändert als Anhang raus.
+- **Mailkonto:** Server, Port, Verschlüsselung, Benutzer, Passwort, Absender, Blindkopie, Betreff und Text stehen in den Einstellungen. Platzhalter: `{number}` und `{name}`. Per SMTP landet keine Kopie in *Gesendet*, nutze dafür die Blindkopie.
+- **Stand:** Zeitpunkt, Empfänger und Fehler stehen pro Bestellung in Home Assistant. Lexware erfährt den Versand nicht.
+
 ## Testmodus: erst probieren, dann echt
 
 Der Schalter **Testmodus** (Geräteseite *Wix → Lexware*) ist nach der Einrichtung **an**.
@@ -135,6 +145,7 @@ Auf jeder Rechnung steht als Schlusstext ein Hinweis passend zum Bereich. Vorgab
 | --- | --- |
 | `wix_lexware.approve_order` | gibt eine wartende Bestellung frei, die Rechnung entsteht |
 | `wix_lexware.reject_order` | lehnt eine wartende Bestellung ab, es entsteht nichts |
+| `wix_lexware.send_invoice_mail` | schickt die fertige Rechnung als PDF per Mail an den Kunden (Bestätigung, Wiederholung nach Fehler, erneuter Versand) |
 | `wix_lexware.retry_order` | macht bei einer fehlgeschlagenen Bestellung dort weiter, wo es gehakt hat; eine schon angelegte Rechnung wird nicht doppelt erstellt |
 
 Alle drei erwarten den Bestellschlüssel (`order`), zum Beispiel `shop:10001`. Die Schlüssel stehen in den Attributen der Sensoren *Bestellungen zur Freigabe* und *Fehlgeschlagene Bestellungen*. Dazu gibt es den Sensor *Letzte Rechnung* mit der Rechnungsnummer.
@@ -142,7 +153,6 @@ Alle drei erwarten den Bestellschlüssel (`order`), zum Beispiel `shop:10001`. D
 ## Noch offen
 
 - Abbildung der Wix-Buchungen (Bookings) auf das neutrale Format. Shop und Events sind fertig.
-- Versand der PDF-Rechnung per Mail an den Kunden (die Lexware-API kann keine Mails verschicken).
 - Kontakte in Lexware anlegen und zuordnen.
 
 ## Datenschutz

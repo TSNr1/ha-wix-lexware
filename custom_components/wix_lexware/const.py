@@ -23,6 +23,19 @@ TAX_NOTES = {
     "shop": (CONF_TAX_NOTE_SHOP, "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."),
 }
 CONF_PAID_SYNC = "paid_sync"  # Zahlung in Lexware → Bestellung in Wix als bezahlt markieren: off, approve, auto
+CONF_MAIL_MODE = "mail_mode"  # Rechnung per Mail an den Kunden: off, approve, auto
+CONF_SMTP_HOST = "smtp_host"
+CONF_SMTP_PORT = "smtp_port"
+CONF_SMTP_SECURITY = "smtp_security"  # ssl oder starttls
+CONF_SMTP_USER = "smtp_user"
+CONF_SMTP_PASSWORD = "smtp_password"
+CONF_MAIL_FROM = "mail_from"
+CONF_MAIL_BCC = "mail_bcc"
+CONF_MAIL_SUBJECT = "mail_subject"
+CONF_MAIL_BODY = "mail_body"
+SMTP_SSL = "ssl"
+SMTP_STARTTLS = "starttls"
+SMTP_SECURITIES = (SMTP_STARTTLS, SMTP_SSL)
 CONF_CLOSING_TEXT = "closing_text"  # Dankessatz am Ende des Schlusstextes, für alle Quellen gleich
 CONF_WEBHOOK_ID = "webhook_id"
 CONF_SECRET = "secret"
