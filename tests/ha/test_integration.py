@@ -504,3 +504,25 @@ async def test_import_shop_orders_in_test_mode_creates_a_draft_and_skips_other_a
     assert posts[0][2]["lineItems"][0]["name"] == "THEORG DokuAssistent Basis Paket"
     ids = [c[2]["orderIds"] for c in aioclient_mock.mock_calls if str(c[1]).endswith("/payments/list-by-ids")]
     assert ids == [["o-1"]]
+
+
+async def test_client_reads_article_and_updates_its_price(hass, aioclient_mock):
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+    from custom_components.wix_lexware.lexware_client import LexwareClient
+
+    article = {"id": "a-1", "type": "PRODUCT", "title": "TODAB0150 - Basis", "description": "Basis Paket",
+               "articleNumber": "TODAB0150", "version": 3, "organizationId": "org", "createdDate": "x", "updatedDate": "y",
+               "price": {"leadingPrice": "NET", "netPrice": 449.0, "grossPrice": 449.0, "taxRate": 0}}
+    aioclient_mock.get(f"{API}/articles", json={"content": [article, dict(article, id="a-2", articleNumber="ANDERS")]})
+    aioclient_mock.get(f"{API}/articles/a-1", json=article)
+    aioclient_mock.put(f"{API}/articles/a-1", json={})
+    client = LexwareClient(async_get_clientsession(hass), "key")
+
+    ref = await client.find_article("TODAB0150")
+    assert (ref.id, ref.type, ref.title, ref.price) == ("a-1", "PRODUCT", "TODAB0150 - Basis", 449.0)
+    assert await client.find_article("NIX") is None
+
+    await client.update_article_price("a-1", 499.0, True)
+    put = [c for c in aioclient_mock.mock_calls if c[0] == "PUT"][0]
+    assert put[2]["price"]["netPrice"] == 499.0 and put[2]["version"] == 3
+    assert "id" not in put[2] and "organizationId" not in put[2]

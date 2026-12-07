@@ -8,10 +8,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import date
+from decimal import Decimal
 from typing import Awaitable, Callable, Protocol
 
 from .ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, WORKING, Entry, Ledger
-from .articles import article_type, new_article
+from .articles import ArticleRef, article_type, new_article
 from .contacts import company_name, emails_of, new_contact, norm
 from .lexware import InvoiceSettings, build_invoice
 from .models import Order, local_day, parse_order
@@ -29,8 +30,9 @@ class InvoiceClient(Protocol):
     async def find_customers(self, *, email: str = "", name: str = "") -> list[dict]: ...
     async def get_contact(self, contact_id: str) -> dict: ...
     async def create_contact(self, payload: dict) -> str: ...
-    async def find_article(self, number: str) -> tuple[str, str, str, str]: ...
+    async def find_article(self, number: str) -> ArticleRef | None: ...
     async def create_article(self, payload: dict) -> str: ...
+    async def update_article_price(self, article_id: str, amount: float, vatfree: bool) -> None: ...
     async def get_invoice_pdf(self, invoice_id: str) -> bytes: ...
 
 
@@ -117,13 +119,18 @@ class Processor:
                         await self._notify("Rechnungsentwurf bitte prüfen", f"{order.customer.name}, {order.key}: {unclear}. "
                                            f"In Lexware liegt ein Entwurf, den du prüfst und selbst fertigstellst.")
                     await self._persist()
-                finalize = not (entry.test or entry.draft_only or order.review)
                 if not entry.invoice_id:
-                    articles, texts = await self._resolve_articles(order, create=not entry.test)
+                    articles, problems = await self._resolve_articles(order, create=not entry.test)
+                    if problems:
+                        entry.draft_only = True
+                        await self._notify("Rechnungsentwurf bitte prüfen", f"{order.customer.name}, {order.key}: {problems}. "
+                                           f"In Lexware liegt ein Entwurf, den du prüfst und selbst fertigstellst.")
+                    finalize = not (entry.test or entry.draft_only or order.review)
                     created = await self.client.create_invoice(
-                        build_invoice(order, self.settings, entry.contact_id, articles, texts), finalize)
+                        build_invoice(order, self.settings, entry.contact_id, articles), finalize)
                     entry.invoice_id = str(created["id"])
                     await self._persist()
+                finalize = not (entry.test or entry.draft_only or order.review)
                 if finalize and not entry.invoice_number:
                     invoice = await self.client.get_invoice(entry.invoice_id)
                     entry.invoice_number = str(invoice.get("voucherNumber") or "")
@@ -141,27 +148,44 @@ class Processor:
             await self._persist()
             return entry
 
-    async def _resolve_articles(self, order: Order, *, create: bool) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
-        """Artikel in Lexware zu den Positionen: ({Artikelnummer: Artikel-ID}, {Artikelnummer: (Bezeichnung, Beschreibung)}). Fehlende Artikel entstehen nur, wenn
-        `create` gesetzt ist (nicht im Testmodus). Ohne Artikel bleibt die Position eine freie Position."""
-        found: dict[str, str] = {}
-        texts: dict[str, tuple[str, str]] = {}
+    async def _resolve_articles(self, order: Order, *, create: bool) -> tuple[dict[str, ArticleRef], str]:
+        """Artikel in Lexware zu den Positionen: ({Artikelnummer: Artikel}, Hinweis). Fehlende Artikel entstehen nur,
+        wenn `create` gesetzt ist (nicht im Testmodus). Ohne Artikel bleibt die Position eine freie Position. Der
+        Hinweis ist leer, wenn alles passt, und nennt sonst den Grund für einen Entwurf (zum Beispiel eine
+        Zusatzleistung, die es in Lexware nicht gibt)."""
+        found: dict[str, ArticleRef] = {}
+        problems: list[str] = []
         vatfree = self.settings.vatfree_when_zero and all(item.tax_rate == 0 for item in order.items)
         for item in order.items:
+            if item.addon_number and item.addon_number not in found:
+                addon = await self.client.find_article(item.addon_number)
+                if addon is None or not addon.price or addon.price <= 0:
+                    problems.append(f"Artikel {item.addon_number} fehlt in Lexware oder hat keinen Preis")
+                elif addon.price >= float(item.unit_gross):
+                    problems.append(f"Preis in Wix ({item.unit_gross}) ist nicht höher als {item.addon_number} ({addon.price})")
+                else:
+                    found[item.addon_number] = addon
             if not item.article_number or item.article_number in found:
                 continue
-            article_id, kind, title, description = await self.client.find_article(item.article_number)
-            if article_id and kind and kind != article_type(order):
+            ref = await self.client.find_article(item.article_number)
+            if ref and ref.type and ref.type != article_type(order):
                 # Es gibt die Nummer schon, aber als anderer Typ (Produkt statt Service). Dann bleibt die Position frei.
-                _LOGGER.warning("Artikel %s ist in Lexware vom Typ %s, erwartet %s", item.article_number, kind, article_type(order))
+                _LOGGER.warning("Artikel %s ist in Lexware vom Typ %s, erwartet %s", item.article_number, ref.type, article_type(order))
                 continue
-            if not article_id and create:
-                article_id = await self.client.create_article(new_article(order, item, vatfree))
-            if article_id:
-                found[item.article_number] = article_id
-                if title:
-                    texts[item.article_number] = (title, description)
-        return found, texts
+            base = item.unit_gross - (Decimal(str(found[item.addon_number].price)) if item.addon_number in found else 0)
+            if ref is None and create:
+                article = new_article(order, item, vatfree, price=base)
+                ref = ArticleRef(id=await self.client.create_article(article), type=article["type"],
+                                 title=article["title"], price=float(base))
+            elif ref and create and self.settings.sync_prices and not item.discount and ref.price != float(base):
+                try:
+                    await self.client.update_article_price(ref.id, float(base), vatfree)
+                    ref = ArticleRef(id=ref.id, type=ref.type, title=ref.title, description=ref.description, price=float(base))
+                except Exception as err:  # noqa: BLE001 - ein nicht angepasster Preis darf die Rechnung nicht aufhalten
+                    _LOGGER.warning("Preis von Artikel %s nicht angepasst: %s", item.article_number, err)
+            if ref:
+                found[item.article_number] = ref
+        return found, "; ".join(dict.fromkeys(problems))
 
     async def _resolve_contact(self, order: Order, *, create: bool) -> tuple[str, str]:
         """Kunde in Lexware: (Kontakt-ID, Hinweis). Ohne ID wird die Adresse nur auf die Rechnung geschrieben.

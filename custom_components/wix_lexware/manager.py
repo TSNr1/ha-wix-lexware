@@ -18,7 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
 from .const import (
-    CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE,
+    CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
     CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DOMAIN, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     TAX_NOTES,
 )
@@ -67,6 +67,7 @@ class WixLexwareManager:
         settings = InvoiceSettings(
             payment_term_days=int(config.get(CONF_PAYMENT_DAYS, DEFAULT_PAYMENT_DAYS)),
             vatfree_when_zero=bool(config.get(CONF_VATFREE, False)),
+            sync_prices=bool(config.get(CONF_SYNC_PRICES, False)),
             timezone=self.hass.config.time_zone,
             tax_notes={source: config.get(key, default) for source, (key, default) in TAX_NOTES.items()})
         self.processor = Processor(

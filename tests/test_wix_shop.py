@@ -55,8 +55,8 @@ class ConvertShop(unittest.TestCase):
                          ("Erika Muster", "Musterstraße 1", "31832", "Springe"))
         self.assertEqual([i.name for i in order.items], ["THEORG DokuAssistent Basis Paket", "THEORG Klemmbrett - Set"])
         self.assertEqual(order.items[0].description, "Mitarbeiterzahl: 1-5")
-        self.assertEqual(order.items[0].article_number, "DOKU-BASI-1-5")
-        self.assertEqual(order.items[0].article_title, "THEORG DokuAssistent Basis Paket – Mitarbeiterzahl: 1-5")
+        self.assertEqual(order.items[0].article_number, "TODAB0150")
+        self.assertEqual(order.items[0].article_title, "TODAB0150 - THEORG DokuAssistent Basis Paket – Mitarbeiterzahl: 1-5")
         self.assertNotIn("review", payload)
 
     def test_open_order_without_payment_is_prepayment(self):
@@ -98,6 +98,17 @@ class ConvertShop(unittest.TestCase):
         self.assertEqual(payload["items"][-1]["name"], "Standardversand")
         self.assertEqual(len(convert(raw(), PAYPAL)[0]["items"]), 2)
 
+    def test_installation_is_an_addon_and_not_part_of_the_number(self):
+        order = raw(lineItems=[line("THEORG DokuAssistent Basis Paket", "549.00",
+                                    options={"Mitarbeiterzahl": "1-5", "Installationsservice": "Ja"})],
+                    priceSummary={"total": money("549.00"), "discount": money("0.00")})
+        item = parse_order(convert(order, PAYPAL)[0]).items[0]
+        self.assertEqual((item.article_number, item.addon_number, item.description), ("TODAB0150", "INSTALL", "Mitarbeiterzahl: 1-5"))
+        plain = raw(lineItems=[line("THEORG DokuAssistent Basis Paket", "499.00",
+                                    options={"Mitarbeiterzahl": "1-5", "Installationsservice": "Nein"})],
+                    priceSummary={"total": money("499.00"), "discount": money("0.00")})
+        self.assertEqual(parse_order(convert(plain, PAYPAL)[0]).items[0].addon_number, "")
+
     def test_total_mismatch_and_tax_need_review(self):
         payload, _ = convert(raw(priceSummary={"total": money("800.00"), "discount": money("0.00")}), PAYPAL)
         self.assertIn("weicht vom Bestellbetrag", payload["review"])
@@ -114,12 +125,15 @@ class ConvertShop(unittest.TestCase):
 
 class ShopNumbers(unittest.TestCase):
     CASES = [
-        ("THEORG DokuAssistent All in One Paket", [("Mitarbeiterzahl", "1-5"), ("Installationsservice", "Ja")], "DOK-ALL-ONE-1-5-IN"),
-        ("THEORG DokuAssistent All in One Paket", [("Mitarbeiterzahl", "1-5"), ("Installationsservice", "Nein")], "DOKU-ALL-ONE-1-5"),
-        ("THEORG DokuAssistent Basis Paket", [("Mitarbeiterzahl", "1-5")], "DOKU-BASI-1-5"),
-        ("THEORG Klemmbrett - Set", [("Mitarbeiterzahl", "1-5")], "KLEM-1-5"),
+        ("THEORG DokuAssistent All in One Paket", [("Mitarbeiterzahl", "1-5"), ("Installationsservice", "Ja")], "TODAAIO0150"),
+        ("THEORG DokuAssistent All in One Paket", [("Mitarbeiterzahl", "1-5"), ("Installationsservice", "Nein")], "TODAAIO0150"),
+        ("THEORG DokuAssistent All in One Paket", [("Mitarbeiterzahl", "20+"), ("Installationsservice", "Nein")], "TODAAIO2000"),
+        ("THEORG DokuAssistent Basis Paket", [("Mitarbeiterzahl", "6-10")], "TODAB0610"),
+        ("THEORG Klemmbrett - Set", [("Mitarbeiterzahl", "10-20")], "TOKLSet1020"),
+        ("TheORG Erstkontaktbogen - Screening", [("Mitarbeiterzahl", "1-5")], "SCRTO0150"),
+        # Ohne bekanntes Kürzel oder ohne Größe entsteht eine Kurzform aus dem Namen
+        ("Neues Produkt Blau", [("Mitarbeiterzahl", "1-5")], "PROD-BLAU-1-5"),
         ("TheORG Fallanamnesebogen HWS-Nacken", [], "FALL-HWS-NACK"),
-        ("TheORG Erstkontaktbogen - Screening", [], "ERST-SCRE"),
     ]
 
     def test_numbers(self):

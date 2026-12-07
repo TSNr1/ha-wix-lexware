@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Mapping
 from zoneinfo import ZoneInfo
 
-from .articles import PRODUCT, article_type
+from .articles import PRODUCT, ArticleRef, article_type
 from .models import Order, local_day
 
 CENT = Decimal("0.01")
@@ -18,6 +18,7 @@ PAID_LABELS = {"paypal": "PayPal", "stripe": "Kreditkarte/Stripe", "prepayment":
 class InvoiceSettings:
     payment_term_days: int = 14
     vatfree_when_zero: bool = False
+    sync_prices: bool = False  # Artikelpreise in Lexware an den Preis aus Wix anpassen
     title: str = "Rechnung"
     timezone: str = "Europe/Berlin"
     tax_notes: Mapping[str, str] = field(default_factory=dict)  # Steuerhinweis je Quelle (booking, events, shop)
@@ -67,9 +68,43 @@ def period_text(start: str, end: str) -> str:
     return f"Leistungsdatum: {_german(start)}"
 
 
+def _price(amount: Decimal, rate: Decimal, vatfree: bool) -> dict:
+    price: dict = {"currency": "EUR", "taxRatePercentage": float(rate)}
+    price["netAmount" if vatfree else "grossAmount"] = _money(amount)
+    return price
+
+
+def _line(order: Order, item, ref: ArticleRef | None, unit: Decimal, vatfree: bool, *, split: bool) -> dict:
+    line = {"type": "custom", "name": item.name, "quantity": float(item.quantity), "unitName": "Stück",
+            "unitPrice": _price(unit, item.tax_rate, vatfree), "discountPercentage": 0}
+    if ref:
+        # Verknüpfter Artikel: Dienstleistung (Veranstaltung, Buchung) oder Material (Shop-Produkt)
+        line["type"] = "material" if (ref.type or article_type(order)) == PRODUCT else "service"
+        line["id"] = ref.id
+        if ref.title:
+            # Bezeichnung und Beschreibung stehen in Lexware und werden dort gepflegt.
+            line["name"] = ref.title
+    period = "" if item.discount else period_text(*order.item_period(item))  # Rabatte haben keinen Leistungszeitraum
+    own = ref.description if ref else ""
+    text = own or "\n".join(part for part in (item.description, period) if part)
+    if item.addon_number and not split:
+        text = "\n".join(part for part in (text, "Installationsservice: Ja") if part)  # Artikel fehlt: bleibt im Preis
+    if text:
+        line["description"] = text
+    return line
+
+
+def _addon_line(item, addon: ArticleRef, price: Decimal, vatfree: bool) -> dict:
+    line = {"type": "material" if addon.type == PRODUCT else "service", "id": addon.id,
+            "name": addon.title or "Installationsservice", "quantity": float(item.quantity), "unitName": "Stück",
+            "unitPrice": _price(price, item.tax_rate, vatfree), "discountPercentage": 0}
+    if addon.description:
+        line["description"] = addon.description
+    return line
+
+
 def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
-                  articles: dict[str, str] | None = None,
-                  article_texts: dict[str, tuple[str, str]] | None = None) -> dict:
+                  articles: dict[str, ArticleRef] | None = None) -> dict:
     """Rechnungsauftrag für Lexware. Preise sind Bruttopreise, wie sie Kunden in Wix sehen."""
     vatfree = settings.vatfree_when_zero and all(item.tax_rate == 0 for item in order.items)
     date_stamp = _stamp(local_day(order.created, settings.timezone), settings.timezone)
@@ -87,26 +122,17 @@ def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
                 address[key] = value
 
     lines = []
+    articles = articles or {}
     for item in order.items:
-        article = (articles or {}).get(item.article_number) if item.article_number else None
-        price: dict = {"currency": "EUR", "taxRatePercentage": float(item.tax_rate)}
-        price["netAmount" if vatfree else "grossAmount"] = _money(item.unit_gross)
-        line = {"type": "custom", "name": item.name, "quantity": float(item.quantity),
-                "unitName": "Stück", "unitPrice": price, "discountPercentage": 0}
-        if article:
-            # Verknüpfter Artikel: Dienstleistung (Veranstaltung, Buchung) oder Material (Shop-Produkt)
-            line["type"] = "material" if article_type(order) == PRODUCT else "service"
-            line["id"] = article
-        title, own_text = (article_texts or {}).get(item.article_number, ("", "")) if article else ("", "")
-        if title:
-            # Bezeichnung und Beschreibung stehen in Lexware und werden dort gepflegt. Die Beschreibung enthält
-            # den Termin schon, sonst ergänzt die Integration ihn.
-            line["name"] = title
-        period = "" if item.discount else period_text(*order.item_period(item))  # Rabatte haben keinen Leistungszeitraum
-        text = own_text or "\n".join(part for part in (item.description, period) if part)
-        if text:
-            line["description"] = text
-        lines.append(line)
+        ref = articles.get(item.article_number) if item.article_number else None
+        addon = articles.get(item.addon_number) if item.addon_number else None
+        addon_price = Decimal(str(addon.price)) if addon and addon.price is not None and addon.price > 0 else None
+        if addon and addon_price is None:
+            addon = None
+        unit = item.unit_gross - addon_price if addon else item.unit_gross
+        lines.append(_line(order, item, ref, unit, vatfree, split=bool(addon)))
+        if addon:
+            lines.append(_addon_line(item, addon, addon_price, vatfree))
 
     label, days = payment_text(order, settings)
     remark_parts = [f"Bestellung {order.order_id}"]

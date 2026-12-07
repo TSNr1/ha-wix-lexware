@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+from decimal import Decimal
 
 from .models import Item, Order
 
@@ -64,15 +66,52 @@ def make_number(title: str, ticket: str = "") -> str:
 _SHOP_FILLER = _FILLER | {"paket", "set"}
 _YES, _NO = {"ja", "yes"}, {"nein", "no", "keine", "kein", "ohne"}
 
+# Größen der Praxis (Option "Mitarbeiterzahl" in Wix) und ihr Kürzel in den Artikelnummern.
+SIZE_CODES = {"1-5": "0150", "6-10": "0610", "10-20": "1020", "20+": "2000"}
+# Kürzel der Shop-Produkte in den Artikelnummern in Lexware (Kürzel plus Größe, zum Beispiel TODAAIO0150).
+PRODUCT_CODES = {
+    "THEORG DokuAssistent All in One Paket": "TODAAIO", "THEORG DokuAssistent Basis Paket": "TODAB",
+    "THEORG Klemmbrett - Set": "TOKLSet", "THEORG Klemmbrett - Behandlungsvertrag Heilpraktik": "TOKLBVH",
+    "THEORG Klemmbrett - Behandlungsvertrag Physiotherapie": "TOKLBVP", "THEORG Klemmbrett - Datenschutzinfo": "TOKLDSI",
+    "TheORG Erstkontaktbogen - Screening": "SCRTO", "TheORG Fallanamnesebogen HWS-Nacken": "HWSTO",
+    "TheORG Fallanamnesebogen untere Extremität": "UExTO", "TheORG Fallanamnesebogen unterer Rücken": "LWSTO",
+    "TheORG Fallanamnesebogen Obere Extremität": "OExTO", "TheORG Fallanamnesebogen MLD": "MLDTO",
+    "TheORG Fallanamnese-Set Gynäkologie": "GYNTO", "TheORG Patientenspezifische Funktionsskala": "PSFSTO",
+    "Digitales Assessment - Patientenspezifische Funktionsskala": "DAPSFSTO",
+    "TheORG Berg Balance Scale": "BBSTO", "TheORG Barthel Index": "BITO", "TheORG Back Performance Scale": "BPSTO",
+    "TheORG Fear Avoidance Belief Questionare": "FABQTO", "TheORG Oswestry Disability Index": "ODITO",
+    "TheORG STarT Back Tool": "SBTTO", "TheORG Pain Catastrophizing Scale": "PCSTO",
+    "TheORG Clinical Test of Sensory Integration on Balance": "CTSIBTO", "TheORG Manual Dynamic Gait Index": "MDGITO",
+    "TheORG NeuroAssessments Komplettset": "NRAssessTO", "TheORG KOOS-Knee Injury and Osteoarthisis Outcome Score": "KOOSTO",
+    "TheORG PHQ-9 Patient Health Questionaire": "PHQTO", "TheORG Functional Ambulation Categories": "FACTO",
+    "TheORG Modifizierter Gleichgewichts Test": "MGTTO", "TheORG Koma-Remissions-Scala": "KRSTO",
+    "TheORG Modifizierte Ashworth-Scale": "MASTO", "TheORG Motor Function Assessment Score": "MFASTO",
+    "TheORG Modified Myastenia Score": "MMSTO", "TheORG Rivermead Mobility Test": "RMTTO",
+    "TheORG Motor Activity Log Set": "MALTO", "TheORG Wolf Motor Function Test": "WMFTTO", "TheORG Kreuzbandreha": "KBRTO",
+}
+_CODES = {" ".join(name.lower().split()): code for name, code in PRODUCT_CODES.items()}
+INSTALL_OPTION = "installationsservice"
+
+
+def is_install_option(name: str) -> bool:
+    return name.strip().lower().startswith("installation")
+
 
 def make_shop_number(product: str, options: list[tuple[str, str]]) -> str:
     """Artikelnummer für ein Shop-Produkt in einer Variante, höchstens 18 Zeichen.
 
-    Das erste Wort des Produktnamens ist meist die Marke (THEORG) und fällt weg, wenn danach noch Wörter kommen.
-    Es folgen die Produktwörter (auf vier Buchstaben gekürzt, Kürzel in Großbuchstaben bleiben ganz) und die Werte
-    der Optionen. Ein "Ja" wird zum Namen der Option (Installationsservice Ja ergibt INST), ein "Nein" entfällt.
-    Ist die Nummer zu lang, werden zuerst die längsten Wörter gekürzt, zuletzt fallen Produktwörter weg.
+    Bekannte Produkte folgen dem Schema in Lexware: Produktkürzel plus Größe, zum Beispiel TODAAIO0150 für das
+    All in One Paket mit 1-5 Mitarbeitern. Für alles andere entsteht eine Kurzform aus dem Namen: Das erste Wort
+    (die Marke) fällt weg, Wörter werden auf vier Buchstaben gekürzt, die Werte der Optionen kommen dahinter. Ein
+    "Ja" wird zum Namen der Option, ein "Nein" entfällt. Ist die Nummer zu lang, werden zuerst die längsten Wörter
+    gekürzt, zuletzt fallen Produktwörter weg. Die Option Installationsservice gehört nicht zur Nummer, sie steht
+    als eigene Zeile auf der Rechnung.
     """
+    options = [(n, v) for n, v in options if not is_install_option(n)]
+    code = _CODES.get(" ".join(product.lower().split()))
+    size = next((SIZE_CODES.get(v.strip()) for n, v in options if n.strip().lower().startswith("mitarbeiter")), None)
+    if code and size:
+        return code + size
     tokens = _tokens(product)
     if len(tokens) > 2:
         tokens = tokens[1:]
@@ -101,9 +140,20 @@ def make_shop_number(product: str, options: list[tuple[str, str]]) -> str:
     return build()[:MAX_LENGTH]
 
 
-def new_article(order: Order, item: Item, vatfree: bool) -> dict:
+@dataclass(frozen=True)
+class ArticleRef:
+    """Ein Artikel in Lexware, wie ihn die Integration findet."""
+    id: str
+    type: str = ""            # SERVICE oder PRODUCT
+    title: str = ""
+    description: str = ""
+    price: float | None = None  # Verkaufspreis (brutto, bei steuerfreien Artikeln gleich netto)
+
+
+def new_article(order: Order, item: Item, vatfree: bool, price: Decimal | None = None) -> dict:
     """Neuer Artikel. Der Preis ist der der ersten Bestellung, auf der Rechnung gilt immer der tatsächliche Preis."""
-    price: dict = {"leadingPrice": "NET" if vatfree else "GROSS", "taxRate": int(item.tax_rate)}
-    price["netPrice" if vatfree else "grossPrice"] = float(item.unit_gross)
+    amount = float(item.unit_gross if price is None else price)
+    article_price: dict = {"leadingPrice": "NET" if vatfree else "GROSS", "taxRate": int(item.tax_rate)}
+    article_price["netPrice" if vatfree else "grossPrice"] = amount
     return {"title": (item.article_title or item.name)[:255], "type": article_type(order),
-            "articleNumber": item.article_number, "unitName": "Stück", "price": price}
+            "articleNumber": item.article_number, "unitName": "Stück", "price": article_price}

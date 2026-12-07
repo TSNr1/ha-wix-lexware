@@ -5,9 +5,11 @@ import logging
 import re
 from typing import Any, Mapping
 
-from .articles import make_shop_number
+from .articles import is_install_option, make_shop_number
 
 _LOGGER = logging.getLogger(__name__)
+
+INSTALL_NUMBER = "INSTALL"  # Artikelnummer des Installationsservice in Lexware
 
 # Bestellungen, aus denen keine Rechnung entstehen soll.
 SKIP_ORDER_STATUSES = {"CANCELED", "INITIALIZED", "REJECTED"}
@@ -105,7 +107,9 @@ def convert(order: Mapping[str, Any], payments: list[Mapping[str, Any]] | None) 
         if _amount(tax.get("taxAmount") or tax.get("totalTax")) != 0:
             review.append("Wix weist Steuer aus")
         title = _clean((line.get("productName") or {}).get("translated") or (line.get("productName") or {}).get("original"))
-        options = _options(line)
+        all_options = _options(line)
+        options = [(k, v) for k, v in all_options if not is_install_option(k)]
+        install = any(is_install_option(k) and v.strip().lower() in ("ja", "yes") for k, v in all_options)
         detail = ", ".join(f"{k}: {v}" for k, v in options)
         unit = _amount(line.get("priceBeforeDiscounts") or line.get("price"))
         item: dict[str, Any] = {"name": title, "description": detail, "quantity": quantity, "unit_gross": unit, "tax_rate": rate}
@@ -113,7 +117,10 @@ def convert(order: Mapping[str, Any], payments: list[Mapping[str, Any]] | None) 
         number_ = sku or make_shop_number(title, options)
         if number_:
             item["article_number"] = number_
-            item["article_title"] = f"{title} – {detail}" if detail else title
+            item["article_title"] = (f"{number_} - {title}" + (f" – {detail}" if detail else ""))[:255]
+        if install:
+            # Der Installationsservice steckt im Preis der Variante. Die Rechnung zeigt ihn als eigene Zeile.
+            item["addon_number"] = INSTALL_NUMBER
         items.append(item)
 
     shipping = (order.get("shippingInfo") or {}).get("cost") or {}
