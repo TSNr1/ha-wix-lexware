@@ -22,6 +22,14 @@ class BuildInvoice(unittest.TestCase):
             "name": "Erika Muster", "countryCode": "DE", "street": "Hauptstr. 1", "zip": "31860", "city": "Emmerthal"})
         self.assertEqual(payload["remark"], "Bestellung 10001")
 
+    def test_discount_line_has_no_service_period(self):
+        data = dict(BOOKING_PREPAYMENT, service_from="2027-05-12", service_to="2027-05-14")
+        data["items"] = [data["items"][0], {"name": "Rabatt (Gutscheincode CARE)", "quantity": 1, "unit_gross": -5,
+                                            "tax_rate": 0, "discount": True}]
+        lines = build_invoice(parse_order(data), InvoiceSettings())["lineItems"]
+        self.assertIn("Leistungszeitraum", lines[0]["description"])
+        self.assertNotIn("description", lines[1])
+
     def test_prepayment_that_is_already_paid_says_bank_transfer(self):
         paid = {**BOOKING_PREPAYMENT, "payment": {"method": "prepayment", "status": "paid"}}
         label = build_invoice(parse_order(paid), InvoiceSettings())["paymentConditions"]["paymentTermLabel"]

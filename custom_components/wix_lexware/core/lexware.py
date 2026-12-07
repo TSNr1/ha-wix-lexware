@@ -102,8 +102,8 @@ def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
             # Bezeichnung und Beschreibung stehen in Lexware und werden dort gepflegt. Die Beschreibung enthält
             # den Termin schon, sonst ergänzt die Integration ihn.
             line["name"] = title
-        text = own_text or "\n".join(
-            part for part in (item.description, period_text(*order.item_period(item))) if part)
+        period = "" if item.discount else period_text(*order.item_period(item))  # Rabatte haben keinen Leistungszeitraum
+        text = own_text or "\n".join(part for part in (item.description, period) if part)
         if text:
             line["description"] = text
         lines.append(line)

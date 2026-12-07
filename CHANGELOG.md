@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.4.3] - 2026-12-07
+
+Die Rabattzeile für einen Gutschein trägt keinen Leistungszeitraum mehr.
+
+### Behoben
+- **Rabattzeile mit Leistungszeitraum:** Löst jemand einen Gutscheincode ein, stand unter der Zeile "Rabatt (Gutscheincode …)" der Zusatz "Leistungszeitraum: …" des Tickets. Der Zeitraum gehört nur zu den Tickets, die Rabattzeile bleibt jetzt ohne Zusatz. Die Summe der Rechnung ändert sich dadurch nicht.
+
 ## [0.4.2] - 2026-12-07
 
 Abweichende Rechnungsadressen werden auch erkannt, wenn der Text das Wort "Rechnung" nicht enthält, und der Käufer wird nicht mehr mit der Adresse eines Teilnehmers vermischt. Außerdem übernimmt die Rechnung Bezeichnung und Beschreibung eines verknüpften Artikels aus Lexware.
