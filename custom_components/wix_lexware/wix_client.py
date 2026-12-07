@@ -88,6 +88,38 @@ class WixClient:
             body = {"search": {"cursorPaging": {"limit": body["search"]["cursorPaging"]["limit"], "cursor": cursor}}}
         raise WixError("Zu viele Seiten bei der Abfrage der Bestellungen")
 
+    async def list_event_orders(
+        self, since: datetime, until: datetime | None = None, *, limit: int | None = None
+    ) -> list[dict]:
+        """Ticketbestellungen aus Wix Events (eigene Schnittstelle), älteste zuerst.
+
+        Die Schnittstelle kann nicht nach Datum filtern. Wir lesen deshalb die neuesten zuerst
+        und hören auf, sobald die Bestellungen älter sind als der gewünschte Zeitraum.
+        """
+        found: list[dict] = []
+        offset = 0
+        for _ in range(MAX_PAGES):
+            params = [("fieldset", f) for f in ("DETAILS", "INVOICE", "FORM", "TICKETS")]
+            params += [("sort", "created:desc"), ("limit", str(PAGE_SIZE)), ("offset", str(offset))]
+            data = await self._json("GET", "/events/v1/orders", params=params)
+            page = [o for o in data.get("orders", []) if isinstance(o, dict)]
+            reached_older = False
+            for order in page:
+                created = _parse_time(order.get("created"))
+                if created is None:
+                    continue
+                if created < since:
+                    reached_older = True
+                elif until is None or created < until:
+                    found.append(order)
+            if reached_older or len(page) < PAGE_SIZE:
+                break
+            offset += len(page)
+        else:
+            raise WixError("Zu viele Seiten bei der Abfrage der Ticketbestellungen")
+        found.sort(key=lambda o: o.get("created") or "")
+        return found[:limit] if limit else found
+
     async def _json(self, method: str, path: str, *, site: bool = True, **kwargs: Any) -> dict:
         headers = {"Authorization": self._api_key, "Accept": "application/json"}
         if site and self.site_id:
@@ -111,6 +143,16 @@ class WixClient:
             return json.loads(body) if body else {}
         except ValueError as err:
             raise WixError("Wix hat keine gültige Antwort geliefert") from err
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 def _utc(moment: datetime) -> str:

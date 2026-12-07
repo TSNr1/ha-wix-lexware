@@ -34,6 +34,14 @@ fetch_wix_orders:
       example: "2026-12-07"
       selector:
         date:
+    source:
+      required: false
+      default: shop
+      selector:
+        select:
+          options:
+            - shop
+            - events
     limit:
       required: false
       default: 5

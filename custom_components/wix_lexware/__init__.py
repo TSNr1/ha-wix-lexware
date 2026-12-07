@@ -24,6 +24,7 @@ SERVICE_FETCH_WIX = "fetch_wix_orders"
 FETCH_WIX_SCHEMA = vol.Schema({
     vol.Required("since"): cv.date,
     vol.Optional("until"): cv.date,
+    vol.Optional("source", default="shop"): vol.In(["shop", "events"]),
     vol.Optional("limit", default=5): vol.All(vol.Coerce(int), vol.Range(min=1, max=200)),
 })
 
@@ -83,7 +84,10 @@ def _register_services(hass: HomeAssistant) -> None:
         until = call.data.get("until")
         until_dt = datetime.combine(until + timedelta(days=1), time.min, tzinfo=zone) if until else None
         try:
-            orders = await wix.search_orders(since, until_dt, limit=call.data["limit"])
+            if call.data["source"] == "events":
+                orders = await wix.list_event_orders(since, until_dt, limit=call.data["limit"])
+            else:
+                orders = await wix.search_orders(since, until_dt, limit=call.data["limit"])
         except WixError as err:
             raise ServiceValidationError(str(err)) from err
         return {"count": len(orders), "orders": orders}
