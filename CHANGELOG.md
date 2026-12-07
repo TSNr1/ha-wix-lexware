@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.8.1] - 2026-12-07
+
+Wenn der Mailversand scheitert, sagt die Meldung jetzt, an welchem Schritt es hakt.
+
+### Geändert
+- **Genauere Fehlermeldung beim Mailversand:** Statt nur *Connection unexpectedly closed* steht jetzt dabei, ob die Verbindung, das Umschalten auf STARTTLS, die Anmeldung oder das Senden gescheitert ist, samt Server, Port und Verschlüsselung. Eine abgelehnte Anmeldung wird eigens erklärt und weist auf das App-Passwort hin.
+- **Leerzeichen im Passwort:** Google zeigt App-Passwörter in Vierergruppen mit Leerzeichen an. Leerzeichen im Passwortfeld werden beim Anmelden ignoriert.
+
 ## [0.8.0] - 2026-12-07
 
 Die fertige Rechnung kann jetzt direkt aus Home Assistant per Mail an den Kunden gehen. Die Lexware-API kann keine Rechnungen verschicken, deshalb hängt die Integration das PDF, das sie bei Lexware abgeholt hat, selbst an eine Mail.

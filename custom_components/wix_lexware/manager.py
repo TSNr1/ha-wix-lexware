@@ -265,19 +265,31 @@ class WixLexwareManager:
             raise HomeAssistantError("Der Mailserver (SMTP) ist in den Einstellungen nicht eingetragen")
         port = int(config.get(CONF_SMTP_PORT) or 587)
         security = str(config.get(CONF_SMTP_SECURITY) or SMTP_STARTTLS)
-        password = str(config.get(CONF_SMTP_PASSWORD) or "")
+        password = "".join(str(config.get(CONF_SMTP_PASSWORD) or "").split())  # Google zeigt App-Passwörter mit Leerzeichen
 
         def send() -> None:
             context = ssl.create_default_context()
-            if security == SMTP_SSL:
-                server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
-            else:
-                server = smtplib.SMTP(host, port, timeout=30)
-            with server:
-                if security != SMTP_SSL:
-                    server.starttls(context=context)
-                server.login(user, password)
-                server.send_message(message, to_addrs=recipients)
+            step = "Verbindung zu " + f"{host}:{port}"
+            try:
+                if security == SMTP_SSL:
+                    server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
+                else:
+                    server = smtplib.SMTP(host, port, timeout=30)
+                with server:
+                    if security != SMTP_SSL:
+                        step = "Umschalten auf STARTTLS"
+                        server.starttls(context=context)
+                    step = "Anmeldung"
+                    server.login(user, password)
+                    step = "Senden der Mail"
+                    server.send_message(message, to_addrs=recipients)
+            except smtplib.SMTPAuthenticationError as err:
+                raise HomeAssistantError(
+                    f"Anmeldung abgelehnt ({err.smtp_code}). Benutzer oder Passwort stimmen nicht; "
+                    "bei Google ein App-Passwort verwenden") from err
+            except (smtplib.SMTPException, OSError) as err:
+                raise HomeAssistantError(
+                    f"Fehler bei: {step} ({host}:{port}, {security}): {type(err).__name__}: {err}") from err
 
         await self.hass.async_add_executor_job(send)
 
