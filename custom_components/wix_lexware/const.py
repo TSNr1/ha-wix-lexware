@@ -22,6 +22,7 @@ TAX_NOTES = {
     "events": (CONF_TAX_NOTE_EVENTS, "Umsatzsteuerfreie Leistung nach § 4 Nr. 21 a) bb) UStG."),
     "shop": (CONF_TAX_NOTE_SHOP, "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."),
 }
+CONF_PAID_SYNC = "paid_sync"  # Zahlung in Lexware → Bestellung in Wix als bezahlt markieren: off, approve, auto
 CONF_CLOSING_TEXT = "closing_text"  # Dankessatz am Ende des Schlusstextes, für alle Quellen gleich
 CONF_WEBHOOK_ID = "webhook_id"
 CONF_SECRET = "secret"
@@ -36,3 +37,4 @@ STORAGE_VERSION = 1
 PDF_DIR = ("wix_lexware", "rechnungen")
 
 SIGNAL_UPDATE = f"{DOMAIN}_update"
+LEXWARE_PAYMENT_EVENT = "payment.changed"  # Ereignis, mit dem Lexware eine geänderte Zahlung meldet

@@ -16,7 +16,7 @@ BUTTONS = (("fetch_events", "events", "Tickets"), ("fetch_shop", "shop", "Shop")
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     manager: WixLexwareManager = entry.runtime_data
-    async_add_entities(FetchButton(manager, entry, *button) for button in BUTTONS)
+    async_add_entities([*(FetchButton(manager, entry, *button) for button in BUTTONS), SyncPaymentsButton(manager, entry)])
 
 
 class FetchButton(ButtonEntity):
@@ -39,3 +39,21 @@ class FetchButton(ButtonEntity):
         text = f"{new} neu übernommen, {known} schon bekannt" + (f", {other} übersprungen oder abgewiesen" if other else "")
         persistent_notification.async_create(
             self.hass, text, title=f"Abruf {self._label}", notification_id=f"{DOMAIN}_fetch_{self._source}")
+
+
+class SyncPaymentsButton(ButtonEntity):
+    """Fragt bei Lexware ab, welche Rechnungen bezahlt sind, und gibt sie je nach Einstellung an Wix weiter."""
+    _attr_has_entity_name = True
+    _attr_translation_key = "sync_payments"
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        self._manager = manager
+        self._attr_unique_id = f"{entry.entry_id}_sync_payments"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    async def async_press(self) -> None:
+        handled = await self._manager.async_sync_payments()
+        text = f"{len(handled)} bezahlte Rechnung(en) gefunden" if handled else "Keine neu bezahlten Rechnungen"
+        persistent_notification.async_create(
+            self.hass, text, title="Zahlungen abgleichen", notification_id=f"{DOMAIN}_sync_payments")

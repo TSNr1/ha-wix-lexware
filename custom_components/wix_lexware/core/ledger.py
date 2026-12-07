@@ -14,6 +14,10 @@ DRAFT = "draft_created"
 ERROR = "error"
 REJECTED = "rejected"
 SKIPPED = "skipped"  # Bestellung liegt vor dem Startdatum und wird bewusst nicht verarbeitet
+# Zustand der Zahlungsmeldung an Wix (nur für Bestellungen, die bei der Bestellung noch unbezahlt waren)
+PAID_WAITING = "waiting"  # Lexware meldet bezahlt, die Übernahme nach Wix wartet auf Freigabe
+PAID_DONE = "done"        # in Wix als bezahlt markiert (oder dort schon bezahlt)
+PAID_FAILED = "failed"    # Wix hat die Änderung abgelehnt, Fehler steht in paid_error
 STATES = (RECEIVED, PENDING, WORKING, INVOICED, DRAFT, ERROR, REJECTED, SKIPPED)
 
 
@@ -33,6 +37,8 @@ class Entry:
     invoice_number: str = ""
     pdf_path: str = ""
     error: str = ""
+    paid_state: str = ""      # "", PAID_WAITING, PAID_DONE oder PAID_FAILED
+    paid_error: str = ""
     test: bool = False  # im Testmodus entstanden: nur Entwurf, wird beim Ausschalten des Testmodus vergessen
     updated_at: str = field(default_factory=_now)
 

@@ -201,6 +201,8 @@ def convert(order: Mapping[str, Any], event: Mapping[str, Any] | None) -> tuple[
         "customer": {"name": name or email, "company": company, "email": contact_email,
                      "street": street, "zip": zip_code, "city": city, "country": country},
         "items": neutral_items,
+        # Kennungen in Wix, damit die Zahlung später dort gemeldet werden kann
+        "wix": {"event_id": str(order.get("eventId") or ""), "order_number": str(order.get("orderNumber"))},
     }
     if notes:
         payload["note"] = "\n".join(notes)[:1000]

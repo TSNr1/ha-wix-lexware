@@ -188,6 +188,10 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual(order.items[0].description, "Ticket: Early Bird KGG")
         self.assertEqual((float(order.items[0].unit_gross), int(order.items[0].tax_rate)), (460.0, 0))
 
+    def test_wix_ids_are_kept_for_reporting_payments(self):
+        payload, _ = convert(raw_order(), EVENT)
+        self.assertEqual(payload["wix"], {"event_id": "ev1", "order_number": "AAAA-BBBB-CCC"})
+
     def test_offline_is_prepayment_and_unpaid(self):
         payload, _ = convert(raw_order(status="OFFLINE_PENDING", method="offline"), EVENT)
         order = parse_order(payload)

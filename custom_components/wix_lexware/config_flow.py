@@ -15,9 +15,10 @@ from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
+    CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_PAID_SYNC, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
     CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
+from .core.paid import PAID_APPROVE, PAID_MODES
 from .core.processor import MODE_APPROVE, MODES
 from .lexware_client import LexwareAuthError, LexwareClient, LexwareError
 from .wix_client import WixAuthError, WixClient, WixError
@@ -50,6 +51,9 @@ def _settings_schema(hass: HomeAssistant, with_key: bool) -> vol.Schema:
     fields[vol.Optional(CONF_TEST_TO)] = selector.DateSelector()
     fields[vol.Required(CONF_MODE, default=MODE_APPROVE)] = selector.SelectSelector(
         selector.SelectSelectorConfig(options=list(MODES), translation_key="mode",
+                                      mode=selector.SelectSelectorMode.LIST))
+    fields[vol.Required(CONF_PAID_SYNC, default=PAID_APPROVE)] = selector.SelectSelector(
+        selector.SelectSelectorConfig(options=list(PAID_MODES), translation_key="paid_sync",
                                       mode=selector.SelectSelectorMode.LIST))
     fields[vol.Required(CONF_PAYMENT_DAYS, default=DEFAULT_PAYMENT_DAYS)] = selector.NumberSelector(
         selector.NumberSelectorConfig(min=1, max=90, step=1, mode=selector.NumberSelectorMode.BOX))

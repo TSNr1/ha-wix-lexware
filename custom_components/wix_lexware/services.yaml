@@ -77,3 +77,13 @@ import_wix_orders:
             - all
             - events
             - shop
+
+confirm_payment:
+  fields:
+    order:
+      required: true
+      example: "events:3181-D3B5-K51"
+      selector:
+        text:
+
+sync_payments:

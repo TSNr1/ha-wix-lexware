@@ -19,6 +19,8 @@ PLATFORMS = ["button", "sensor", "switch"]
 SERVICE_APPROVE = "approve_order"
 SERVICE_REJECT = "reject_order"
 SERVICE_RETRY = "retry_order"
+SERVICE_CONFIRM_PAYMENT = "confirm_payment"
+SERVICE_SYNC_PAYMENTS = "sync_payments"
 SERVICE_SCHEMA = vol.Schema({vol.Required("order"): cv.string})
 SERVICE_FETCH_WIX = "fetch_wix_orders"
 SERVICE_IMPORT_WIX = "import_wix_orders"
@@ -53,7 +55,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) 
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     entry.runtime_data.async_unload()
-    for service in (SERVICE_APPROVE, SERVICE_REJECT, SERVICE_RETRY, SERVICE_FETCH_WIX, SERVICE_IMPORT_WIX):
+    for service in (SERVICE_APPROVE, SERVICE_REJECT, SERVICE_RETRY, SERVICE_FETCH_WIX, SERVICE_IMPORT_WIX,
+                    SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS):
         hass.services.async_remove(DOMAIN, service)
     return True
 
@@ -121,6 +124,19 @@ def _register_services(hass: HomeAssistant) -> None:
             raise ServiceValidationError(str(err)) from err
         return {"test_mode": current.test_mode, "count": len(report), "orders": report}
 
+    async def confirm_payment(call: ServiceCall) -> None:
+        """Markiert die Bestellung in Wix als bezahlt, nachdem Lexware die Rechnung als bezahlt führt."""
+        try:
+            await manager().async_confirm_payment(call.data["order"])
+        except (KeyError, ValueError) as err:
+            raise ServiceValidationError(str(err).strip("'\"")) from err
+
+    async def sync_payments(call: ServiceCall) -> dict:
+        handled = await manager().async_sync_payments()
+        return {"orders": handled}
+
+    hass.services.async_register(DOMAIN, SERVICE_CONFIRM_PAYMENT, confirm_payment, schema=SERVICE_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_SYNC_PAYMENTS, sync_payments, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(
         DOMAIN, SERVICE_IMPORT_WIX, import_wix_orders, schema=IMPORT_WIX_SCHEMA, supports_response=SupportsResponse.ONLY)
     hass.services.async_register(
