@@ -2,6 +2,15 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.1.3] - 2026-12-07
+
+Der Dienst `fetch_wix_orders` kann jetzt auch Ticketbestellungen aus Wix Events lesen.
+
+### Neu
+- **Quelle wählbar:** `fetch_wix_orders` hat ein neues Feld *Quelle*. `shop` (Standard) liest wie bisher Bestellungen über den Wix-Warenkorb. `events` liest die Ticketbestellungen aus Wix Events. Diese führt Wix in einer eigenen Schnittstelle und sie tauchten deshalb im bisherigen Abruf nicht auf.
+- Die Event-Bestellungen kommen mit Zahlungsart, Rechnungspositionen, Steuer, Gesamtbetrag, Tickets und Formularangaben. Damit können wir als Nächstes die Zuordnung für Events bauen.
+- Wix bietet für Events keinen Datumsfilter. Der Abruf liest daher die neuesten Bestellungen zuerst und hört auf, sobald sie älter sind als der gewünschte Zeitraum.
+
 ## [0.1.2] - 2026-12-07
 
 Korrigiert den Abruf von Bestellungen ohne Enddatum.

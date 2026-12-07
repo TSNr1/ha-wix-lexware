@@ -156,6 +156,10 @@
           "name": "Bis",
           "description": "Letzter Tag, einschließlich. Leer für bis jetzt."
         },
+        "source": {
+          "name": "Quelle",
+          "description": "shop: Shop und Buchungen über den Wix-Warenkorb. events: Ticketbestellungen aus Wix Events."
+        },
         "limit": {
           "name": "Anzahl",
           "description": "Höchstens so viele Bestellungen."

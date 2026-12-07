@@ -156,6 +156,10 @@
           "name": "Until",
           "description": "Last day, inclusive. Empty for until now."
         },
+        "source": {
+          "name": "Source",
+          "description": "shop: shop and bookings via the Wix cart. events: ticket orders from Wix Events."
+        },
         "limit": {
           "name": "Limit",
           "description": "At most this many orders."
