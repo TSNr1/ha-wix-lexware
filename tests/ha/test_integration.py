@@ -338,3 +338,16 @@ async def test_config_flow_with_site_id_accepts_key_that_may_read_orders(hass, a
         "wix_api_key": "wix-key", "wix_site_id": "site-9"})
     assert result["step_id"] == "webhook"  # kein Aufruf der Websiteliste, keine Website-Eigenschaften
     assert not [c for c in aioclient_mock.mock_calls if "site-list" in str(c[1]) or "site-properties" in str(c[1])]
+
+
+async def test_fetch_wix_orders_without_end_date_sends_a_single_condition(hass, aioclient_mock):
+    """Wix lehnt $and mit nur einer Bedingung ab (400), also darf es dann kein $and geben."""
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [{"number": "1"}], "metadata": {"hasNext": False}})
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [{"number": "1"}], "metadata": {"hasNext": False}})
+    await hass.services.async_call(DOMAIN, "fetch_wix_orders", {"since": "2026-11-15"}, blocking=True, return_response=True)
+    search = aioclient_mock.mock_calls[0][2]["search"]
+    assert "$and" not in search["filter"] and "purchasedDate" in search["filter"]
