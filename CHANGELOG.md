@@ -13,6 +13,9 @@ Einrichtung und Einstellungen sind jetzt übersichtlich in Bereiche geteilt, sta
 - **Mailkonto wird geprüft:** Beim Speichern der Seite *Rechnungsmail* meldet sich die Integration einmal beim Mailserver an, ohne etwas zu verschicken. Scheitert das, steht der Grund da (zum Beispiel *Anmeldung abgelehnt*, bei Google ein App-Passwort nötig). Mit dem Schalter *Mailkonto beim Speichern prüfen* lässt sich das abschalten.
 - **Eingaben werden geprüft:** Für den Mailversand sind Server, Benutzer und Passwort nötig. Absender und Blindkopie müssen Mailadressen sein. Port 465 mit STARTTLS oder Port 587 mit SSL/TLS wird gemeldet, bevor es beim Versand scheitert.
 
+- **Lexware-Schlüssel änderbar:** Im Bereich *Verbindungen* steht das Feld für den Lexware-Schlüssel. Ein geänderter Schlüssel wird beim Speichern der Seite bei Lexware geprüft und gilt mit *Fertig – Einstellungen speichern*. Bestellungen und Einstellungen bleiben erhalten.
+- **Direkte Links:** Bei den Schlüsselfeldern führen Links zur Lexware-Seite *Öffentliche API* und zu den *API-Schlüsseln* von Wix.
+
 ### Geändert
 - **Hilfetexte aufgeräumt:** Die lange Platzhalter-Liste steht einmal oben auf der Seite *Rechnungsmail* statt doppelt unter Betreff und Text. Bei den Firmendaten steht ein Hinweis statt sieben ähnlicher Zeilen.
 - **Der Testzeitraum** liegt im eigenen Bereich *Testmodus*, der Aufbewahrungszeitraum der PDF-Kopien im Bereich *Aufräumen*.
@@ -20,7 +23,6 @@ Einrichtung und Einstellungen sind jetzt übersichtlich in Bereiche geteilt, sta
 
 ### Hinweise
 - Alle bisherigen Einstellungen bleiben unverändert erhalten, du musst nichts neu einrichten. Entitäten, Dashboard und Dienste ändern sich nicht.
-- Der Lexware-Schlüssel lässt sich weiterhin nur bei der Einrichtung eintragen.
 
 ## [0.14.2] - 2026-12-08
 

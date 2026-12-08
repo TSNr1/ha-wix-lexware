@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connections",
-        "description": "New orders from Wix become invoices in Lexware Office. Create the API key in Lexware Office under *More apps → Public API*. You only need the Wix key if the integration should fetch orders itself. The next pages cover the rest, and you can change it later.",
+        "description": "New orders from Wix become invoices in Lexware Office. Create the API key in Lexware Office under *More apps → Public API*. You only need the Wix key if the integration should fetch orders itself. The next pages cover the rest, and you can change it later.\n\nCreate keys: [Lexware Public API](https://app.lexware.de/addons/public-api) and [Wix API keys](https://manage.wix.com/account/api-keys?referralInfo=sidebar).",
         "data": {
           "api_key": "Lexware Office API key",
           "wix_api_key": "Wix API key",
@@ -11,9 +11,10 @@
           "start_date": "Start date"
         },
         "data_description": {
-          "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
+          "wix_api_key": "Create it in Wix: [open API keys](https://manage.wix.com/account/api-keys?referralInfo=sidebar). Leave empty to use only the webhook.",
           "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
-          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead."
+          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
+          "api_key": "Create it in Lexware Office: [open Public API](https://app.lexware.de/addons/public-api)."
         }
       },
       "workflow": {
@@ -137,16 +138,18 @@
     "step": {
       "connections": {
         "title": "Connections",
-        "description": "The Lexware key stays as set during setup.",
+        "description": "Create the keys here: [Lexware Public API](https://app.lexware.de/addons/public-api) and [Wix API keys](https://manage.wix.com/account/api-keys?referralInfo=sidebar). A changed Lexware key is checked when you save the page and applies after *Done*.",
         "data": {
+          "api_key": "Lexware Office API key",
           "wix_api_key": "Wix API key",
           "wix_site_id": "Wix site ID",
           "start_date": "Start date"
         },
         "data_description": {
-          "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
+          "wix_api_key": "Create it in Wix: [open API keys](https://manage.wix.com/account/api-keys?referralInfo=sidebar). Leave empty to use only the webhook.",
           "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
-          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead."
+          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
+          "api_key": "Create it in Lexware Office: [open Public API](https://app.lexware.de/addons/public-api)."
         }
       },
       "workflow": {

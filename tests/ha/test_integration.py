@@ -1325,3 +1325,33 @@ async def test_options_webhook_page_shows_address_and_secret(hass, aioclient_moc
     assert entry.data["webhook_id"] in result["description_placeholders"]["url"]
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] == "menu"
+
+
+async def test_options_can_change_the_lexware_key_after_checking_it(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    aioclient_mock.get(f"{API}/profile", status=401)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "connections"})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"api_key": "falsch", "start_date": "2026-12-08"})
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert entry.data["api_key"] == "key"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/profile", json={})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"api_key": "neu", "start_date": "2026-12-08"})
+    assert result["type"] == "menu"
+    assert entry.data["api_key"] == "key"  # erst mit *Fertig* gespeichert
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert result["type"] == "create_entry"
+    assert entry.data["api_key"] == "neu"
+    assert "api_key" not in entry.options and entry.options["start_date"] == "2026-12-08"
+
+
+async def test_options_unchanged_lexware_key_is_not_asked_again(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "connections"})
+    aioclient_mock.clear_requests()
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"api_key": "key", "start_date": "2026-12-08"})
+    assert result["type"] == "menu" and not aioclient_mock.mock_calls

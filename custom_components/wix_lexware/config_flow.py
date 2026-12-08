@@ -68,8 +68,7 @@ def _choice(options, key: str) -> selector.SelectSelector:
 def _fields(step: str, hass: HomeAssistant) -> dict[Any, Any]:
     f: dict[Any, Any] = {}
     if step in ("user", "connections"):
-        if step == "user":
-            f[vol.Required(CONF_API_KEY)] = _text(password=True)
+        f[vol.Required(CONF_API_KEY)] = _text(password=True)
         f[vol.Optional(CONF_WIX_API_KEY)] = _text(password=True)
         f[vol.Optional(CONF_WIX_SITE_ID)] = _text()
         # Vorbelegt mit heute: Bestellungen von früheren Tagen bleiben unberührt, bis du das Datum bewusst änderst.
@@ -289,6 +288,15 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
 
     def __init__(self) -> None:
         self._values: dict[str, Any] | None = None
+        self._new_key: str | None = None  # neuer Lexware-Schlüssel, gespeichert erst mit *Fertig*
+
+    @property
+    def _api_key(self) -> str:
+        return self._new_key if self._new_key is not None else str(self.config_entry.data.get(CONF_API_KEY) or "")
+
+    @_api_key.setter
+    def _api_key(self, value: str) -> None:
+        self._new_key = value
 
     @property
     def values(self) -> dict[str, Any]:
@@ -313,7 +321,7 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
             data, errors, placeholders = await self._validate(
                 step, user_input, str(self.values.get(CONF_MAIL_MODE, MAIL_APPROVE)))
             if not errors:
-                for name in names - {CONF_SMTP_CHECK}:
+                for name in names - {CONF_SMTP_CHECK, CONF_API_KEY}:
                     if name in data:
                         self.values[name] = data[name]
                     else:
@@ -330,7 +338,34 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
             description_placeholders={"detail": ""})
 
     async def async_step_connections(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return await self._edit("connections", user_input)
+        if user_input is None:
+            return self.async_show_form(
+                step_id="connections", data_schema=self.add_suggested_values_to_schema(
+                    _schema(self.hass, "connections"), {**self.values, CONF_API_KEY: self._api_key}),
+                description_placeholders={"detail": ""})
+        key = str(user_input.get(CONF_API_KEY) or "").strip()
+        errors: dict[str, str] = {}
+        if key != self._api_key:  # geändert: erst bei Lexware prüfen
+            try:
+                await LexwareClient(async_get_clientsession(self.hass), key).profile()
+            except LexwareAuthError:
+                errors["base"] = "invalid_auth"
+            except LexwareError:
+                errors["base"] = "cannot_connect"
+        rest = {k: v for k, v in user_input.items() if k != CONF_API_KEY}
+        if not errors:
+            result = await self._edit("connections", rest)
+            if result.get("errors"):
+                return self.async_show_form(
+                    step_id="connections", data_schema=self.add_suggested_values_to_schema(
+                        _schema(self.hass, "connections"), {**self.values, **user_input}),
+                    errors=result["errors"], description_placeholders={"detail": ""})
+            self._api_key = key
+            return result
+        return self.async_show_form(
+            step_id="connections", data_schema=self.add_suggested_values_to_schema(
+                _schema(self.hass, "connections"), {**self.values, **user_input}),
+            errors=errors, description_placeholders={"detail": ""})
 
     async def async_step_workflow(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._edit("workflow", user_input)
@@ -363,4 +398,7 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
                 "secret": self.config_entry.data[CONF_SECRET]})
 
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if self._new_key and self._new_key != self.config_entry.data.get(CONF_API_KEY):
+            self.hass.config_entries.async_update_entry(
+                self.config_entry, data={**self.config_entry.data, CONF_API_KEY: self._new_key})
         return self.async_create_entry(data=dict(self.values))
