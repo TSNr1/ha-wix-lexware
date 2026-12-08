@@ -28,7 +28,7 @@ def build(mode, entries, fail=None, lookup=None):
             raise fail
         sent.append((message, recipients))
 
-    async def read_pdf(path):
+    async def read_pdf(entry):
         return b"%PDF-1.7 test"
 
     async def persist():
