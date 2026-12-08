@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.9.2] - 2026-12-08
+
+Neuer Prüfdienst, mit dem du sehen kannst, was Lexware zu einer Rechnung liefert.
+
+### Neu
+- **Dienst `wix_lexware.show_lexware_invoice`:** Ruft zu einer Bestellung (Bestellschlüssel, zum Beispiel `events:3181-D3B5-K51`) die Rechnung und den Kunden bei Lexware ab und zeigt beides als Antwort im Aktionen-Werkzeug von Home Assistant. Der Dienst liest nur und ändert nichts. Er hilft bei der Fehlersuche und dabei, zu klären, ob die Lexware-API den Link zum Kundencenter mitliefert.
+
 ## [0.9.1] - 2026-12-08
 
 Die Rechnungsmail geht jetzt an die Adresse des Kunden in Lexware, nicht mehr nur an die, die in der Wix-Bestellung stand.

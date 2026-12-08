@@ -227,6 +227,18 @@ class WixLexwareManager:
             return []
         return await self.payments.check(voucher_id)
 
+    async def async_show_invoice(self, key: str) -> dict:
+        """Die Rechnung und den Kunden zu einer Bestellung, wie Lexware sie liefert (nur lesend)."""
+        entry = self.ledger.entries.get(key)
+        if entry is None:
+            raise KeyError(f"Unbekannte Bestellung: {key}")
+        if not entry.invoice_id:
+            raise ValueError(f"Bestellung {key}: Es gibt noch keine Rechnung in Lexware")
+        result: dict[str, Any] = {"invoice": await self._lexware.get_invoice(entry.invoice_id)}
+        if entry.contact_id:
+            result["contact"] = await self._lexware.get_contact(entry.contact_id)
+        return result
+
     async def async_confirm_payment(self, key: str) -> None:
         assert self.payments is not None
         await self.payments.confirm(key)

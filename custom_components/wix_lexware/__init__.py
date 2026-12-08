@@ -8,10 +8,11 @@ from datetime import datetime, time, timedelta
 
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.util import dt as dt_util
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN
+from .lexware_client import LexwareError
 from .manager import WixLexwareManager
 from .wix_client import WixError
 
@@ -22,6 +23,7 @@ SERVICE_RETRY = "retry_order"
 SERVICE_CONFIRM_PAYMENT = "confirm_payment"
 SERVICE_SYNC_PAYMENTS = "sync_payments"
 SERVICE_SEND_MAIL = "send_invoice_mail"
+SERVICE_SHOW_INVOICE = "show_lexware_invoice"
 SERVICE_SCHEMA = vol.Schema({vol.Required("order"): cv.string})
 SERVICE_FETCH_WIX = "fetch_wix_orders"
 SERVICE_IMPORT_WIX = "import_wix_orders"
@@ -57,7 +59,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) 
         return False
     entry.runtime_data.async_unload()
     for service in (SERVICE_APPROVE, SERVICE_REJECT, SERVICE_RETRY, SERVICE_FETCH_WIX, SERVICE_IMPORT_WIX,
-                    SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS, SERVICE_SEND_MAIL):
+                    SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS, SERVICE_SEND_MAIL, SERVICE_SHOW_INVOICE):
         hass.services.async_remove(DOMAIN, service)
     return True
 
@@ -139,11 +141,22 @@ def _register_services(hass: HomeAssistant) -> None:
         except (KeyError, ValueError) as err:
             raise ServiceValidationError(str(err).strip("'\"")) from err
 
+    async def show_lexware_invoice(call: ServiceCall) -> dict:
+        """Zeigt, was Lexware zur Rechnung einer Bestellung liefert (Rechnung und Kunde), zum Prüfen und Fehlersuchen."""
+        try:
+            return await manager().async_show_invoice(call.data["order"])
+        except (KeyError, ValueError) as err:
+            raise ServiceValidationError(str(err).strip("'\"")) from err
+        except LexwareError as err:
+            raise HomeAssistantError(str(err)) from err
+
     async def sync_payments(call: ServiceCall) -> dict:
         handled = await manager().async_sync_payments()
         return {"orders": handled}
 
     hass.services.async_register(DOMAIN, SERVICE_SEND_MAIL, send_invoice_mail, schema=SERVICE_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_SHOW_INVOICE, show_lexware_invoice, schema=SERVICE_SCHEMA, supports_response=SupportsResponse.ONLY)
     hass.services.async_register(DOMAIN, SERVICE_CONFIRM_PAYMENT, confirm_payment, schema=SERVICE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SYNC_PAYMENTS, sync_payments, supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(
