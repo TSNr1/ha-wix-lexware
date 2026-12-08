@@ -174,7 +174,7 @@ Bei Vorkasse bekommt die Rechnung das eingestellte Zahlungsziel, bei PayPal/Stri
 
 ## Steuerhinweise
 
-Auf jeder Rechnung steht als Schlusstext ein Hinweis passend zum Bereich. Vorgabe: Buchungen und Events *Umsatzsteuerfreie Leistung nach § 4 Nr. 21 a) bb) UStG.*, Shop-Käufe *Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.* Die Texte stehen in den Optionen und lassen sich ändern oder leeren. Sie sind Vorschläge, lass die Formulierung von deinem Steuerberater bestätigen. Haben alle Positionen 0 %, entsteht die Rechnung ohne Umsatzsteuer (Option *ohne Umsatzsteuer*, standardmäßig an).
+Auf jeder Rechnung steht als Schlusstext ein Hinweis passend zum Bereich. Die Texte sind bei der Einrichtung leer, du trägst sie in den Optionen ein (Seite *Rechnung*). Ein leeres Feld bedeutet: kein Hinweis. Lass die Formulierung von deinem Steuerberater bestätigen. Haben alle Positionen 0 %, entsteht die Rechnung ohne Umsatzsteuer (Option *ohne Umsatzsteuer*, standardmäßig an).
 
 ## Dienste und Sensoren
 

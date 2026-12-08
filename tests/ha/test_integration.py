@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import voluptuous as vol
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -109,6 +110,8 @@ async def test_config_flow_checks_key_and_walks_through_the_pages(hass, aioclien
     assert (data["api_key"], data["start_date"], data["mode"], data["payment_term_days"], data["company_name"]) == (
         "richtig", "2026-12-08", "auto", 10, "FIEOM")
     assert data["webhook_id"] and data["secret"]
+    # keine Steuerhinweise vorbelegt: leer gespeichert, damit der alte Standardtext nicht einspringt
+    assert (data["tax_note_booking"], data["tax_note_events"], data["tax_note_shop"]) == ("", "", "")
 
 
 async def test_start_date_defaults_to_today(hass, aioclient_mock):
@@ -1343,3 +1346,21 @@ async def test_options_unchanged_lexware_key_is_not_asked_again(hass, aioclient_
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"api_key": "key", "start_date": "2026-12-08"})
     assert result["type"] == "menu" and not aioclient_mock.mock_calls
+
+
+async def test_options_invoice_page_has_no_preset_tax_notes_and_keeps_them_empty(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "invoice"})
+    defaults = {str(k): k.default() for k in result["data_schema"].schema if k.default is not vol.UNDEFINED}
+    assert not any(key.startswith("tax_note") for key in defaults)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"payment_term_days": 14, "vatfree_when_zero": True, "sync_prices": False})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert (result["data"]["tax_note_booking"], result["data"]["tax_note_shop"]) == ("", "")
+
+
+async def test_options_keep_the_old_tax_notes_of_existing_installations(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    assert entry.data.get("tax_note_shop") is None
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert "§ 19 UStG" in result["data"]["tax_note_shop"] and "§ 4 Nr. 21" in result["data"]["tax_note_booking"]
