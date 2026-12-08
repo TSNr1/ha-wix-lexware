@@ -11,6 +11,7 @@ PENDING = "pending_approval"
 WORKING = "working"
 INVOICED = "invoiced"
 DRAFT = "draft_created"
+DELETED = "draft_deleted"  # der Entwurf wurde in Lexware gelöscht
 ERROR = "error"
 REJECTED = "rejected"
 SKIPPED = "skipped"  # Bestellung liegt vor dem Startdatum und wird bewusst nicht verarbeitet
@@ -22,7 +23,7 @@ PAID_FAILED = "failed"    # Wix hat die Änderung abgelehnt, Fehler steht in pai
 MAIL_WAITING = "waiting"  # versandbereit, wartet auf die Bestätigung in Home Assistant
 MAIL_SENT = "sent"
 MAIL_FAILED = "failed"    # Fehler steht in mail_error
-STATES = (RECEIVED, PENDING, WORKING, INVOICED, DRAFT, ERROR, REJECTED, SKIPPED)
+STATES = (RECEIVED, PENDING, WORKING, INVOICED, DRAFT, DELETED, ERROR, REJECTED, SKIPPED)
 
 
 def _now() -> str:

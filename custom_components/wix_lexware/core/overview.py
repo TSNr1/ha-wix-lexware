@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 from .ledger import (
-    DRAFT, ERROR, INVOICED, MAIL_FAILED, MAIL_SENT, MAIL_WAITING, PAID_DONE, PAID_FAILED, PAID_WAITING, PENDING, REJECTED,
+    DELETED, DRAFT, ERROR, INVOICED, MAIL_FAILED, MAIL_SENT, MAIL_WAITING, PAID_DONE, PAID_FAILED, PAID_WAITING, PENDING, REJECTED,
     SKIPPED, Entry,
 )
 
 STATE_LABELS = {
     "received": "Eingegangen", PENDING: "Wartet auf Freigabe", "working": "In Arbeit", INVOICED: "Rechnung fertig",
-    DRAFT: "Entwurf in Lexware", ERROR: "Fehler", REJECTED: "Abgelehnt", SKIPPED: "Übersprungen",
+    DRAFT: "Entwurf in Lexware", DELETED: "Entwurf gelöscht", ERROR: "Fehler", REJECTED: "Abgelehnt", SKIPPED: "Übersprungen",
 }
 PAID_LABELS = {PAID_WAITING: "Wartet auf Bestätigung", PAID_DONE: "In Wix bezahlt", PAID_FAILED: "Fehler"}
 MAIL_LABELS = {MAIL_WAITING: "Wartet auf Bestätigung", MAIL_SENT: "Verschickt", MAIL_FAILED: "Fehler"}

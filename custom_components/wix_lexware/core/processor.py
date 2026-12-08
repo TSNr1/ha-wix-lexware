@@ -11,7 +11,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Awaitable, Callable, Protocol
 
-from .ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, WORKING, Entry, Ledger
+from .ledger import DELETED, DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, WORKING, Entry, Ledger
 from .articles import ArticleRef, article_type, new_article
 from .contacts import address_differs, company_name, emails_of, mentions_address, new_contact, norm
 from .lexware import InvoiceSettings, build_invoice
@@ -46,7 +46,7 @@ class Processor:
         test_mode: bool = False,
         test_from: date | None = None,
         test_to: date | None = None,
-        after_invoice: Callable[[Entry], Awaitable[None]] | None = None,
+        after_invoice: Callable[..., Awaitable[None]] | None = None,
     ) -> None:
         self.ledger = ledger
         self.client = client
@@ -252,9 +252,48 @@ class Processor:
 
     async def retry(self, key: str) -> Entry:
         entry = self._entry(key)
-        if entry.state != ERROR:
-            raise ValueError(f"Bestellung {key} ist nicht fehlgeschlagen (Zustand: {entry.state})")
+        if entry.state not in (ERROR, DELETED):
+            raise ValueError(f"Bestellung {key} ist nicht fehlgeschlagen und kein gelöschter Entwurf (Zustand: {entry.state})")
         return await self.process(key)
+
+    async def sync_drafts(self) -> list[str]:
+        """Fragt bei Lexware nach, was aus den Entwürfen geworden ist. Fertiggestellt: Nummer und PDF übernehmen, die Mail
+        wartet dann auf die Bestätigung. Gelöscht: Zustand *Entwurf gelöscht*. Nichts davon legt etwas neu an."""
+        changed: list[str] = []
+        async with self._lock:
+            for entry in list(self.ledger.in_state(DRAFT)):
+                if entry.test or not entry.invoice_id:
+                    continue
+                try:
+                    invoice = await self.client.get_invoice(entry.invoice_id)
+                except Exception as err:  # noqa: BLE001 - Lexware nicht erreichbar: beim nächsten Mal wieder
+                    if getattr(err, "status", None) == 404:
+                        entry.invoice_id, entry.invoice_number, entry.pdf_path = "", "", ""
+                        entry.set(DELETED)
+                        await self._persist()
+                        changed.append(entry.key)
+                    else:
+                        _LOGGER.warning("Entwurf zu %s bei Lexware nicht abrufbar: %s", entry.key, err)
+                    continue
+                status = str(invoice.get("voucherStatus") or "")
+                if not status or status == "draft":
+                    continue
+                try:
+                    pdf = await self.client.get_invoice_pdf(entry.invoice_id)
+                    entry.invoice_number = str(invoice.get("voucherNumber") or "")
+                    entry.pdf_path = await self._save_pdf(entry.invoice_number or entry.invoice_id, pdf)
+                except Exception as err:  # noqa: BLE001 - beim nächsten Abgleich noch einmal
+                    _LOGGER.warning("PDF zum fertigen Entwurf %s nicht abrufbar: %s", entry.key, err)
+                    continue
+                entry.set(INVOICED)
+                await self._persist()
+                changed.append(entry.key)
+                if self._after_invoice is not None:
+                    try:
+                        await self._after_invoice(entry, hold=True)
+                    except Exception as err:  # noqa: BLE001
+                        _LOGGER.warning("Mail zu %s nicht vorbereitet: %s", entry.key, err)
+        return changed
 
     def _entry(self, key: str) -> Entry:
         entry = self.ledger.entries.get(key)

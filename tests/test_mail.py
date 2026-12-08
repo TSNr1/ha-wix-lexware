@@ -84,6 +84,12 @@ class Modes(unittest.TestCase):
         self.assertTrue(e.mail_sent_at)
         self.assertEqual(notes, [])
 
+    def test_hold_makes_even_automatic_mail_wait(self):
+        e = entry()
+        mailer, sent, _ = build(MAIL_AUTO, [e])
+        run(mailer.after_invoice(e, hold=True))
+        self.assertEqual((e.mail_state, sent), (MAIL_WAITING, []))
+
     def test_approve_waits_then_sends_on_confirmation(self):
         e = entry()
         mailer, sent, notes = build(MAIL_APPROVE, [e])

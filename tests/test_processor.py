@@ -4,7 +4,7 @@ import corepath  # noqa: F401
 from datetime import date
 
 from core.articles import ArticleRef
-from core.ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, Ledger
+from core.ledger import DELETED, DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, Ledger
 from core.lexware import InvoiceSettings
 from core.models import parse_order
 from core.processor import MODE_APPROVE, MODE_AUTO, Processor
@@ -598,3 +598,77 @@ class Customers(unittest.IsolatedAsyncioTestCase):
         await s.processor.process(entry.key)
         again = Ledger(s.ledger.dump()).entries[entry.key]
         self.assertEqual((again.contact_id, again.draft_only), ("", True))
+
+
+class StatusError(Exception):
+    def __init__(self, status):
+        super().__init__(f"Lexware meldet Fehler {status}")
+        self.status = status
+
+
+class DraftSync(unittest.IsolatedAsyncioTestCase):
+    async def _draft(self, mode=MODE_AUTO):
+        s = Setup(mode)
+        s.mail_calls = []
+
+        async def after(entry, hold=False):
+            s.mail_calls.append((entry.key, hold))
+
+        s.processor._after_invoice = None
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        entry.draft_only = True
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, DRAFT)
+        s.processor._after_invoice = after
+        return s, entry
+
+    async def test_draft_finished_by_hand_becomes_an_invoice_and_its_mail_is_held(self):
+        s, entry = await self._draft()
+
+        async def get_invoice(invoice_id):
+            return {"voucherNumber": "RE0042", "voucherStatus": "open"}
+        s.client.get_invoice = get_invoice
+        self.assertEqual(await s.processor.sync_drafts(), [entry.key])
+        self.assertEqual((entry.state, entry.invoice_number), (INVOICED, "RE0042"))
+        self.assertEqual(s.saved[-1][0], "RE0042")
+        self.assertEqual(s.mail_calls, [(entry.key, True)])
+
+    async def test_draft_that_is_still_a_draft_stays_untouched(self):
+        s, entry = await self._draft()
+
+        async def get_invoice(invoice_id):
+            return {"voucherStatus": "draft"}
+        s.client.get_invoice = get_invoice
+        self.assertEqual(await s.processor.sync_drafts(), [])
+        self.assertEqual((entry.state, s.mail_calls), (DRAFT, []))
+
+    async def test_deleted_draft_gets_its_own_state_and_can_be_retried(self):
+        s, entry = await self._draft()
+
+        async def get_invoice(invoice_id):
+            raise StatusError(404)
+        s.client.get_invoice = get_invoice
+        self.assertEqual(await s.processor.sync_drafts(), [entry.key])
+        self.assertEqual((entry.state, entry.invoice_id), (DELETED, ""))
+        s.processor._after_invoice = None
+
+        async def get_invoice_ok(invoice_id):
+            return {"voucherNumber": "RE0001"}
+        s.client.get_invoice = get_invoice_ok
+        await s.processor.retry(entry.key)
+        self.assertEqual(len(s.client.created), 2)  # ein neuer Entwurf, weil der alte weg ist
+
+    async def test_lexware_trouble_changes_nothing(self):
+        s, entry = await self._draft()
+
+        async def get_invoice(invoice_id):
+            raise StatusError(500)
+        s.client.get_invoice = get_invoice
+        self.assertEqual(await s.processor.sync_drafts(), [])
+        self.assertEqual(entry.state, DRAFT)
+
+    async def test_test_drafts_are_ignored(self):
+        s = Setup(MODE_AUTO, test_mode=True)
+        entry, _ = await s.receive(SHOP_PAYPAL)
+        await s.processor.process(entry.key)
+        self.assertEqual(await s.processor.sync_drafts(), [])
