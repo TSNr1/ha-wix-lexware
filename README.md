@@ -35,6 +35,7 @@ Jede Rechnung gehört zu einem Kunden in Lexware Office. Die Integration sucht i
 Auf der Geräteseite *Wix → Lexware* gibt es:
 
 - **Zwei Buttons**, *Ticket-Bestellungen abrufen* und *Shop-Bestellungen abrufen*. Ein Klick holt die Bestellungen sofort, auch wenn der automatische Abruf aus ist. Danach erscheint eine Meldung mit der Zahl der neuen Bestellungen.
+- **Den Schalter *Rechnungsmails automatisch verschicken*.** An: Jede fertige Rechnung geht gleich per Mail an den Kunden. Aus: Die Mails warten auf den Button *Rechnungsmails verschicken*. Der Schalter wirkt sofort und bleibt nach einem Neustart erhalten. Ändert man die Einstellung *Rechnungsmail* in den Optionen, gilt wieder diese. Bei *keine Mail* lässt er sich nicht einschalten.
 - **Den Schalter *Automatisch abrufen*** (nach der Einrichtung aus). Ist er an, holt die Integration Tickets und Shop im eingestellten Abstand selbst (Einstellung *Abstand des automatischen Abrufs*, Vorgabe 5 Stunden, mindestens 5 Minuten) und beim Einschalten sofort einmal. Der Schalter bleibt nach einem Neustart erhalten. Fällt ein Abruf aus, kommt eine Meldung, und der nächste läuft normal weiter.
 - **Den Sensor *Letzter Abruf*** mit dem Zeitpunkt des letzten erfolgreichen Abrufs.
 

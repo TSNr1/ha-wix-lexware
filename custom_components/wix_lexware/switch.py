@@ -1,4 +1,4 @@
-"""Schalter: *Testmodus* (nur Entwürfe in Lexware) und *Automatisch abrufen* (Bestellungen aus Wix holen)."""
+"""Schalter: *Testmodus* (nur Entwürfe in Lexware) und *Automatisch abrufen* (Bestellungen aus Wix holen) und *Rechnungsmails automatisch verschicken*."""
 from __future__ import annotations
 
 from typing import Any
@@ -11,11 +11,13 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, SIGNAL_UPDATE
+from .core.mail import MAIL_AUTO
 from .manager import WixLexwareManager
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    async_add_entities([TestModeSwitch(entry.runtime_data, entry), AutoFetchSwitch(entry.runtime_data, entry)])
+    async_add_entities([TestModeSwitch(entry.runtime_data, entry), AutoFetchSwitch(entry.runtime_data, entry),
+                        AutoMailSwitch(entry.runtime_data, entry)])
 
 
 class TestModeSwitch(SwitchEntity):
@@ -66,3 +68,24 @@ class AutoFetchSwitch(TestModeSwitch):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._manager.async_set_auto_fetch(False)
+
+
+class AutoMailSwitch(TestModeSwitch):
+    """An: Rechnungsmails gehen gleich nach dem Fertigstellen raus. Aus: sie warten auf den Button *Rechnungsmails verschicken*.
+    Bei der Einstellung *keine Mail* lässt sich der Schalter nicht einschalten."""
+    __test__ = False
+    _attr_translation_key = "auto_mail"
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        super().__init__(manager, entry)
+        self._attr_unique_id = f"{entry.entry_id}_auto_mail"
+
+    @property
+    def is_on(self) -> bool:
+        return self._manager.mail_mode == MAIL_AUTO
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._manager.async_set_mail_auto(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._manager.async_set_mail_auto(False)

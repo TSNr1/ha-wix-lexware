@@ -227,6 +227,9 @@
       },
       "auto_fetch": {
         "name": "Fetch automatically"
+      },
+      "auto_mail": {
+        "name": "Send invoice mails automatically"
       }
     },
     "button": {

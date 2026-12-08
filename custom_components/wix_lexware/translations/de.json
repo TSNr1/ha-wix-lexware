@@ -227,6 +227,9 @@
       },
       "auto_fetch": {
         "name": "Automatisch abrufen"
+      },
+      "auto_mail": {
+        "name": "Rechnungsmails automatisch verschicken"
       }
     },
     "button": {
