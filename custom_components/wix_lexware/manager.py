@@ -238,6 +238,8 @@ class WixLexwareManager:
 
     async def async_sync_payments(self, voucher_id: str = "") -> list[str]:
         """Prüft bei Lexware, welche Rechnungen bezahlt sind, und gibt sie an Wix weiter (Modus beachtet)."""
+        if self.processor is not None and not voucher_id:
+            await self.processor.sync_drafts()  # was aus den Entwürfen in Lexware geworden ist
         if self.payments is None:
             return []
         return await self.payments.check(voucher_id)

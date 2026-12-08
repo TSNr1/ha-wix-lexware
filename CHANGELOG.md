@@ -2,6 +2,15 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.13.4] - 2026-12-08
+
+Die Integration merkt jetzt, was in Lexware aus einem Entwurf geworden ist.
+
+### Neu
+- **Fertiggestellte Entwürfe:** Stellst du einen Entwurf in Lexware von Hand fertig, übernimmt die Integration beim nächsten Abgleich Rechnungsnummer und PDF. Der Eintrag springt von *Entwurf in Lexware* auf *Rechnung fertig* und verschwindet aus *Zu prüfen*. Die Mail dazu wartet immer auf die Bestätigung, auch wenn der Schalter *Rechnungsmails automatisch verschicken* an ist, denn du hast die Rechnung vielleicht schon selbst aus Lexware verschickt.
+- **Gelöschte Entwürfe:** Löschst du einen Entwurf in Lexware, steht die Bestellung auf *Entwurf gelöscht* und taucht nicht mehr in *Zu prüfen* auf. Es wird nichts von selbst neu angelegt. Soll doch eine Rechnung entstehen, löst du den Dienst `wix_lexware.retry_order` für die Bestellung aus, der jetzt auch bei diesem Zustand funktioniert.
+- Der Abgleich läuft bei jedem automatischen Abruf, beim Knopf *Zahlungen abgleichen* und beim Dienst `sync_payments`. Testentwürfe bleiben außen vor. Ist Lexware nicht erreichbar, ändert sich nichts.
+
 ## [0.13.3] - 2026-12-08
 
 Neuer Schalter, mit dem du den automatischen Mailversand der Rechnungen an- und ausschaltest.

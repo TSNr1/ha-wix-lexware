@@ -211,16 +211,18 @@ class Mailer:
                 _LOGGER.warning("Angaben zur Rechnung %s bei Lexware nicht abrufbar: %s", entry.key, err)
         return details.address or wix_address(entry), placeholders(entry, details, self.settings.company)
 
-    async def after_invoice(self, entry: Entry) -> None:
+    async def after_invoice(self, entry: Entry, hold: bool = False) -> None:
         """Wird aufgerufen, wenn eine Rechnung fertig ist. Je nach Modus passiert nichts, es wartet auf die
-        Bestätigung, oder die Mail geht gleich raus. Eine Rechnung wird dabei höchstens einmal angefasst."""
+        Bestätigung, oder die Mail geht gleich raus. Eine Rechnung wird dabei höchstens einmal angefasst.
+        Mit `hold` wartet die Mail immer auf die Bestätigung, auch im automatischen Modus (Rechnung von Hand fertiggestellt,
+        möglicherweise schon aus Lexware verschickt)."""
         if self.mode not in (MAIL_APPROVE, MAIL_AUTO) or entry.mail_state:
             return
         address, values = await self.prepare(entry)
         reason = why_not(entry, address)
         if reason:
             await self._fail(entry, reason)
-        elif self.mode == MAIL_AUTO:
+        elif self.mode == MAIL_AUTO and not hold:
             await self._deliver(entry, address, values)
         else:
             entry.mail_state = MAIL_WAITING

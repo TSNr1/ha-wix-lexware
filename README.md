@@ -49,6 +49,7 @@ Den Zeitraum bestimmt die Integration selbst. Im Testmodus gilt der Testzeitraum
 - **Zahlart:** `payPal` wird zu PayPal, `offline` zu Vorkasse, jede andere bezahlte Art zu Stripe.
 - **Leistungsdatum** ist der erste Tag der Veranstaltung. Die Position nennt Veranstaltung, Tickettyp und den ganzen Zeitraum.
 - **Rechnungsadresse:** Eine eindeutig erkannte abweichende Adresse aus dem Freitextfeld (auch mit einer Überschriftenzeile wie „Rechnungsadresse“ oder „Rechnung bitte an“) ersetzt die Adresse aus dem Formular. Steht dort nur ein Hinweis ohne Postleitzahl, gilt die Adresse aus dem Formular und der Hinweis kommt in die Anmerkung. Ist die Angabe nicht eindeutig, entsteht nur ein Entwurf, den du in Lexware prüfst und selbst fertigstellst.
+- **Was aus Entwürfen wird:** Stellst du einen Entwurf in Lexware fertig, übernimmt die Integration beim nächsten Abgleich (Abruf, Knopf *Zahlungen abgleichen*) Nummer und PDF, die Mail wartet dann immer auf deine Bestätigung. Löschst du ihn, steht die Bestellung auf *Entwurf gelöscht*, und es wird nichts neu angelegt; mit `retry_order` stößt du eine neue Rechnung an.
 - **Weitere Gründe für einen Entwurf:** Termin der Veranstaltung nicht ermittelbar, Adresse im Formular fehlt, Wix weist Steuer aus, Zahlart und Status passen nicht zusammen.
 
 ## Zahlung von Lexware nach Wix
@@ -166,7 +167,7 @@ Auf jeder Rechnung steht als Schlusstext ein Hinweis passend zum Bereich. Vorgab
 | `wix_lexware.reject_order` | lehnt eine wartende Bestellung ab, es entsteht nichts |
 | `wix_lexware.send_invoice_mail` | schickt die fertige Rechnung als PDF per Mail an den Kunden (Bestätigung, Wiederholung nach Fehler, erneuter Versand) |
 | `wix_lexware.show_lexware_invoice` | zeigt als Antwort, was Lexware zur Rechnung und zum Kunden der Bestellung liefert (nur lesend, zur Fehlersuche) |
-| `wix_lexware.retry_order` | macht bei einer fehlgeschlagenen Bestellung dort weiter, wo es gehakt hat; eine schon angelegte Rechnung wird nicht doppelt erstellt |
+| `wix_lexware.retry_order` | macht bei einer fehlgeschlagenen Bestellung (oder einem in Lexware gelöschten Entwurf) dort weiter, wo es gehakt hat; eine schon angelegte Rechnung wird nicht doppelt erstellt |
 
 Alle drei erwarten den Bestellschlüssel (`order`), zum Beispiel `shop:10001`. Die Schlüssel stehen in den Attributen der Sensoren *Bestellungen zur Freigabe* und *Fehlgeschlagene Bestellungen*. Dazu gibt es den Sensor *Letzte Rechnung* mit der Rechnungsnummer.
 
