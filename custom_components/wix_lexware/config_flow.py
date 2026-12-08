@@ -75,8 +75,8 @@ def _fields(step: str, hass: HomeAssistant) -> dict[Any, Any]:
         f[vol.Required(CONF_PAYMENT_DAYS, default=DEFAULT_PAYMENT_DAYS)] = _number(1, 90)
         f[vol.Required(CONF_VATFREE, default=True)] = selector.BooleanSelector()
         f[vol.Required(CONF_SYNC_PRICES, default=False)] = selector.BooleanSelector()
-        for key, default in TAX_NOTES.values():
-            f[vol.Optional(key, default=default)] = _text()
+        for key, _default in TAX_NOTES.values():  # keine Vorgabe: den Hinweis legt der Nutzer mit seinem Steuerberater fest
+            f[vol.Optional(key)] = _text()
         f[vol.Optional(CONF_CLOSING_TEXT, default="")] = _text(multiline=True)
     elif step == "mail":
         f[vol.Optional(CONF_SMTP_HOST)] = _text()
@@ -165,6 +165,9 @@ def _clean(step: str, user_input: dict[str, Any]) -> dict[str, Any]:
             value = value.strip()
         if value not in (None, ""):
             out[key] = value
+    if step == "invoice":  # leer gespeichert, damit der alte Standardtext nicht wieder einspringt
+        for key, _default in TAX_NOTES.values():
+            out.setdefault(key, "")
     return out
 
 
@@ -298,6 +301,8 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
         if self._values is None:
             merged = {**self.config_entry.data, **self.config_entry.options}
             self._values = {k: v for k, v in merged.items() if k not in _NOT_OPTIONS}
+            for key, default in TAX_NOTES.values():  # ältere Installationen: der bisher geltende Text bleibt sichtbar und erhalten
+                self._values.setdefault(key, default)
         return self._values
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

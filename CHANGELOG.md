@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.15.1] - 2026-12-08
+
+Die Steuerhinweise sind bei der Einrichtung nicht mehr vorbelegt.
+
+### Geändert
+- **Keine Textvorgaben für Steuerhinweise:** Die Felder *Steuerhinweis für Buchungen, Events und Shop-Käufe* sind bei der Einrichtung leer. Welcher Hinweis auf die Rechnung gehört, legst du mit deinem Steuerberater fest. Ein leeres Feld bedeutet: kein Hinweis auf der Rechnung, und der frühere Standardtext springt nicht wieder ein.
+- **Bestehende Installationen:** Hier ändert sich nichts. Die bisher geltenden Texte stehen weiter in den Feldern und bleiben auf den Rechnungen, bis du sie selbst änderst oder leerst.
+
 ## [0.15.0] - 2026-12-09
 
 Einrichtung und Einstellungen sind jetzt übersichtlich in Bereiche geteilt, statt einer Seite mit rund 40 Feldern.
