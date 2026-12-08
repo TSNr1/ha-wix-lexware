@@ -1,11 +1,13 @@
 import asyncio
 import unittest
+
+import corepath  # noqa: F401
 from datetime import date
 from decimal import Decimal
 
-from custom_components.wix_lexware.core.articles import ArticleRef
-from custom_components.wix_lexware.core.inhouse import InhouseSettings, norm
-from custom_components.wix_lexware.core.quotes import (
+from core.articles import ArticleRef
+from core.inhouse import InhouseSettings, norm
+from core.quotes import (
     CREATED, DRAFT, ERROR, MODE_APPROVE, MODE_AUTO, PENDING, SKIPPED, QuoteBook, QuoteConfig, QuoteProcessor, overview_rows)
 
 ARTS = {"h": ArticleRef("h", "SERVICE", "Schulung", net=100.0, tax_rate=0.0, unit="UE"),

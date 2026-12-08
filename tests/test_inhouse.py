@@ -1,9 +1,11 @@
 import unittest
+
+import corepath  # noqa: F401
 from datetime import date
 from decimal import Decimal
 
-from custom_components.wix_lexware.core.articles import ArticleRef
-from custom_components.wix_lexware.core.inhouse import (
+from core.articles import ArticleRef
+from core.inhouse import (
     InhouseSettings, Inquiry, build_quotation, calculate, km_from_response, norm, parse_inquiry)
 
 SETTINGS = InhouseSettings(
