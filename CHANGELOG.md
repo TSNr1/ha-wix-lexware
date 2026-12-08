@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.15.2] - 2026-12-08
+
+Die Spalte *Bezahlt* ist eindeutiger beschriftet.
+
+### Geändert
+- **„Rechnung bezahlt“ statt „In Wix bezahlt“:** Bei Bestellungen mit Vorkasse oder auf Rechnung, die in Lexware bezahlt und an Wix gemeldet wurden, stand bisher *In Wix bezahlt*. Das klang, als hätte der Kunde in Wix bezahlt. Jetzt steht dort *Rechnung bezahlt*. *Bei Bestellung bezahlt* (PayPal, Karte) und *Offen* bleiben unverändert.
+
 ## [0.15.1] - 2026-12-08
 
 Die Steuerhinweise sind bei der Einrichtung nicht mehr vorbelegt.

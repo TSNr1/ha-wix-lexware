@@ -10,7 +10,7 @@ STATE_LABELS = {
     "received": "Eingegangen", PENDING: "Wartet auf Freigabe", "working": "In Arbeit", INVOICED: "Rechnung fertig",
     DRAFT: "Entwurf in Lexware", DELETED: "Entwurf gelöscht", ERROR: "Fehler", REJECTED: "Abgelehnt", SKIPPED: "Übersprungen",
 }
-PAID_LABELS = {PAID_WAITING: "Wartet auf Bestätigung", PAID_DONE: "In Wix bezahlt", PAID_FAILED: "Fehler"}
+PAID_LABELS = {PAID_WAITING: "Wartet auf Bestätigung", PAID_DONE: "Rechnung bezahlt", PAID_FAILED: "Fehler"}
 MAIL_LABELS = {MAIL_WAITING: "Wartet auf Bestätigung", MAIL_SENT: "Verschickt", MAIL_FAILED: "Fehler"}
 SOURCES = {"events": "Tickets", "shop": "Shop", "booking": "Buchung", "bookings": "Buchung"}
 LIMIT = 100
