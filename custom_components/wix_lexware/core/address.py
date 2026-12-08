@@ -15,6 +15,14 @@ ADDRESS = "address"      # eindeutig erkannte abweichende Adresse
 AMBIGUOUS = "ambiguous"  # sieht nach einer Adresse aus, ist aber nicht eindeutig
 
 _LABEL = re.compile(r"^\s*(?:abweichende\w*\s+)?rechnung\w*[^:\n]{0,30}:\s*", re.IGNORECASE)
+# Überschrift in einer eigenen Zeile ("Rechnungsadresse", "Rechnung bitte an", "Bitte Rechnung an folgende Adresse"): nur diese
+# Wörter, und mindestens eines davon nennt die Rechnung oder die Adresse. Alles andere gilt als Empfänger.
+_HEADING_WORDS = re.compile(
+    r"^(?:abweichende[rn]?|rechnung\w*|adress\w*|anschrift\w*|empf(?:ä|ae)nger\w*|bitte|an|auf|f(?:ü|ue)r|die|der|den|meine|"
+    r"unsere|lautet|ist|wie|folgt|folgende[rn]?|folgenderma(?:ß|ss)en|bzw|und|hier|siehe|unten)$", re.IGNORECASE)
+_HEADING_KEY = re.compile(r"rechnung|adress|anschrift", re.IGNORECASE)
+# Einleitung ohne Doppelpunkt vor dem Empfänger in derselben Zeile: "Rechnung bitte an Firma A, ..."
+_INLINE_INTRO = re.compile(r"^\s*(?:bitte\s+)?(?:die\s+)?rechnung\w*\s+(?:bitte\s+)?(?:an|auf|f(?:ü|ue)r)\s+", re.IGNORECASE)
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _CONTACT = re.compile(r"(z\.?\s*hd|zu\s+händen|c/o|attn|e-?mail|@|tel\b|telefon|ust|steuer)", re.IGNORECASE)
 _ZIP = re.compile(r"\b\d{5}\b")
@@ -34,11 +42,31 @@ class Billing:
     reason: str = ""    # bei AMBIGUOUS: warum
 
 
+def _is_heading(line: str) -> bool:
+    words = [w for w in re.split(r"[\s:,;.\-–]+", line.strip()) if w]
+    return bool(words) and len(words) <= 8 and all(_HEADING_WORDS.match(w) for w in words) \
+        and any(_HEADING_KEY.search(w) for w in words)
+
+
+def _strip_intro(text: str) -> str:
+    """Entfernt die Einleitung vor dem Empfänger: "Rechnungsadresse:", eine Überschriftenzeile oder "Rechnung bitte an"."""
+    stripped = _LABEL.sub("", text, count=1).strip()
+    if stripped != text:
+        return stripped
+    lines = text.splitlines()
+    while lines and (not lines[0].strip() or _is_heading(lines[0])):
+        lines.pop(0)
+    stripped = "\n".join(lines).strip()
+    if stripped != text:
+        return stripped
+    return _INLINE_INTRO.sub("", text, count=1).strip()
+
+
 def parse_billing_text(text: str) -> Billing:
     cleaned = (text or "").strip()
     if not cleaned:
         return Billing(NONE)
-    body = _LABEL.sub("", cleaned, count=1).strip()
+    body = _strip_intro(cleaned)
     zips = _ZIP.findall(body)
     if not zips:
         return Billing(NOTE, note=" ".join(cleaned.split()))

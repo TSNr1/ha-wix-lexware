@@ -47,7 +47,7 @@ Den Zeitraum bestimmt die Integration selbst. Im Testmodus gilt der Testzeitraum
 - **Übersprungen** werden stornierte, abgelehnte, nicht abgeschlossene und kostenlose Bestellungen.
 - **Zahlart:** `payPal` wird zu PayPal, `offline` zu Vorkasse, jede andere bezahlte Art zu Stripe.
 - **Leistungsdatum** ist der erste Tag der Veranstaltung. Die Position nennt Veranstaltung, Tickettyp und den ganzen Zeitraum.
-- **Rechnungsadresse:** Eine eindeutig erkannte abweichende Adresse aus dem Freitextfeld ersetzt die Adresse aus dem Formular. Steht dort nur ein Hinweis ohne Postleitzahl, gilt die Adresse aus dem Formular und der Hinweis kommt in die Anmerkung. Ist die Angabe nicht eindeutig, entsteht nur ein Entwurf, den du in Lexware prüfst und selbst fertigstellst.
+- **Rechnungsadresse:** Eine eindeutig erkannte abweichende Adresse aus dem Freitextfeld (auch mit einer Überschriftenzeile wie „Rechnungsadresse“ oder „Rechnung bitte an“) ersetzt die Adresse aus dem Formular. Steht dort nur ein Hinweis ohne Postleitzahl, gilt die Adresse aus dem Formular und der Hinweis kommt in die Anmerkung. Ist die Angabe nicht eindeutig, entsteht nur ein Entwurf, den du in Lexware prüfst und selbst fertigstellst.
 - **Weitere Gründe für einen Entwurf:** Termin der Veranstaltung nicht ermittelbar, Adresse im Formular fehlt, Wix weist Steuer aus, Zahlart und Status passen nicht zusammen.
 
 ## Zahlung von Lexware nach Wix

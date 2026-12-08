@@ -160,6 +160,21 @@ class AddressTests(unittest.TestCase):
     def test_text_after_city_is_ambiguous(self):
         self.assertEqual(parse_billing_text("Rechnung: Firma A, Weg 1, 80331 München, bitte per Post").kind, AMBIGUOUS)
 
+    def test_heading_line_without_colon_is_not_a_recipient(self):
+        expected = (ADDRESS, "Physiotherapie Bewegungsfreiraum", "Vorster Straße 498-502", "41169", "Mönchengladbach")
+        for heading in ("Rechnungsadresse", "Rechnungsadresse:", "Rechnung bitte an", "Bitte Rechnung an folgende Adresse",
+                        "abweichende Rechnungsadresse", "Rechnungsempfänger:"):
+            b = parse_billing_text(f"{heading}\nPhysiotherapie Bewegungsfreiraum\nVorster Straße 498-502\n41169 Mönchengladbach")
+            self.assertEqual((b.kind, b.name, b.street, b.zip, b.city), expected, heading)
+
+    def test_intro_in_the_same_line_without_colon(self):
+        b = parse_billing_text("Rechnung bitte an Firma A, Weg 1, 80331 München")
+        self.assertEqual((b.kind, b.name, b.street), (ADDRESS, "Firma A", "Weg 1"))
+
+    def test_a_company_that_starts_like_a_heading_is_still_a_recipient(self):
+        b = parse_billing_text("Rechnungswesen Müller GmbH\nWeg 1\n80331 München")
+        self.assertEqual((b.kind, b.name), (ADDRESS, "Rechnungswesen Müller GmbH"))
+
     REAL = ("abweichende Rechnungsadresse an:\nPhysio ZWEIPUNKTNULL Fleischmann & Mönnich GbR\nGeibelstr. 29\n50931 Köln\n\n"
             "Rechnung gerne an verwaltung@physio-zweipunktnull.de .\n\nLieben Dank für die weitere Bearbeitung!")
 

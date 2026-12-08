@@ -2,6 +2,15 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.13.1] - 2026-12-08
+
+Eine Überschrift im Feld für die abweichende Rechnungsadresse wird jetzt nicht mehr als Empfänger gezählt.
+
+### Behoben
+- **Überschrift ohne Doppelpunkt:** Steht im Freitextfeld der Anmeldung in der ersten Zeile nur eine Überschrift wie „Rechnungsadresse“, „Rechnung bitte an“ oder „Bitte Rechnung an folgende Adresse“, gilt sie als Einleitung und nicht als zweiter Empfänger. Bisher stufte die Integration solche Angaben als unklar ein, und es entstand nur ein Entwurf, obwohl Firma, Straße, Postleitzahl und Ort eindeutig dastanden. Jetzt wird die Adresse übernommen, der Kunde bei Bedarf in Lexware angelegt und die Rechnung fertig erstellt.
+- **Einleitung in derselben Zeile:** „Rechnung bitte an Firma A, Weg 1, 80331 München“ wird ebenfalls erkannt, auch ohne Doppelpunkt.
+- Ein Firmenname, der wie eine Überschrift beginnt (zum Beispiel „Rechnungswesen Müller GmbH“), bleibt ein Empfänger.
+
 ## [0.13.0] - 2026-12-08
 
 Bei einem vorhandenen Kunden prüft die Integration jetzt, ob die Adresse aus der Bestellung zu seiner Adresse in Lexware passt.
