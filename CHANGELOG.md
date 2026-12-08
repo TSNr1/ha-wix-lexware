@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.14.1] - 2026-12-08
+
+Im mitgelieferten Dashboard fehlte bei der Auswahl *Wartende Zahlung* das Symbol.
+
+### Behoben
+- **Symbol der Auswahl *Wartende Zahlung*:** Das gewählte Symbol gibt es bei Home Assistant nicht, die Kachel blieb ohne Bild. Jetzt steht dort eine Uhr mit Geldschein, wie es zu einer wartenden Zahlung passt.
+
 ## [0.14.0] - 2026-12-08
 
 Die Integration bringt jetzt ihr eigenes Dashboard mit. Du musst keine Karten mehr von Hand bauen und pflegen.

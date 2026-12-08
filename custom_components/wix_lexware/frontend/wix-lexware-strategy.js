@@ -155,7 +155,7 @@ export const buildViews = (hass) => {
     ...pressTile(find("button", "send_selected_mail"), "Diese Mail verschicken", "mdi:email-fast",
       "Nur die gewählte Rechnungsmail jetzt an den Kunden verschicken?"),
     heading("Einzelne Zahlung", "mdi:cash-fast", true),
-    ...selectTile(find("select", "waiting_payment"), "Wartende Zahlung", "mdi:cash-search"),
+    ...selectTile(find("select", "waiting_payment"), "Wartende Zahlung", "mdi:cash-clock"),
     ...pressTile(find("button", "confirm_selected_payment"), "Diese Zahlung an Wix melden", "mdi:cash-check",
       "Die gewählte Bestellung in Wix als bezahlt markieren?"),
     ...pressTile(find("button", "confirm_all_payments"), "Alle Zahlungen an Wix melden", "mdi:cash-multiple",
