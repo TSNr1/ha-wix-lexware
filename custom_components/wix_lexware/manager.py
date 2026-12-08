@@ -34,6 +34,7 @@ from .const import (
 )
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
+from .core.contacts import primary_email
 from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MailSettings, Mailer
 from .core.paid import PAID_APPROVE, PAID_OFF, PaymentSync
 from .core.models import OrderError, parse_order
@@ -117,7 +118,8 @@ class WixLexwareManager:
             MailSettings(
                 sender=str(config.get(CONF_MAIL_FROM) or user), bcc=str(config.get(CONF_MAIL_BCC) or ""),
                 subject=str(config.get(CONF_MAIL_SUBJECT) or DEFAULT_SUBJECT), body=str(config.get(CONF_MAIL_BODY) or DEFAULT_BODY)),
-            self.mail_mode, send=self._smtp_send, read_pdf=self._read_pdf, persist=self._persist, notify=self._notify)
+            self.mail_mode, send=self._smtp_send, read_pdf=self._read_pdf, persist=self._persist, notify=self._notify,
+            lookup=lambda entry: self._lexware_address(client, entry))
         self.processor = Processor(
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
             persist=self._persist, save_pdf=self._save_pdf, notify=self._notify,
@@ -252,6 +254,12 @@ class WixLexwareManager:
 
         await self.hass.async_add_executor_job(write)
         return str(path)
+
+    async def _lexware_address(self, client: LexwareClient, entry: Entry) -> str:
+        """Hauptadresse des Kunden in Lexware, oder leer, wenn der Kunde dort nicht bekannt ist."""
+        if not entry.contact_id:
+            return ""
+        return primary_email(await client.get_contact(entry.contact_id))
 
     async def _read_pdf(self, path: str) -> bytes:
         return await self.hass.async_add_executor_job(Path(path).read_bytes)

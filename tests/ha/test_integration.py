@@ -828,3 +828,37 @@ async def test_invoice_mail_refuses_test_orders_and_unknown_orders(hass, aioclie
     for key in ("events:A-1", "events:gibt-es-nicht"):
         with pytest.raises(ServiceValidationError):
             await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": key}, blocking=True)
+
+
+async def test_invoice_mail_uses_the_address_of_the_lexware_customer(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["contact_id"] = "c-1"
+    aioclient_mock.get(f"{API}/contacts/c-1", json={"emailAddresses": {"business": ["rechnung@kunde.example"]}})
+    entry = _entry("auto", mail_mode="approve", smtp_host="smtp.example.org", smtp_user="info@fieom.de")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    recipients = []
+
+    class FakeSMTP:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def starttls(self, context=None):
+            pass
+
+        def login(self, user, password):
+            pass
+
+        def send_message(self, message, to_addrs=None):
+            recipients.append((message["To"], to_addrs))
+
+    with patch("custom_components.wix_lexware.manager.smtplib.SMTP", FakeSMTP):
+        await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
+    assert recipients == [("rechnung@kunde.example", ["rechnung@kunde.example"])]
+    assert _stored_entry(hass_storage)["mail_to"] == "rechnung@kunde.example"

@@ -48,11 +48,12 @@ def fill(template: str, **values: str) -> str:
         return template
 
 
-def recipient(entry: Entry) -> str:
+def wix_address(entry: Entry) -> str:
+    """Die Adresse, die beim Abruf aus Wix in der Bestellung stand."""
     return str((entry.order.get("customer") or {}).get("email") or "").strip()
 
 
-def why_not(entry: Entry) -> str:
+def why_not(entry: Entry, address: str) -> str:
     """Grund, warum zu dieser Bestellung keine Mail verschickt werden kann. Leer, wenn es geht."""
     if entry.test:
         return "Testbestellungen werden nie verschickt"
@@ -60,18 +61,18 @@ def why_not(entry: Entry) -> str:
         return "Die Rechnung ist noch nicht fertig"
     if not entry.pdf_path:
         return "Es liegt kein PDF der Rechnung vor"
-    if "@" not in recipient(entry):
+    if "@" not in address:
         return "Es ist keine E-Mail-Adresse des Kunden bekannt"
     return ""
 
 
-def build_message(entry: Entry, settings: MailSettings, pdf: bytes) -> EmailMessage:
+def build_message(entry: Entry, settings: MailSettings, pdf: bytes, address: str) -> EmailMessage:
     number = entry.invoice_number or entry.key
     customer = entry.order.get("customer") or {}
     values = {"number": number, "name": str(customer.get("company") or customer.get("name") or "")}
     message = EmailMessage()
     message["From"] = settings.sender
-    message["To"] = recipient(entry)
+    message["To"] = address
     message["Date"] = formatdate(localtime=True)
     message["Subject"] = " ".join(fill(settings.subject, **values).split())
     message.set_content(fill(settings.body, **values))
@@ -86,6 +87,7 @@ class Mailer:
         read_pdf: Callable[[str], Awaitable[bytes]],
         persist: Callable[[], Awaitable[None]],
         notify: Callable[[str, str], Awaitable[None]],
+        lookup: Callable[[Entry], Awaitable[str]] | None = None,
     ) -> None:
         self.ledger = ledger
         self.settings = settings
@@ -94,23 +96,37 @@ class Mailer:
         self._read_pdf = read_pdf
         self._persist = persist
         self._notify = notify
+        self._lookup = lookup  # Adresse des Kunden in Lexware; leer oder Fehler: es gilt die Adresse aus Wix
+
+    async def address(self, entry: Entry) -> str:
+        """Die Adresse für den Versand: zuerst die Hauptadresse des Kunden in Lexware, sonst die aus Wix."""
+        if self._lookup is not None:
+            try:
+                found = await self._lookup(entry)
+            except Exception as err:  # noqa: BLE001 - Lexware nicht erreichbar: mit der Wix-Adresse weitermachen
+                _LOGGER.warning("Adresse des Kunden in Lexware nicht abrufbar (%s): %s", entry.key, err)
+                found = ""
+            if found:
+                return found
+        return wix_address(entry)
 
     async def after_invoice(self, entry: Entry) -> None:
         """Wird aufgerufen, wenn eine Rechnung fertig ist. Je nach Modus passiert nichts, es wartet auf die
         Bestätigung, oder die Mail geht gleich raus. Eine Rechnung wird dabei höchstens einmal angefasst."""
         if self.mode not in (MAIL_APPROVE, MAIL_AUTO) or entry.mail_state:
             return
-        reason = why_not(entry)
+        address = await self.address(entry)
+        reason = why_not(entry, address)
         if reason:
             await self._fail(entry, reason)
         elif self.mode == MAIL_AUTO:
-            await self._deliver(entry)
+            await self._deliver(entry, address)
         else:
             entry.mail_state = MAIL_WAITING
             await self._persist()
             await self._notify(
                 "Rechnung versandbereit",
-                f"{_who(entry)}, {entry.invoice_number or entry.key}: Die Rechnung kann an {recipient(entry)} gehen. "
+                f"{_who(entry)}, {entry.invoice_number or entry.key}: Die Rechnung kann an {address} gehen. "
                 f"Verschicken mit wix_lexware.send_invoice_mail ({entry.key}).")
 
     async def send(self, key: str) -> Entry:
@@ -118,24 +134,25 @@ class Mailer:
         entry = self.ledger.entries.get(key)
         if entry is None:
             raise KeyError(f"Unbekannte Bestellung: {key}")
-        reason = why_not(entry)
+        address = await self.address(entry)
+        reason = why_not(entry, address)
         if reason:
             raise ValueError(f"Bestellung {key}: {reason}")
-        await self._deliver(entry)
+        await self._deliver(entry, address)
         return entry
 
-    async def _deliver(self, entry: Entry) -> None:
+    async def _deliver(self, entry: Entry, address: str) -> None:
         try:
             pdf = await self._read_pdf(entry.pdf_path)
-            message = build_message(entry, self.settings, pdf)
+            message = build_message(entry, self.settings, pdf, address)
             bcc = [self.settings.bcc] if self.settings.bcc else []
-            await self._send(message, [recipient(entry), *bcc])
+            await self._send(message, [address, *bcc])
         except Exception as err:  # noqa: BLE001 - jeder Fehler wird gemeldet, die Rechnung selbst bleibt unberührt
             _LOGGER.warning("Mail zu %s nicht verschickt: %s", entry.key, err)
             await self._fail(entry, f"{type(err).__name__}: {err}")
             return
         entry.mail_state, entry.mail_error = MAIL_SENT, ""
-        entry.mail_to = recipient(entry)
+        entry.mail_to = address
         entry.mail_sent_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         await self._persist()
 
