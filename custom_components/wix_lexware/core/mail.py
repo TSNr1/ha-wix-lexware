@@ -7,12 +7,13 @@ wird unverändert verschickt. Verschickt werden nur fertige, echte Rechnungen, n
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from email.message import EmailMessage
 from email.utils import formatdate
 from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
+from .models import OrderError, parse_order
 from .ledger import INVOICED, MAIL_FAILED, MAIL_SENT, MAIL_WAITING, Entry, Ledger
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,6 +33,74 @@ class MailSettings:
     bcc: str = ""
     subject: str = DEFAULT_SUBJECT
     body: str = DEFAULT_BODY
+
+
+PLACEHOLDERS = ("number", "name", "first_name", "last_name", "total", "date", "due_date", "order_id", "item",
+                "service_date", "paid")
+UNKNOWN = "siehe Rechnung"
+
+
+@dataclass
+class Details:
+    """Was Lexware zu Rechnung und Kunde liefert. Leere Felder werden aus der Bestellung ergänzt oder bleiben leer."""
+    address: str = ""
+    date: str = ""         # Rechnungsdatum, ISO
+    due_date: str = ""     # Fälligkeit, ISO
+    total: float | None = None
+    pay_text: str = ""     # Zahlungshinweis der Rechnung
+    first_name: str = ""
+    last_name: str = ""
+
+
+def _german_date(value: str) -> str:
+    try:
+        return datetime.fromisoformat(value[:10]).strftime("%d.%m.%Y")
+    except (TypeError, ValueError):
+        return ""
+
+
+def _money(amount: float) -> str:
+    return f"{amount:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
+
+
+def _split_name(name: str) -> tuple[str, str]:
+    parts = name.split()
+    return (" ".join(parts[:-1]), parts[-1]) if len(parts) > 1 else ("", name)
+
+
+def placeholders(entry: Entry, details: Details | None = None) -> dict[str, str]:
+    """Die Werte für Betreff und Text. Lexware ist die Quelle für Datum, Fälligkeit, Betrag und Zahlungshinweis,
+    die Bestellung für den Rest. Was fehlt, steht als \"siehe Rechnung\" oder bleibt leer."""
+    details = details or Details()
+    customer = entry.order.get("customer") or {}
+    values = {name: "" for name in PLACEHOLDERS}
+    values["number"] = entry.invoice_number or entry.key
+    values["name"] = str(customer.get("company") or customer.get("name") or "")
+    first, last = (details.first_name, details.last_name) if (details.first_name or details.last_name) else \
+        _split_name(str(customer.get("name") or ""))
+    values["first_name"], values["last_name"] = first, last
+    values["order_id"] = str(entry.order.get("order_id") or "")
+    paid = (entry.order.get("payment") or {}).get("status") == "paid"
+    total = details.total
+    try:
+        order = parse_order(entry.order)
+    except (OrderError, ValueError, KeyError, TypeError):
+        order = None
+    if order is not None:
+        priced = [i for i in order.items if not i.discount] or list(order.items)
+        if priced:
+            main = max(priced, key=lambda i: i.unit_gross * i.quantity)
+            values["item"] = main.article_title or main.name
+        start, end = order.service_period
+        values["service_date"] = " – ".join(dict.fromkeys(d for d in (_german_date(start), _german_date(end)) if d))
+        if total is None:
+            total = float(sum(i.unit_gross * i.quantity for i in order.items))
+    values["total"] = _money(total) if total is not None else UNKNOWN
+    values["date"] = _german_date(details.date) or UNKNOWN
+    values["due_date"] = _german_date(details.due_date) or UNKNOWN
+    values["paid"] = details.pay_text or ("Der Rechnungsbetrag wurde bereits beglichen." if paid else
+                                          "Bitte überweisen Sie den Rechnungsbetrag zum angegebenen Fälligkeitsdatum.")
+    return values
 
 
 class _Keep(dict):
@@ -66,10 +135,10 @@ def why_not(entry: Entry, address: str) -> str:
     return ""
 
 
-def build_message(entry: Entry, settings: MailSettings, pdf: bytes, address: str) -> EmailMessage:
+def build_message(entry: Entry, settings: MailSettings, pdf: bytes, address: str,
+                  values: dict[str, str] | None = None) -> EmailMessage:
     number = entry.invoice_number or entry.key
-    customer = entry.order.get("customer") or {}
-    values = {"number": number, "name": str(customer.get("company") or customer.get("name") or "")}
+    values = values if values is not None else placeholders(entry)
     message = EmailMessage()
     message["From"] = settings.sender
     message["To"] = address
@@ -87,7 +156,7 @@ class Mailer:
         read_pdf: Callable[[str], Awaitable[bytes]],
         persist: Callable[[], Awaitable[None]],
         notify: Callable[[str, str], Awaitable[None]],
-        lookup: Callable[[Entry], Awaitable[str]] | None = None,
+        lookup: Callable[[Entry], Awaitable[Details]] | None = None,
     ) -> None:
         self.ledger = ledger
         self.settings = settings
@@ -98,29 +167,28 @@ class Mailer:
         self._notify = notify
         self._lookup = lookup  # Adresse des Kunden in Lexware; leer oder Fehler: es gilt die Adresse aus Wix
 
-    async def address(self, entry: Entry) -> str:
-        """Die Adresse für den Versand: zuerst die Hauptadresse des Kunden in Lexware, sonst die aus Wix."""
+    async def prepare(self, entry: Entry) -> tuple[str, dict[str, str]]:
+        """Adresse und Platzhalterwerte für den Versand: zuerst, was Lexware zur Rechnung und zum Kunden meldet,
+        sonst die Angaben aus der Bestellung."""
+        details = Details()
         if self._lookup is not None:
             try:
-                found = await self._lookup(entry)
-            except Exception as err:  # noqa: BLE001 - Lexware nicht erreichbar: mit der Wix-Adresse weitermachen
-                _LOGGER.warning("Adresse des Kunden in Lexware nicht abrufbar (%s): %s", entry.key, err)
-                found = ""
-            if found:
-                return found
-        return wix_address(entry)
+                details = await self._lookup(entry)
+            except Exception as err:  # noqa: BLE001 - Lexware nicht erreichbar: mit den Angaben der Bestellung weitermachen
+                _LOGGER.warning("Angaben zur Rechnung %s bei Lexware nicht abrufbar: %s", entry.key, err)
+        return details.address or wix_address(entry), placeholders(entry, details)
 
     async def after_invoice(self, entry: Entry) -> None:
         """Wird aufgerufen, wenn eine Rechnung fertig ist. Je nach Modus passiert nichts, es wartet auf die
         Bestätigung, oder die Mail geht gleich raus. Eine Rechnung wird dabei höchstens einmal angefasst."""
         if self.mode not in (MAIL_APPROVE, MAIL_AUTO) or entry.mail_state:
             return
-        address = await self.address(entry)
+        address, values = await self.prepare(entry)
         reason = why_not(entry, address)
         if reason:
             await self._fail(entry, reason)
         elif self.mode == MAIL_AUTO:
-            await self._deliver(entry, address)
+            await self._deliver(entry, address, values)
         else:
             entry.mail_state = MAIL_WAITING
             await self._persist()
@@ -134,11 +202,11 @@ class Mailer:
         entry = self.ledger.entries.get(key)
         if entry is None:
             raise KeyError(f"Unbekannte Bestellung: {key}")
-        address = await self.address(entry)
+        address, values = await self.prepare(entry)
         reason = why_not(entry, address)
         if reason:
             raise ValueError(f"Bestellung {key}: {reason}")
-        await self._deliver(entry, address)
+        await self._deliver(entry, address, values)
         return entry
 
     async def send_pending(self) -> dict[str, list[str]]:
@@ -155,10 +223,10 @@ class Mailer:
             result["sent" if done.mail_state == MAIL_SENT else "failed"].append(entry.key)
         return result
 
-    async def _deliver(self, entry: Entry, address: str) -> None:
+    async def _deliver(self, entry: Entry, address: str, values: dict[str, str]) -> None:
         try:
             pdf = await self._read_pdf(entry.pdf_path)
-            message = build_message(entry, self.settings, pdf, address)
+            message = build_message(entry, self.settings, pdf, address, values)
             bcc = [self.settings.bcc] if self.settings.bcc else []
             await self._send(message, [address, *bcc])
         except Exception as err:  # noqa: BLE001 - jeder Fehler wird gemeldet, die Rechnung selbst bleibt unberührt

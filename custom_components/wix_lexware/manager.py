@@ -35,7 +35,7 @@ from .const import (
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
 from .core.contacts import primary_email
-from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MailSettings, Mailer
+from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, Details, MailSettings, Mailer
 from .core.paid import PAID_APPROVE, PAID_OFF, PaymentSync
 from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
@@ -119,7 +119,7 @@ class WixLexwareManager:
                 sender=str(config.get(CONF_MAIL_FROM) or user), bcc=str(config.get(CONF_MAIL_BCC) or ""),
                 subject=str(config.get(CONF_MAIL_SUBJECT) or DEFAULT_SUBJECT), body=str(config.get(CONF_MAIL_BODY) or DEFAULT_BODY)),
             self.mail_mode, send=self._smtp_send, read_pdf=self._read_pdf, persist=self._persist, notify=self._notify,
-            lookup=lambda entry: self._lexware_address(client, entry))
+            lookup=lambda entry: self._lexware_details(client, entry))
         self.processor = Processor(
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
             persist=self._persist, save_pdf=self._save_pdf, notify=self._notify,
@@ -271,11 +271,31 @@ class WixLexwareManager:
         await self.hass.async_add_executor_job(write)
         return str(path)
 
-    async def _lexware_address(self, client: LexwareClient, entry: Entry) -> str:
-        """Hauptadresse des Kunden in Lexware, oder leer, wenn der Kunde dort nicht bekannt ist."""
-        if not entry.contact_id:
-            return ""
-        return primary_email(await client.get_contact(entry.contact_id))
+    async def _lexware_details(self, client: LexwareClient, entry: Entry) -> Details:
+        """Rechnung und Kunde der Bestellung bei Lexware: Adresse, Datum, Fälligkeit, Betrag, Zahlungshinweis, Name."""
+        details = Details()
+        try:
+            invoice = await client.get_invoice(entry.invoice_id) if entry.invoice_id else {}
+        except LexwareError as err:  # was fehlt, ergänzt die Integration aus der Bestellung
+            _LOGGER.warning("Rechnung %s bei Lexware nicht abrufbar: %s", entry.key, err)
+            invoice = {}
+        if invoice:
+            details.date = str(invoice.get("voucherDate") or "")
+            details.due_date = str(invoice.get("dueDate") or "")
+            gross = (invoice.get("totalPrice") or {}).get("totalGrossAmount")
+            details.total = float(gross) if gross is not None else None
+            details.pay_text = str((invoice.get("paymentConditions") or {}).get("paymentTermLabel") or "").strip()
+        try:
+            contact = await client.get_contact(entry.contact_id) if entry.contact_id else {}
+        except LexwareError as err:
+            _LOGGER.warning("Kunde zu %s bei Lexware nicht abrufbar: %s", entry.key, err)
+            contact = {}
+        if contact:
+            details.address = primary_email(contact)
+            person = contact.get("person") or {}
+            details.first_name = str(person.get("firstName") or "")
+            details.last_name = str(person.get("lastName") or "")
+        return details
 
     async def _read_pdf(self, path: str) -> bytes:
         return await self.hass.async_add_executor_job(Path(path).read_bytes)

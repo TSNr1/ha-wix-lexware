@@ -2,6 +2,16 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.10.0] - 2026-12-08
+
+Betreff und Text der Rechnungsmail kennen jetzt neun weitere Platzhalter.
+
+### Neu
+- **Neue Platzhalter** für Betreff und Text der Rechnungsmail, jeweils in geschweiften Klammern: `{total}` (Rechnungsbetrag), `{date}` (Rechnungsdatum), `{due_date}` (Fälligkeit), `{order_id}` (Bestellnummer in Wix), `{item}` (Hauptleistung, also die teuerste Position), `{service_date}` (Leistungsdatum oder Zeitraum, bei Tickets die Veranstaltungstage), `{paid}` (Zahlungshinweis), `{first_name}` und `{last_name}`. Dazu bleiben `{number}` und `{name}`.
+- **Woher die Werte kommen:** Datum, Fälligkeit, Betrag und der Zahlungshinweis stammen aus der Rechnung bei Lexware, der Zahlungshinweis ist derselbe Satz wie auf der Rechnung (zum Beispiel „Der Rechnungsbetrag wurde bereits per PayPal beglichen.“). Vor- und Nachname kommen aus dem Lexware-Kunden, sonst aus dem Namen der Bestellung. Die übrigen Werte stammen aus der Bestellung.
+- **Wenn Lexware nicht antwortet:** Der Betrag wird dann aus der Bestellung berechnet, `{date}` und `{due_date}` zeigen „siehe Rechnung“, und `{paid}` nutzt einen allgemeinen Satz für bezahlt oder offen.
+- Die Hilfetexte in den Einstellungen listen alle Platzhalter auf.
+
 ## [0.9.3] - 2026-12-08
 
 Wartende Rechnungsmails verschickst du jetzt mit einem Button, ohne das Aktionen-Werkzeug.
