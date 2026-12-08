@@ -2,6 +2,26 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.15.0] - 2026-12-09
+
+Einrichtung und Einstellungen sind jetzt übersichtlich in Bereiche geteilt, statt einer Seite mit rund 40 Feldern.
+
+### Neu
+- **Assistent bei der Einrichtung:** Verbindungen, Ablauf, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard, zum Schluss die Webhook-Adresse. Die Mailseite erscheint nur, wenn die Rechnungsmail nicht auf *Aus* steht, die Seite für das Handy nur, wenn die Companion-App ein Handy meldet. Jede Seite hat Vorgaben und lässt sich einfach bestätigen.
+- **Einstellungen als Menü:** *Optionen* zeigt eine Liste mit den Bereichen Verbindungen, Abläufe, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard, Testmodus, Aufräumen und Webhook. Du öffnest einen Bereich, änderst etwas und kommst zurück ins Menü. Gespeichert wird erst mit *Fertig – Einstellungen speichern*; wer den Dialog vorher schließt, verwirft die Änderungen. Die Seite *Rechnungsmail* fehlt im Menü, solange die Rechnungsmail auf *Aus* steht.
+- **Webhook-Adresse in den Einstellungen:** Adresse und Geheimnis stehen jetzt in einem eigenen Bereich und nicht mehr am Anfang einer langen Seite.
+- **Mailkonto wird geprüft:** Beim Speichern der Seite *Rechnungsmail* meldet sich die Integration einmal beim Mailserver an, ohne etwas zu verschicken. Scheitert das, steht der Grund da (zum Beispiel *Anmeldung abgelehnt*, bei Google ein App-Passwort nötig). Mit dem Schalter *Mailkonto beim Speichern prüfen* lässt sich das abschalten.
+- **Eingaben werden geprüft:** Für den Mailversand sind Server, Benutzer und Passwort nötig. Absender und Blindkopie müssen Mailadressen sein. Port 465 mit STARTTLS oder Port 587 mit SSL/TLS wird gemeldet, bevor es beim Versand scheitert.
+
+### Geändert
+- **Hilfetexte aufgeräumt:** Die lange Platzhalter-Liste steht einmal oben auf der Seite *Rechnungsmail* statt doppelt unter Betreff und Text. Bei den Firmendaten steht ein Hinweis statt sieben ähnlicher Zeilen.
+- **Der Testzeitraum** liegt im eigenen Bereich *Testmodus*, der Aufbewahrungszeitraum der PDF-Kopien im Bereich *Aufräumen*.
+- **Leere Felder bleiben leer:** Ein Feld, das du in den Einstellungen leerst (zum Beispiel den Wix-Schlüssel), ersetzt jetzt auch den Wert aus der Einrichtung. Bisher kam der alte Wert zurück.
+
+### Hinweise
+- Alle bisherigen Einstellungen bleiben unverändert erhalten, du musst nichts neu einrichten. Entitäten, Dashboard und Dienste ändern sich nicht.
+- Der Lexware-Schlüssel lässt sich weiterhin nur bei der Einrichtung eintragen.
+
 ## [0.14.2] - 2026-12-08
 
 Rechnungen tragen jetzt das Datum, an dem sie entstehen, nicht mehr das Bestelldatum aus Wix.

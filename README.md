@@ -122,8 +122,18 @@ Die Integration holt **nichts selbst aus Wix ab**. Sie bearbeitet nur, was Wix i
 
 1. In Lexware Office unter *Weitere Apps → Öffentliche API* einen API-Schlüssel anlegen.
 2. Den Ordner `custom_components/wix_lexware` nach `config/custom_components/` kopieren (oder per HACS als eigenes Repository hinzufügen, sobald das Repo öffentlich ist) und Home Assistant neu starten.
-3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Wix → Lexware.* API-Schlüssel eintragen, Startdatum prüfen und den Ablauf wählen. Danach ist der Testmodus an, es entstehen also zunächst nur Entwürfe.
-4. Im letzten Schritt zeigt die Integration die **Webhook-Adresse** und das **Geheimnis**. Beide stehen später auch unter *Optionen*.
+3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Wix → Lexware.* Der Assistent führt Seite für Seite durch die Einrichtung:
+   1. **Verbindungen:** Lexware-Schlüssel, optional Wix-Schlüssel, Startdatum.
+   2. **Ablauf:** Freigabe, Zahlung an Wix melden, Rechnungsmail, Abstand des Abrufs.
+   3. **Rechnung:** Zahlungsziel, Steuer, Steuerhinweise, Dankestext.
+   4. **Rechnungsmail:** Mailkonto, Betreff und Text. Diese Seite fehlt, wenn die Rechnungsmail auf *Aus* steht. Beim Speichern meldet sich die Integration einmal beim Mailserver an (ohne etwas zu verschicken) und zeigt, woran es hakt. Das lässt sich pro Speichern abschalten.
+   5. **Firmendaten:** für Mailtext und Signatur, alles freiwillig.
+   6. **Meldungen und Dashboard:** Handy für Meldungen und die Seite, die das Antippen öffnet (nur mit der Companion-App).
+   7. **Webhook:** Adresse und Geheimnis für Wix.
+   Danach ist der Testmodus an, es entstehen also zunächst nur Entwürfe.
+4. Die **Webhook-Adresse** und das **Geheimnis** stehen später unter *Optionen → Webhook-Adresse für Wix*.
+
+**Einstellungen später:** *Optionen* zeigt ein Menü mit Bereichen (Verbindungen, Abläufe, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard, Testmodus, Aufräumen, Webhook). Du öffnest einen Bereich, änderst etwas und kommst zurück ins Menü. **Gespeichert wird erst mit *Fertig – Einstellungen speichern*.**
 
 Damit Wix die Adresse erreicht, muss Home Assistant von außen erreichbar sein, zum Beispiel über Home Assistant Cloud oder einen Tunnel. Das Geheimnis wird im Header `X-Webhook-Secret` mitgeschickt; ohne es antwortet die Integration mit 401.
 

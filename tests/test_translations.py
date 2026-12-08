@@ -30,7 +30,7 @@ class Translations(unittest.TestCase):
     def test_webhook_texts_carry_both_placeholders(self):
         for lang in ("de", "en"):
             data = json.loads((T / f"{lang}.json").read_text(encoding="utf-8"))
-            for text in (data["config"]["step"]["webhook"]["description"], data["options"]["step"]["init"]["description"]):
+            for text in (data["config"]["step"]["webhook"]["description"], data["options"]["step"]["webhook"]["description"]):
                 self.assertIn("{url}", text)
                 self.assertIn("{secret}", text)
 

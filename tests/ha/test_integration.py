@@ -80,24 +80,38 @@ def _no_throttle(monkeypatch):
     monkeypatch.setattr("custom_components.wix_lexware.lexware_client.MIN_INTERVAL", 0)
 
 
-async def test_config_flow_checks_key_and_shows_webhook(hass, aioclient_mock):
+async def _finish_setup(hass, result, **answers):
+    """Geht die weiteren Seiten der Einrichtung durch: ohne Angabe mit den Vorgaben, Mailversand aus."""
+    answers.setdefault("workflow", {"mail_mode": "off"})
+    while result["type"] == "form":
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], answers.get(result["step_id"], {}))
+    return result
+
+
+async def test_config_flow_checks_key_and_walks_through_the_pages(hass, aioclient_mock):
     aioclient_mock.get(f"{API}/profile", status=401)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    form = {"api_key": "falsch", "start_date": "2026-12-08", "mode": "approve", "payment_term_days": 14,
-            "vatfree_when_zero": False}
+    form = {"api_key": "falsch", "start_date": "2026-12-08"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], form)
     assert result["errors"] == {"base": "invalid_auth"}
 
     aioclient_mock.clear_requests()
     aioclient_mock.get(f"{API}/profile", json={"companyName": "FIEOM"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {**form, "api_key": "richtig"})
+    assert result["step_id"] == "workflow"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"mode": "auto", "mail_mode": "off"})
+    assert result["step_id"] == "invoice"  # keine Mailseite, wenn der Mailversand aus ist
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"payment_term_days": 10})
+    assert result["step_id"] == "company"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"company_name": "FIEOM"})
     assert result["step_id"] == "webhook"
     assert len(result["description_placeholders"]["secret"]) >= 32
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
-    assert result["data"]["api_key"] == "richtig"
-    assert result["data"]["start_date"] == "2026-12-08"
-    assert result["data"]["webhook_id"] and result["data"]["secret"]
+    data = result["data"]
+    assert (data["api_key"], data["start_date"], data["mode"], data["payment_term_days"], data["company_name"]) == (
+        "richtig", "2026-12-08", "auto", 10, "FIEOM")
+    assert data["webhook_id"] and data["secret"]
 
 
 async def test_start_date_defaults_to_today(hass, aioclient_mock):
@@ -105,10 +119,53 @@ async def test_start_date_defaults_to_today(hass, aioclient_mock):
 
     aioclient_mock.get(f"{API}/profile", json={})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": False})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"api_key": "k"})
+    result = await _finish_setup(hass, result)
     assert result["data"]["start_date"] == dt_util.now().date().isoformat()
+
+
+async def test_mail_page_checks_the_account_before_it_is_saved(hass, aioclient_mock, monkeypatch):
+    aioclient_mock.get(f"{API}/profile", json={})
+    answers = []
+
+    def fake(host, port, security, user, password):
+        answers.append((host, port, security, user, password))
+        return ("smtp_auth", "Fehler 535") if password == "falsch" else None
+
+    monkeypatch.setattr("custom_components.wix_lexware.config_flow.check_smtp", fake)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"api_key": "k"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"mail_mode": "approve"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "mail"
+    mail = {"smtp_host": "smtp.example.org", "smtp_user": "info@example.org", "smtp_password": "falsch"}
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})  # nichts eingetragen
+    assert result["errors"] == {"smtp_host": "required_for_mail", "smtp_user": "required_for_mail", "smtp_password": "required_for_mail"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**mail, "mail_from": "kein-mail"})
+    assert result["errors"] == {"mail_from": "invalid_email"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**mail, "smtp_security": "ssl"})
+    assert result["errors"] == {"smtp_port": "port_mismatch"}  # SSL/TLS mit dem Port von STARTTLS
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], mail)
+    assert result["errors"] == {"base": "smtp_auth"} and result["description_placeholders"]["detail"] == "Fehler 535"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**mail, "smtp_password": "ab cd ef"})  # Leerzeichen im App-Passwort zählen nicht
+    assert result["step_id"] == "company" and answers[-1][4] == "abcdef"
+    result = await _finish_setup(hass, result)
+    assert result["data"]["smtp_host"] == "smtp.example.org" and "smtp_check" not in result["data"]
+
+
+async def test_mail_account_check_can_be_switched_off(hass, aioclient_mock, monkeypatch):
+    aioclient_mock.get(f"{API}/profile", json={})
+    monkeypatch.setattr("custom_components.wix_lexware.config_flow.check_smtp",
+                        lambda *a: pytest.fail("darf nicht geprüft werden"))
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"api_key": "k"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"mail_mode": "auto"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {
+        "smtp_host": "h", "smtp_user": "u", "smtp_password": "p", "smtp_check": False})
+    assert result["step_id"] == "company"
 
 
 async def test_webhook_rejects_wrong_secret_and_bad_orders(hass, hass_client_no_auth, aioclient_mock):
@@ -281,10 +338,9 @@ async def test_config_flow_checks_wix_key_and_finds_the_site(hass, aioclient_moc
     aioclient_mock.post(f"{WIX}/site-list/v2/sites/query", json={"sites": [{"id": "site-1", "name": "FIEOM"}]})
     aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {
-        "api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": True, "wix_api_key": "wix-key"})
-    assert result["step_id"] == "webhook"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"api_key": "k", "wix_api_key": "wix-key"})
+    assert result["step_id"] == "workflow"
+    result = await _finish_setup(hass, result)
     assert (result["data"]["wix_api_key"], result["data"]["wix_site_id"]) == ("wix-key", "site-1")
     # Der Schlüssel geht nur als Authorization-Kopf an Wix, die Website als eigener Kopf.
     search = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/orders/search")][0]
@@ -296,7 +352,7 @@ async def test_config_flow_rejects_bad_wix_key_and_several_sites(hass, aioclient
     aioclient_mock.get(f"{API}/profile", json={})
     aioclient_mock.post(f"{WIX}/site-list/v2/sites/query", status=403)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    form = {"api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": True, "wix_api_key": "x"}
+    form = {"api_key": "k", "wix_api_key": "x"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], form)
     assert result["errors"] == {"base": "invalid_wix_auth"}
 
@@ -346,9 +402,8 @@ async def test_config_flow_with_site_id_accepts_key_that_may_read_orders(hass, a
     aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {
-        "api_key": "k", "mode": "approve", "payment_term_days": 14, "vatfree_when_zero": True,
-        "wix_api_key": "wix-key", "wix_site_id": "site-9"})
-    assert result["step_id"] == "webhook"  # kein Aufruf der Websiteliste, keine Website-Eigenschaften
+        "api_key": "k", "wix_api_key": "wix-key", "wix_site_id": "site-9"})
+    assert result["step_id"] == "workflow"  # kein Aufruf der Websiteliste, keine Website-Eigenschaften
     assert not [c for c in aioclient_mock.mock_calls if "site-list" in str(c[1]) or "site-properties" in str(c[1])]
 
 
@@ -1209,3 +1264,64 @@ async def test_phone_notification_accepts_a_full_address_and_works_without_one(h
 
 async def test_phone_notification_without_dashboard_is_unchanged(hass):
     assert await _notified(hass) == [{"title": "Titel", "message": "Text"}]
+
+
+async def _options_menu(hass, **extra):
+    entry = _entry("auto", mail_mode="approve", smtp_host="smtp.example.org", smtp_user="info@example.org",
+                   smtp_password="geheim", company_name="FIEOM", **extra)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] == "menu"
+    return entry, result
+
+
+async def test_options_are_a_menu_and_save_only_on_done(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "test", "cleanup", "webhook", "finish"]
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "invoice"})
+    assert result["step_id"] == "invoice"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"payment_term_days": 21})
+    assert result["type"] == "menu"
+    assert entry.options == {}  # noch nichts gespeichert
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert result["type"] == "create_entry"
+    assert entry.options["payment_term_days"] == 21
+    assert entry.options["company_name"] == "FIEOM" and entry.options["smtp_host"] == "smtp.example.org"
+    assert "api_key" not in entry.options and "webhook_id" not in entry.options and "secret" not in entry.options
+
+
+async def test_options_hide_the_mail_page_when_mail_is_off_and_show_it_again_after_switching_on(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "workflow"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"mail_mode": "off"})
+    assert "mail" not in result["menu_options"]
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "workflow"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"mail_mode": "auto"})
+    assert "mail" in result["menu_options"]
+
+
+async def test_options_mail_page_checks_the_account_and_company_page_can_clear_fields(hass, aioclient_mock, monkeypatch):
+    monkeypatch.setattr("custom_components.wix_lexware.config_flow.check_smtp",
+                        lambda *a: ("smtp_connect", "TimeoutError: timed out"))
+    entry, result = await _options_menu(hass)
+    mail = {"smtp_host": "smtp.example.org", "smtp_user": "info@example.org", "smtp_password": "geheim"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "mail"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], mail)
+    assert result["errors"] == {"base": "smtp_connect"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**mail, "smtp_check": False})
+    assert result["type"] == "menu"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "company"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})  # Firmenname geleert
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert entry.options["company_name"] == ""  # überdeckt den Wert aus der Einrichtung
+    assert entry.options["smtp_host"] == "smtp.example.org"
+
+
+async def test_options_webhook_page_shows_address_and_secret(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "webhook"})
+    assert result["description_placeholders"]["secret"] == entry.data["secret"]
+    assert entry.data["webhook_id"] in result["description_placeholders"]["url"]
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] == "menu"
