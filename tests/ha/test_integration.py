@@ -1166,3 +1166,16 @@ async def test_all_waiting_payments_can_be_reported_at_once(hass, aioclient_mock
     button = _entity_id(hass, entry, "confirm_all_payments", "button")
     await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
     assert _stored_entry(hass_storage)["paid_state"] == "done"
+
+
+async def test_dashboard_strategy_is_served_and_registered(hass, hass_client_no_auth, aioclient_mock):
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_client_no_auth()
+    response = await client.get("/wix_lexware/wix-lexware-strategy.js")
+    assert response.status == 200
+    assert "custom:wix-lexware" in await response.text()
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+    assert any(url.startswith("/wix_lexware/wix-lexware-strategy.js?v=") for url in hass.data[DATA_EXTRA_MODULE_URL].urls)

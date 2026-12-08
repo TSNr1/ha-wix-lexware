@@ -6,6 +6,10 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from datetime import datetime, time, timedelta
 
+from pathlib import Path
+
+from homeassistant.components import frontend
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.util import dt as dt_util
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -52,6 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) -
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_reload))
     _register_services(hass)
+    await _register_dashboard_strategy(hass)
     return True
 
 
@@ -63,6 +68,25 @@ async def async_unload_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) 
                     SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS, SERVICE_SEND_MAIL, SERVICE_MARK_MAIL, SERVICE_SHOW_INVOICE):
         hass.services.async_remove(DOMAIN, service)
     return True
+
+
+STRATEGY_URL = f"/{DOMAIN}/wix-lexware-strategy.js"
+
+
+async def _register_dashboard_strategy(hass: HomeAssistant) -> None:
+    """Stellt die Dashboard-Strategie bereit: ein neues Dashboard wählt als Strategie *Wix → Lexware*."""
+    if hass.data.get(f"{DOMAIN}_strategy"):
+        return
+    hass.data[f"{DOMAIN}_strategy"] = True
+    path = Path(__file__).parent / "frontend" / "wix-lexware-strategy.js"
+    await hass.http.async_register_static_paths([StaticPathConfig(STRATEGY_URL, str(path), False)])
+    version = (await hass.async_add_executor_job(_manifest_version))
+    frontend.add_extra_js_url(hass, f"{STRATEGY_URL}?v={version}")
+
+
+def _manifest_version() -> str:
+    import json
+    return json.loads((Path(__file__).parent / "manifest.json").read_text()).get("version", "0")
 
 
 async def _reload(hass: HomeAssistant, entry: WixLexwareConfigEntry) -> None:

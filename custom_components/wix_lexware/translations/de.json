@@ -226,6 +226,9 @@
       },
       "orders_overview": {
         "name": "Bestellübersicht"
+      },
+      "waiting_payments": {
+        "name": "Zahlungen zur Bestätigung"
       }
     },
     "switch": {

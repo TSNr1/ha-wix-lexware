@@ -28,6 +28,10 @@ def _waiting_mails(manager: WixLexwareManager) -> list:
     return [e for e in manager.ledger.entries.values() if e.mail_state == MAIL_WAITING]
 
 
+def _waiting_payments(manager: WixLexwareManager) -> list:
+    return manager.payments.waiting() if manager.payments is not None else []
+
+
 SENSORS = (
     WixLexwareSensorDescription(
         key="pending_orders", translation_key="pending_orders", state_class=SensorStateClass.MEASUREMENT,
@@ -37,6 +41,10 @@ SENSORS = (
         key="waiting_mails", translation_key="waiting_mails", state_class=SensorStateClass.MEASUREMENT,
         value=lambda m: len(_waiting_mails(m)),
         attrs=lambda m: {"orders": [e.key for e in _waiting_mails(m)]}),
+    WixLexwareSensorDescription(
+        key="waiting_payments", translation_key="waiting_payments", state_class=SensorStateClass.MEASUREMENT,
+        value=lambda m: len(_waiting_payments(m)),
+        attrs=lambda m: {"orders": [e.key for e in _waiting_payments(m)]}),
     WixLexwareSensorDescription(
         key="error_orders", translation_key="error_orders", state_class=SensorStateClass.MEASUREMENT,
         value=lambda m: len(m.ledger.in_state(ERROR)),
