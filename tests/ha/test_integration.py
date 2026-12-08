@@ -1013,3 +1013,14 @@ async def test_auto_mail_switch_survives_a_restart_but_not_a_changed_setting(has
     from homeassistant.exceptions import HomeAssistantError
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+
+
+async def test_waiting_mails_sensor_counts_mails_waiting_for_approval(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["mail_state"] = "waiting"
+    entry = _entry("auto", mail_mode="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    state = _state(hass, entry, "waiting_mails")
+    assert state.state == "1" and state.attributes["orders"] == ["events:A-1"]
+    assert _state(hass, entry, "pending_orders").state == "0"

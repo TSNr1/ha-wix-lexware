@@ -8,6 +8,7 @@ Neuer Schalter, mit dem du den automatischen Mailversand der Rechnungen an- und 
 
 ### Neu
 - **Schalter *Rechnungsmails automatisch verschicken*** (Gerät *Wix → Lexware*): An, und jede fertige Rechnung geht gleich per Mail an den Kunden. Aus, und die Mails warten auf den Button *Rechnungsmails verschicken*. Der Schalter wirkt sofort und bleibt nach einem Neustart erhalten, ganz wie *Automatisch abrufen*. Mails, die schon warten, gehen beim Einschalten nicht von selbst raus, sondern erst auf Knopfdruck.
+- **Sensor *Mails zur Bestätigung*:** zählt die Rechnungen, deren Mail auf die Bestätigung wartet. *Zur Freigabe* zählt weiter nur Bestellungen, bei denen die Rechnung selbst noch auf Freigabe wartet.
 - Ändert man die Einstellung *Rechnungsmail* in den Optionen, gilt wieder diese Einstellung, und der Schalter richtet sich nach ihr. Steht sie auf *keine Mail*, lässt sich der Schalter nicht einschalten.
 
 ## [0.13.2] - 2026-12-08

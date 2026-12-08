@@ -208,6 +208,9 @@
       "pending_orders": {
         "name": "Orders awaiting approval"
       },
+      "waiting_mails": {
+        "name": "Mails awaiting approval"
+      },
       "error_orders": {
         "name": "Failed orders"
       },

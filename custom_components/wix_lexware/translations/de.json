@@ -208,6 +208,9 @@
       "pending_orders": {
         "name": "Bestellungen zur Freigabe"
       },
+      "waiting_mails": {
+        "name": "Mails zur Bestätigung"
+      },
       "error_orders": {
         "name": "Fehlgeschlagene Bestellungen"
       },
