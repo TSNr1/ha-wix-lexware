@@ -175,3 +175,29 @@ class Check(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WaitingAndAll(unittest.TestCase):
+    def test_waiting_lists_waiting_and_failed_only(self):
+        a, b, c = entry("events:A-1"), entry("events:A-2"), entry("events:A-3")
+        a.paid_state, b.paid_state = PAID_WAITING, PAID_FAILED
+        sync, _ = build([a, b, c], PAID_APPROVE)
+        self.assertEqual([e.key for e in sync.waiting()], ["events:A-1", "events:A-2"])
+
+    def test_confirm_all_reports_everything_waiting(self):
+        a, b = entry("events:A-1"), entry("events:A-2", wix={"event_id": "ev-2", "order_number": "A-2"})
+        a.paid_state = b.paid_state = PAID_WAITING
+        wix = FakeWix()
+        sync, _ = build([a, b], PAID_APPROVE, wix=wix)
+        result = run(sync.confirm_all())
+        self.assertEqual(result, {"done": ["events:A-1", "events:A-2"], "failed": []})
+        self.assertEqual((a.paid_state, b.paid_state), (PAID_DONE, PAID_DONE))
+        self.assertEqual(len(wix.calls), 2)
+
+    def test_confirm_all_keeps_going_after_a_failure(self):
+        a, b = entry("events:A-1"), entry("events:A-2")
+        a.paid_state = b.paid_state = PAID_WAITING
+        sync, _ = build([a, b], PAID_APPROVE, wix=FakeWix(fail=RuntimeError("down")))
+        result = run(sync.confirm_all())
+        self.assertEqual(result["failed"], ["events:A-1", "events:A-2"])
+        self.assertEqual(a.paid_state, PAID_FAILED)

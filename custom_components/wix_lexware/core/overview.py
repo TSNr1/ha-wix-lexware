@@ -16,6 +16,15 @@ SOURCES = {"events": "Tickets", "shop": "Shop", "booking": "Buchung", "bookings"
 LIMIT = 100
 
 
+def _paid(entry: Entry) -> str:
+    """Zahlungsstand für die Anzeige: Meldung an Wix, sonst bei fertigen Rechnungen: schon bei der Bestellung bezahlt?"""
+    if entry.paid_state:
+        return PAID_LABELS.get(entry.paid_state, "")
+    if entry.state == INVOICED and not entry.test and entry.order:
+        return "Offen" if str((entry.order.get("payment") or {}).get("status") or "") == "unpaid" else "Bei Bestellung bezahlt"
+    return ""
+
+
 def _row(entry: Entry) -> dict:
     customer = entry.order.get("customer") or {}
     source = entry.key.split(":", 1)[0]
@@ -26,7 +35,7 @@ def _row(entry: Entry) -> dict:
         "kunde": customer.get("company") or customer.get("name") or "",
         "status": STATE_LABELS.get(entry.state, entry.state),
         "rechnung": entry.invoice_number,
-        "bezahlt": PAID_LABELS.get(entry.paid_state, ""),
+        "bezahlt": _paid(entry),
         "mail": MAIL_LABELS.get(entry.mail_state, ""),
     }
     if entry.test:

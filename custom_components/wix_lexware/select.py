@@ -13,7 +13,7 @@ from .manager import WixLexwareManager
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    async_add_entities([WaitingMailSelect(entry.runtime_data, entry)])
+    async_add_entities([WaitingMailSelect(entry.runtime_data, entry), WaitingPaymentSelect(entry.runtime_data, entry)])
 
 
 class WaitingMailSelect(SelectEntity):
@@ -44,4 +44,25 @@ class WaitingMailSelect(SelectEntity):
 
     @callback
     def _refresh(self) -> None:
+        self.async_write_ha_state()
+
+
+class WaitingPaymentSelect(WaitingMailSelect):
+    """Auswahl *Wartende Zahlung*: eine Rechnung, die in Lexware bezahlt ist und noch nicht in Wix als bezahlt gemeldet wurde."""
+    _attr_translation_key = "waiting_payment"
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        super().__init__(manager, entry)
+        self._attr_unique_id = f"{entry.entry_id}_waiting_payment"
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._manager.payment_options())
+
+    @property
+    def current_option(self) -> str | None:
+        return next((name for name, key in self._manager.payment_options().items() if key == self._manager.payment_choice), None)
+
+    async def async_select_option(self, option: str) -> None:
+        self._manager.payment_choice = self._manager.payment_options().get(option, "")
         self.async_write_ha_state()

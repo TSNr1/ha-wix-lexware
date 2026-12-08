@@ -37,3 +37,21 @@ class Overview(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PaidColumn(unittest.TestCase):
+    def _row(self, status, **extra):
+        e = Entry(key="events:A-1", state=INVOICED, received_at="2026-12-01T10:00:00+00:00",
+                  order={"customer": {"name": "Max"}, "payment": {"status": status}}, **extra)
+        return overview([e])[0]["bezahlt"]
+
+    def test_invoices_paid_when_ordered_show_it(self):
+        self.assertEqual(self._row("paid"), "Bei Bestellung bezahlt")
+
+    def test_unpaid_invoices_are_open_until_wix_hears_about_it(self):
+        self.assertEqual(self._row("unpaid"), "Offen")
+        self.assertEqual(self._row("unpaid", paid_state="waiting"), "Wartet auf Bestätigung")
+        self.assertEqual(self._row("unpaid", paid_state="done"), "In Wix bezahlt")
+
+    def test_drafts_and_test_orders_show_nothing(self):
+        self.assertEqual(self._row("paid", test=True), "")

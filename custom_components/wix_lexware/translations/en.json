@@ -257,11 +257,20 @@
       },
       "send_selected_mail": {
         "name": "Send selected mail now"
+      },
+      "confirm_selected_payment": {
+        "name": "Report selected payment to Wix"
+      },
+      "confirm_all_payments": {
+        "name": "Report all payments to Wix"
       }
     },
     "select": {
       "waiting_mail": {
         "name": "Waiting mail"
+      },
+      "waiting_payment": {
+        "name": "Waiting payment"
       }
     }
   },
