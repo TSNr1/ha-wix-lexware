@@ -39,13 +39,6 @@ def _notify_services(hass: HomeAssistant) -> list[str]:
     return sorted(name for name in services if name.startswith("mobile_app_"))
 
 
-def _webhook_url(hass: HomeAssistant, webhook_id: str) -> str:
-    try:
-        return webhook.async_generate_url(hass, webhook_id)
-    except NoURLAvailableError:
-        return f"/api/webhook/{webhook_id}"
-
-
 def _text(multiline: bool = False, password: bool = False) -> selector.TextSelector:
     if password:
         return selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
@@ -273,20 +266,11 @@ class WixLexwareConfigFlow(_Steps, ConfigFlow, domain=DOMAIN):
 
     async def async_step_notify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is None and not _fields("notify", self.hass):
-            return await self.async_step_webhook()  # kein Handy mit der Companion-App bekannt
+            return self.async_create_entry(title="Wix → Lexware", data=self._data)  # kein Handy mit der Companion-App bekannt
         if user_input is not None:
             self._data.update(_clean("notify", user_input))
-            return await self.async_step_webhook()
-        return self._form("notify")
-
-    async def async_step_webhook(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Zeigt Adresse und Geheimnis einmal an, damit sie in Wix eingetragen werden können."""
-        if user_input is not None:
             return self.async_create_entry(title="Wix → Lexware", data=self._data)
-        return self.async_show_form(
-            step_id="webhook", data_schema=vol.Schema({}),
-            description_placeholders={
-                "url": _webhook_url(self.hass, self._data[CONF_WEBHOOK_ID]), "secret": self._data[CONF_SECRET]})
+        return self._form("notify")
 
     @staticmethod
     @callback
@@ -323,7 +307,7 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
         menu.append("company")
         if _fields("notify", self.hass):
             menu.append("notify")
-        menu += ["test", "cleanup", "webhook", "finish"]
+        menu += ["test", "cleanup", "finish"]
         return self.async_show_menu(step_id="init", menu_options=menu)
 
     async def _edit(self, step: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
@@ -398,15 +382,6 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
 
     async def async_step_cleanup(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._edit("cleanup", user_input)
-
-    async def async_step_webhook(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return await self.async_step_init()
-        return self.async_show_form(
-            step_id="webhook", data_schema=vol.Schema({}),
-            description_placeholders={
-                "url": _webhook_url(self.hass, self.config_entry.data[CONF_WEBHOOK_ID]),
-                "secret": self.config_entry.data[CONF_SECRET]})
 
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if self._new_key and self._new_key != self.config_entry.data.get(CONF_API_KEY):

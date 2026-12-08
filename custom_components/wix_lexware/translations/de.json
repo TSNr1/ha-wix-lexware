@@ -112,10 +112,6 @@
         "data_description": {
           "dashboard_url": "Seite, die das Antippen einer Meldung in der Companion-App öffnet, zum Beispiel /dashboard-wix/uebersicht. Leer lassen für keinen Link."
         }
-      },
-      "webhook": {
-        "title": "In Wix eintragen",
-        "description": "Wix schickt neue Bestellungen an diese Adresse (Methode POST). Das Geheimnis gehört im Header `X-Webhook-Secret` mit.\n\nAdresse: `{url}`\n\nGeheimnis: `{secret}`\n\nDu findest beides später unter *Optionen → Webhook-Adresse für Wix* wieder."
       }
     },
     "error": {
@@ -270,10 +266,6 @@
           "pdf_keep_days": "Nach so vielen Tagen löscht die Integration die gespeicherten PDF-Kopien der Rechnungen im Ordner wix_lexware/rechnungen, sobald die Mail dazu erledigt ist. Kopien mit wartender oder gescheiterter Mail bleiben. Die Rechnung bleibt in Lexware, für den Mailversand wird die PDF dort frisch geholt. Vorgabe 3, 0 löscht nie."
         }
       },
-      "webhook": {
-        "title": "Webhook-Adresse für Wix",
-        "description": "Wix schickt neue Bestellungen an diese Adresse (Methode POST). Das Geheimnis gehört im Header `X-Webhook-Secret` mit.\n\nAdresse: `{url}`\n\nGeheimnis: `{secret}`"
-      },
       "init": {
         "title": "Einstellungen",
         "description": "Wähle einen Bereich. Gespeichert wird erst, wenn du unten **Fertig** wählst. Schließt du den Dialog vorher, gehen die Änderungen verloren.",
@@ -286,7 +278,6 @@
           "notify": "Meldungen und Dashboard",
           "test": "Testmodus (Zeitraum)",
           "cleanup": "Aufräumen (PDF-Kopien)",
-          "webhook": "Webhook-Adresse für Wix",
           "finish": "Fertig – Einstellungen speichern"
         }
       }

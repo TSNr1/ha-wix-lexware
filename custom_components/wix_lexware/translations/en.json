@@ -112,10 +112,6 @@
         "data_description": {
           "dashboard_url": "Page opened when you tap a notification in the companion app, for example /dashboard-wix/overview. Leave empty for no link."
         }
-      },
-      "webhook": {
-        "title": "Enter in Wix",
-        "description": "Wix sends new orders to this address (method POST). The secret goes in the header `X-Webhook-Secret`.\n\nAddress: `{url}`\n\nSecret: `{secret}`\n\nYou will find both later under *Options → Webhook address for Wix*."
       }
     },
     "error": {
@@ -270,10 +266,6 @@
           "pdf_keep_days": "After this many days the integration deletes the saved PDF copies of the invoices in the folder wix_lexware/rechnungen once their mail is done. Copies with a waiting or failed mail stay. The invoice stays in Lexware, the PDF is fetched fresh from there when mailing. Default 3, 0 never deletes."
         }
       },
-      "webhook": {
-        "title": "Webhook address for Wix",
-        "description": "Wix sends new orders to this address (method POST). The secret goes in the header `X-Webhook-Secret`.\n\nAddress: `{url}`\n\nSecret: `{secret}`"
-      },
       "init": {
         "title": "Settings",
         "description": "Pick an area. Nothing is saved until you choose **Done** at the bottom. If you close the dialog before, the changes are lost.",
@@ -286,7 +278,6 @@
           "notify": "Notifications and dashboard",
           "test": "Test mode (period)",
           "cleanup": "Cleanup (PDF copies)",
-          "webhook": "Webhook address for Wix",
           "finish": "Done – save settings"
         }
       }

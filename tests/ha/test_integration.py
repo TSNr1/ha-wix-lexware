@@ -104,9 +104,6 @@ async def test_config_flow_checks_key_and_walks_through_the_pages(hass, aioclien
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"payment_term_days": 10})
     assert result["step_id"] == "company"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"company_name": "FIEOM"})
-    assert result["step_id"] == "webhook"
-    assert len(result["description_placeholders"]["secret"]) >= 32
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
     data = result["data"]
     assert (data["api_key"], data["start_date"], data["mode"], data["payment_term_days"], data["company_name"]) == (
@@ -1278,7 +1275,7 @@ async def _options_menu(hass, **extra):
 
 async def test_options_are_a_menu_and_save_only_on_done(hass, aioclient_mock):
     entry, result = await _options_menu(hass)
-    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "test", "cleanup", "webhook", "finish"]
+    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "test", "cleanup", "finish"]
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "invoice"})
     assert result["step_id"] == "invoice"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"payment_term_days": 21})
@@ -1316,15 +1313,6 @@ async def test_options_mail_page_checks_the_account_and_company_page_can_clear_f
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
     assert entry.options["company_name"] == ""  # überdeckt den Wert aus der Einrichtung
     assert entry.options["smtp_host"] == "smtp.example.org"
-
-
-async def test_options_webhook_page_shows_address_and_secret(hass, aioclient_mock):
-    entry, result = await _options_menu(hass)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "webhook"})
-    assert result["description_placeholders"]["secret"] == entry.data["secret"]
-    assert entry.data["webhook_id"] in result["description_placeholders"]["url"]
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
-    assert result["type"] == "menu"
 
 
 async def test_options_can_change_the_lexware_key_after_checking_it(hass, aioclient_mock):

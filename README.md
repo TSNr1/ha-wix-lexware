@@ -129,13 +129,11 @@ Die Integration holt **nichts selbst aus Wix ab**. Sie bearbeitet nur, was Wix i
    4. **Rechnungsmail:** Mailkonto, Betreff und Text. Diese Seite fehlt, wenn die Rechnungsmail auf *Aus* steht. Beim Speichern meldet sich die Integration einmal beim Mailserver an (ohne etwas zu verschicken) und zeigt, woran es hakt. Das lässt sich pro Speichern abschalten.
    5. **Firmendaten:** für Mailtext und Signatur, alles freiwillig.
    6. **Meldungen und Dashboard:** Handy für Meldungen und die Seite, die das Antippen öffnet (nur mit der Companion-App).
-   7. **Webhook:** Adresse und Geheimnis für Wix.
    Danach ist der Testmodus an, es entstehen also zunächst nur Entwürfe.
-4. Die **Webhook-Adresse** und das **Geheimnis** stehen später unter *Optionen → Webhook-Adresse für Wix*.
 
-**Einstellungen später:** *Optionen* zeigt ein Menü mit Bereichen (Verbindungen, Abläufe, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard, Testmodus, Aufräumen, Webhook). Du öffnest einen Bereich, änderst etwas und kommst zurück ins Menü. **Gespeichert wird erst mit *Fertig – Einstellungen speichern*.**
+**Einstellungen später:** *Optionen* zeigt ein Menü mit Bereichen (Verbindungen, Abläufe, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard, Testmodus, Aufräumen). Du öffnest einen Bereich, änderst etwas und kommst zurück ins Menü. **Gespeichert wird erst mit *Fertig – Einstellungen speichern*.**
 
-Damit Wix die Adresse erreicht, muss Home Assistant von außen erreichbar sein, zum Beispiel über Home Assistant Cloud oder einen Tunnel. Das Geheimnis wird im Header `X-Webhook-Secret` mitgeschickt; ohne es antwortet die Integration mit 401.
+Zahlungsmeldungen von Lexware kommen über eine Webhook-Adresse, die die Integration selbst bei Lexware einrichtet. Dafür muss Home Assistant von außen erreichbar sein, zum Beispiel über Home Assistant Cloud oder einen Tunnel. Bestellungen aus Wix holt die Integration per Abruf mit dem Wix-API-Schlüssel.
 
 ## Testbestellung
 
