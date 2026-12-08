@@ -247,6 +247,17 @@
       },
       "send_mails": {
         "name": "Send invoice emails"
+      },
+      "mark_selected_mail": {
+        "name": "Mark selected mail as sent"
+      },
+      "send_selected_mail": {
+        "name": "Send selected mail now"
+      }
+    },
+    "select": {
+      "waiting_mail": {
+        "name": "Waiting mail"
       }
     }
   },
@@ -352,6 +363,16 @@
     "show_lexware_invoice": {
       "name": "Show Lexware invoice",
       "description": "Shows what Lexware returns for the invoice and customer of an order. Read only, for checking and troubleshooting.",
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example events:3181-D3B5-K51."
+        }
+      }
+    },
+    "mark_mail_sent": {
+      "name": "Mark invoice mail as sent",
+      "description": "Remembers that the invoice was sent by hand, for example from Lexware. No mail is sent.",
       "fields": {
         "order": {
           "name": "Order",

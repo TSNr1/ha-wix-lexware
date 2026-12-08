@@ -247,6 +247,17 @@
       },
       "send_mails": {
         "name": "Rechnungsmails verschicken"
+      },
+      "mark_selected_mail": {
+        "name": "Gewählte Mail als verschickt markieren"
+      },
+      "send_selected_mail": {
+        "name": "Gewählte Mail jetzt verschicken"
+      }
+    },
+    "select": {
+      "waiting_mail": {
+        "name": "Wartende Mail"
       }
     }
   },
@@ -352,6 +363,16 @@
     "show_lexware_invoice": {
       "name": "Lexware-Rechnung anzeigen",
       "description": "Zeigt, was Lexware zur Rechnung und zum Kunden einer Bestellung liefert. Nur lesend, zum Prüfen und Suchen von Fehlern.",
+      "fields": {
+        "order": {
+          "name": "Bestellung",
+          "description": "Schlüssel der Bestellung, zum Beispiel events:3181-D3B5-K51."
+        }
+      }
+    },
+    "mark_mail_sent": {
+      "name": "Rechnung als verschickt markieren",
+      "description": "Merkt sich, dass die Rechnung von Hand verschickt wurde, zum Beispiel aus Lexware. Es geht keine Mail raus.",
       "fields": {
         "order": {
           "name": "Bestellung",

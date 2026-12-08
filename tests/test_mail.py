@@ -84,6 +84,19 @@ class Modes(unittest.TestCase):
         self.assertTrue(e.mail_sent_at)
         self.assertEqual(notes, [])
 
+    def test_mark_sent_records_a_hand_made_mailing_without_sending(self):
+        e = entry(mail_state=MAIL_WAITING)
+        mailer, sent, _ = build(MAIL_APPROVE, [e])
+        run(mailer.mark_sent("events:A-1"))
+        self.assertEqual((e.mail_state, e.mail_to, sent), (MAIL_SENT, "von Hand verschickt", []))
+        self.assertEqual(mailer.waiting(), [])
+
+    def test_mark_sent_refuses_drafts_and_test_orders(self):
+        for e in (entry(state=DRAFT), entry(test=True)):
+            mailer, _, _ = build(MAIL_APPROVE, [e])
+            with self.assertRaises(ValueError):
+                run(mailer.mark_sent("events:A-1"))
+
     def test_hold_makes_even_automatic_mail_wait(self):
         e = entry()
         mailer, sent, _ = build(MAIL_AUTO, [e])

@@ -229,7 +229,7 @@ class Mailer:
             await self._persist()
             await self._notify(
                 "Rechnung versandbereit",
-                f"{_who(entry)}, {entry.invoice_number or entry.key}: Die Rechnung kann an {address} gehen. "
+                f"{who(entry)}, {entry.invoice_number or entry.key}: Die Rechnung kann an {address} gehen. "
                 f"Verschicken mit dem Button *Rechnungsmails verschicken* des Geräts Wix → Lexware.")
 
     async def send(self, key: str) -> Entry:
@@ -242,6 +242,24 @@ class Mailer:
         if reason:
             raise ValueError(f"Bestellung {key}: {reason}")
         await self._deliver(entry, address, values)
+        return entry
+
+    def waiting(self) -> list[Entry]:
+        """Rechnungen, deren Mail wartet oder gescheitert ist, die ältesten zuerst."""
+        return sorted((e for e in self.ledger.entries.values() if e.mail_state in (MAIL_WAITING, MAIL_FAILED)),
+                      key=lambda e: e.received_at)
+
+    async def mark_sent(self, key: str) -> Entry:
+        """Merkt sich, dass die Rechnung von Hand verschickt wurde (zum Beispiel aus Lexware). Es geht nichts raus."""
+        entry = self.ledger.entries.get(key)
+        if entry is None:
+            raise KeyError(f"Unbekannte Bestellung: {key}")
+        if entry.state != INVOICED or entry.test:
+            raise ValueError(f"Bestellung {key}: Nur fertige, echte Rechnungen lassen sich als verschickt markieren")
+        entry.mail_state, entry.mail_error = MAIL_SENT, ""
+        entry.mail_to = "von Hand verschickt"
+        entry.mail_sent_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        await self._persist()
         return entry
 
     async def send_pending(self) -> dict[str, list[str]]:
@@ -278,10 +296,10 @@ class Mailer:
         await self._persist()
         await self._notify(
             "Rechnung nicht per Mail verschickt",
-            f"{_who(entry)}, {entry.invoice_number or entry.key}: {error}. "
+            f"{who(entry)}, {entry.invoice_number or entry.key}: {error}. "
             f"Noch einmal mit dem Button *Rechnungsmails verschicken*, oder in Lexware von Hand versenden.")
 
 
-def _who(entry: Entry) -> str:
+def who(entry: Entry) -> str:
     customer = entry.order.get("customer") or {}
     return str(customer.get("company") or customer.get("name") or entry.key)

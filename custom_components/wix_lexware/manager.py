@@ -35,7 +35,7 @@ from .const import (
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
 from .core.contacts import primary_email
-from .core.mail import COMPANY_FIELDS, DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MAIL_AUTO, MAIL_OFF, Details, MailSettings, Mailer
+from .core.mail import COMPANY_FIELDS, DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MAIL_AUTO, MAIL_OFF, Details, MailSettings, Mailer, who
 from .core.paid import PAID_APPROVE, PAID_OFF, PaymentSync
 from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
@@ -58,6 +58,7 @@ class WixLexwareManager:
         self.payments: PaymentSync | None = None
         self.mailer: Mailer | None = None
         self._lexware: LexwareClient | None = None
+        self.mail_choice = ""                      # in der Auswahl gewählte Rechnung (Bestellschlüssel)
         self.mail_auto: bool | None = None         # Schalter: Rechnungsmails automatisch verschicken (None: gilt die Einstellung)
         self._mail_auto_base = ""                  # Einstellung, bei der der Schalter gesetzt wurde
         self.auto_fetch = False                    # Schalter: Bestellungen automatisch abholen (sonst nur auf Knopfdruck)
@@ -371,6 +372,30 @@ class WixLexwareManager:
         entry = await self.mailer.send(key)
         if entry.mail_state != "sent":
             raise HomeAssistantError(entry.mail_error or "Die Mail wurde nicht verschickt")
+
+    def mail_options(self) -> dict[str, str]:
+        """Auswahl für die Rechnungen mit wartender Mail: Beschriftung -> Bestellschlüssel."""
+        assert self.mailer is not None
+        return {f"{who(e)}, {e.invoice_number or e.key}": e.key for e in self.mailer.waiting()}
+
+    async def async_mark_mail_sent(self, key: str) -> None:
+        assert self.mailer is not None
+        await self.mailer.mark_sent(key)
+
+    async def async_selected_mail(self, action: str) -> str:
+        """Wendet 'mark' oder 'send' auf die in der Auswahl gewählte Rechnung an. Gibt deren Beschriftung zurück."""
+        key = self.mail_choice
+        label = next((name for name, k in self.mail_options().items() if k == key), "")
+        if not key or not label:
+            self.mail_choice = ""
+            raise HomeAssistantError("Es ist keine Rechnung in der Auswahl gewählt")
+        if action == "mark":
+            await self.async_mark_mail_sent(key)
+        else:
+            await self.async_send_invoice_mail(key)
+        self.mail_choice = ""
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+        return label
 
     async def _notify(self, title: str, message: str) -> None:
         persistent_notification.async_create(
