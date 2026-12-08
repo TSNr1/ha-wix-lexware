@@ -1078,3 +1078,57 @@ async def test_mark_mail_sent_service(hass, aioclient_mock, hass_storage, tmp_pa
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.services.async_call(DOMAIN, "mark_mail_sent", {"order": "events:A-1"}, blocking=True)
     assert _stored_entry(hass_storage)["mail_state"] == "sent"
+
+
+def _aged(path, days):
+    import os
+    import time
+    old = time.time() - days * 86400
+    os.utime(path, (old, old))
+
+
+async def test_old_pdf_copies_are_cleaned_up_unless_a_mail_still_waits(hass, aioclient_mock, hass_storage, tmp_path):
+    done, waiting, young = tmp_path / "RE1.pdf", tmp_path / "RE2.pdf", tmp_path / "RE3.pdf"
+    for f in (done, waiting, young):
+        f.write_bytes(PDF)
+    for f in (done, waiting):
+        _aged(f, 10)
+    order = {"customer": {"name": "Max Muster", "email": "max@example.org"}}
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE, "data": {"test_mode": False, "orders": {
+        key: {"key": key, "state": "invoiced", "invoice_id": "inv-" + key, "invoice_number": key, "pdf_path": str(path),
+              "mail_state": state, "order": order}
+        for key, path, state in (("a", done, "sent"), ("b", waiting, "waiting"), ("c", young, "sent"))}}}
+    entry = _entry("auto", mail_mode="approve")  # Vorgabe: 3 Tage
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (done.exists(), waiting.exists(), young.exists()) == (False, True, True)
+
+
+async def test_pdf_cleanup_can_be_switched_off_with_zero(hass, aioclient_mock, hass_storage, tmp_path):
+    old = tmp_path / "RE1.pdf"
+    old.write_bytes(PDF)
+    _aged(old, 400)
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE, "data": {"test_mode": False, "orders": {
+        "a": {"key": "a", "state": "invoiced", "invoice_id": "inv-a", "invoice_number": "a", "pdf_path": str(old),
+              "mail_state": "sent", "order": {}}}}}
+    entry = _entry("auto", mail_mode="approve", pdf_keep_days=0)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert old.exists()
+
+
+async def test_mail_after_cleanup_fetches_the_pdf_and_does_not_recreate_the_copy(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    (tmp_path / "RE0001.pdf").unlink()  # Kopie schon aufgeräumt
+    fresh = b"%PDF-1.7 frisch"
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=fresh)
+    entry = _mail_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    attachments = []
+    with patch("custom_components.wix_lexware.manager.smtplib.SMTP", _attachments_of(attachments)):
+        await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
+    assert attachments == [fresh]
+    assert not (tmp_path / "RE0001.pdf").exists()

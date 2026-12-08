@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.13.6] - 2026-12-08
+
+Die gespeicherten PDF-Kopien der Rechnungen räumen sich jetzt von selbst auf.
+
+### Neu
+- **Einstellung *PDF-Kopien aufbewahren (Tage)*** (Vorgabe 3, 0 = nie löschen): Einmal am Tag und beim Start löscht die Integration PDF-Kopien im Ordner `wix_lexware/rechnungen`, die älter sind als eingestellt. Gelöscht wird nur, wenn die Mail zur Rechnung erledigt ist (verschickt, von Hand als verschickt markiert oder Mailversand aus). Kopien mit wartender oder gescheiterter Mail bleiben liegen. Die Rechnung selbst bleibt in Lexware.
+- **Mailversand ohne Kopie:** Für die Mail holt die Integration die PDF ohnehin frisch aus Lexware. Eine aufgeräumte Kopie wird dabei nicht neu angelegt. Nur wenn Lexware beim Versand nicht erreichbar ist, wird die Kopie als Notlösung gebraucht, ist sie weg, schlägt die Mail dann fehl und läuft beim nächsten Versuch.
+
 ## [0.13.5] - 2026-12-08
 
 Einzelne Rechnungsmails lassen sich jetzt gezielt behandeln: als schon verschickt markieren oder nur diese eine verschicken.

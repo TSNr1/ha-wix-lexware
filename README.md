@@ -14,7 +14,7 @@ Home-Assistant-Integration, die neue Bestellungen aus Wix (Booking, Shop, Events
    - **Automatisch:** Die Rechnung wird sofort in Lexware angelegt und fertiggestellt.
    - **Freigabe in Home Assistant:** Du bekommst eine Benachrichtigung und gibst mit `wix_lexware.approve_order` frei (oder lehnst mit `wix_lexware.reject_order` ab). Erst dann entsteht die Rechnung.
    - **Testmodus (Schalter, nach der Einrichtung an):** Es entstehen nur Entwürfe in Lexware, siehe [Testmodus](#testmodus-erst-probieren-dann-echt).
-4. Nach dem Fertigstellen liest die Integration die Rechnungsnummer und lädt das PDF nach `config/wix_lexware/rechnungen/`.
+4. Nach dem Fertigstellen liest die Integration die Rechnungsnummer und lädt das PDF nach `config/wix_lexware/rechnungen/`. Die Kopie dient nur als Notlösung für den Mailversand und wird nach der Einstellung *PDF-Kopien aufbewahren (Tage)* (Vorgabe 3, 0 = nie löschen) aufgeräumt, sobald die Mail erledigt ist.
 
 Die Lexware-API kann einen Entwurf nicht nachträglich fertigstellen. Deshalb findet die Freigabe in Home Assistant *vor* dem Anlegen statt.
 
@@ -179,7 +179,7 @@ Alle drei erwarten den Bestellschlüssel (`order`), zum Beispiel `shop:10001`. D
 
 ## Datenschutz
 
-Bestelldaten enthalten personenbezogene Daten. Die Integration schreibt sie nicht ins Protokoll (nur Fehlerarten und Bestellschlüssel). Sie liegen im Home-Assistant-Speicher und als PDF im Ordner `wix_lexware/rechnungen`.
+Bestelldaten enthalten personenbezogene Daten. Die Integration schreibt sie nicht ins Protokoll (nur Fehlerarten und Bestellschlüssel). Sie liegen im Home-Assistant-Speicher und für kurze Zeit als PDF im Ordner `wix_lexware/rechnungen` (siehe *PDF-Kopien aufbewahren*).
 
 ## Entwicklung
 
