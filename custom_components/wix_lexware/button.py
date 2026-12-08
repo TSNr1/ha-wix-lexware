@@ -18,7 +18,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     manager: WixLexwareManager = entry.runtime_data
     async_add_entities([*(FetchButton(manager, entry, *button) for button in BUTTONS), SyncPaymentsButton(manager, entry), SendMailsButton(manager, entry),
                         SelectedMailButton(manager, entry, "mark_selected_mail", "mark", "als verschickt markiert"),
-                        SelectedMailButton(manager, entry, "send_selected_mail", "send", "verschickt")])
+                        SelectedMailButton(manager, entry, "send_selected_mail", "send", "verschickt"),
+                        PaymentButton(manager, entry, "confirm_selected_payment", False),
+                        PaymentButton(manager, entry, "confirm_all_payments", True)])
 
 
 class FetchButton(ButtonEntity):
@@ -103,3 +105,30 @@ class SelectedMailButton(ButtonEntity):
         label = await self._manager.async_selected_mail(self._action)
         persistent_notification.async_create(
             self.hass, f"{label}: {self._done}.", title="Rechnungsmail", notification_id=f"{DOMAIN}_selected_mail")
+
+
+class PaymentButton(ButtonEntity):
+    """Meldet die gewählte Zahlung (oder alle wartenden) an Wix als bezahlt."""
+    _attr_has_entity_name = True
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry, key: str, everything: bool) -> None:
+        self._manager = manager
+        self._everything = everything
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    async def async_press(self) -> None:
+        if self._everything:
+            result = await self._manager.async_confirm_all_payments()
+            if not any(result.values()):
+                text = "Keine Zahlungen, die auf die Meldung an Wix warten."
+            else:
+                text = f"{len(result['done'])} in Wix als bezahlt markiert"
+                if result["failed"]:
+                    text += f", {len(result['failed'])} fehlgeschlagen (Einzelheiten in den Meldungen)"
+        else:
+            text = f"{await self._manager.async_selected_payment()}: in Wix als bezahlt markiert."
+        persistent_notification.async_create(
+            self.hass, text, title="Zahlungen an Wix melden", notification_id=f"{DOMAIN}_payments_to_wix")

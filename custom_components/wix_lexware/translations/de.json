@@ -257,11 +257,20 @@
       },
       "send_selected_mail": {
         "name": "Gewählte Mail jetzt verschicken"
+      },
+      "confirm_selected_payment": {
+        "name": "Gewählte Zahlung an Wix melden"
+      },
+      "confirm_all_payments": {
+        "name": "Alle Zahlungen an Wix melden"
       }
     },
     "select": {
       "waiting_mail": {
         "name": "Wartende Mail"
+      },
+      "waiting_payment": {
+        "name": "Wartende Zahlung"
       }
     }
   },

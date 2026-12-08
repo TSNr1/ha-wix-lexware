@@ -59,6 +59,7 @@ class WixLexwareManager:
         self.mailer: Mailer | None = None
         self._lexware: LexwareClient | None = None
         self.mail_choice = ""                      # in der Auswahl gewählte Rechnung (Bestellschlüssel)
+        self.payment_choice = ""                   # in der Auswahl gewählte Zahlung (Bestellschlüssel)
         self.mail_auto: bool | None = None         # Schalter: Rechnungsmails automatisch verschicken (None: gilt die Einstellung)
         self._mail_auto_base = ""                  # Einstellung, bei der der Schalter gesetzt wurde
         self.auto_fetch = False                    # Schalter: Bestellungen automatisch abholen (sonst nur auf Knopfdruck)
@@ -270,6 +271,33 @@ class WixLexwareManager:
     async def async_confirm_payment(self, key: str) -> None:
         assert self.payments is not None
         await self.payments.confirm(key)
+
+    def payment_options(self) -> dict[str, str]:
+        """Auswahl für die Zahlungen, die auf die Meldung an Wix warten: Beschriftung -> Bestellschlüssel."""
+        assert self.payments is not None
+        return {f"{who(e)}, {e.invoice_number or e.key}": e.key for e in self.payments.waiting()}
+
+    async def async_selected_payment(self) -> str:
+        """Meldet die in der Auswahl gewählte Zahlung an Wix. Gibt deren Beschriftung zurück."""
+        assert self.payments is not None
+        key = self.payment_choice
+        label = next((name for name, k in self.payment_options().items() if k == key), "")
+        if not key or not label:
+            self.payment_choice = ""
+            raise HomeAssistantError("Es ist keine Zahlung in der Auswahl gewählt")
+        entry = await self.payments.confirm(key)
+        self.payment_choice = ""
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+        if entry.paid_state != "done":
+            raise HomeAssistantError(f"{label}: {entry.paid_error or 'Wix hat die Zahlung nicht angenommen'}")
+        return label
+
+    async def async_confirm_all_payments(self) -> dict[str, list[str]]:
+        assert self.payments is not None
+        result = await self.payments.confirm_all()
+        self.payment_choice = ""
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+        return result
 
     def _schedule(self, key: str) -> None:
         assert self.processor is not None

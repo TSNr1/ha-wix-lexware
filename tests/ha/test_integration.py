@@ -1132,3 +1132,37 @@ async def test_mail_after_cleanup_fetches_the_pdf_and_does_not_recreate_the_copy
         await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
     assert attachments == [fresh]
     assert not (tmp_path / "RE0001.pdf").exists()
+
+
+def _paid_entry(hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    order = hass_storage[STORAGE]["data"]["orders"]["events:A-1"]
+    order["paid_state"] = "waiting"
+    order["order"]["payment"] = {"status": "unpaid"}
+    order["order"]["wix"] = {"event_id": "ev-1", "order_number": "A-1"}
+
+
+async def test_selected_payment_is_reported_to_wix(hass, aioclient_mock, hass_storage, tmp_path):
+    _paid_entry(hass_storage, tmp_path)
+    aioclient_mock.post(f"{WIX}/events/v1/events/ev-1/orders/confirm", json={})
+    entry = _entry("auto", mail_mode="approve", paid_sync="approve", wix_api_key="wix", wix_site_id="site")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    select = _entity_id(hass, entry, "waiting_payment", "select")
+    button = _entity_id(hass, entry, "confirm_selected_payment", "button")
+    assert hass.states.get(select).attributes["options"] == ["Max Muster, RE0001"]
+    await hass.services.async_call("select", "select_option", {"entity_id": select, "option": "Max Muster, RE0001"}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    assert _stored_entry(hass_storage)["paid_state"] == "done"
+    assert hass.states.get(select).attributes["options"] == []
+
+
+async def test_all_waiting_payments_can_be_reported_at_once(hass, aioclient_mock, hass_storage, tmp_path):
+    _paid_entry(hass_storage, tmp_path)
+    aioclient_mock.post(f"{WIX}/events/v1/events/ev-1/orders/confirm", json={})
+    entry = _entry("auto", mail_mode="approve", paid_sync="approve", wix_api_key="wix", wix_site_id="site")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    button = _entity_id(hass, entry, "confirm_all_payments", "button")
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    assert _stored_entry(hass_storage)["paid_state"] == "done"

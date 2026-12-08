@@ -2,6 +2,19 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.13.7] - 2026-12-08
+
+Zahlungen lassen sich wie Mails einzeln oder alle auf einmal an Wix melden, und die Spalte *Bezahlt* zeigt mehr.
+
+### Neu
+- **Auswahl *Wartende Zahlung*** (Gerät *Wix → Lexware*): Sie listet jede Rechnung, die Lexware als bezahlt führt und die du noch nicht an Wix gemeldet hast, zum Beispiel „Markus Kuhn, RE2026000115“. Gescheiterte Meldungen stehen auch darin.
+- **Knopf *Gewählte Zahlung an Wix melden*:** Markiert nur die gewählte Bestellung in Wix als bezahlt.
+- **Knopf *Alle Zahlungen an Wix melden*:** Meldet alle wartenden und gescheiterten Zahlungen auf einmal. Scheitert eine, geht es mit den anderen weiter, und die Meldung nennt, wie viele es waren.
+- Die Meldung „Rechnung bezahlt, in Wix bestätigen?“ nennt jetzt Auswahl und Knopf. Der Dienst `confirm_payment` bleibt.
+
+### Geändert
+- **Spalte *Bezahlt*:** Sie ist bei fertigen echten Rechnungen jetzt nie mehr leer. Zahlte der Kunde schon bei der Bestellung (PayPal, Karte), steht dort *Bei Bestellung bezahlt*, bei Vorkasse *Offen*, bis du die Zahlung an Wix gemeldet hast, danach *In Wix bezahlt*.
+
 ## [0.13.6] - 2026-12-08
 
 Die gespeicherten PDF-Kopien der Rechnungen räumen sich jetzt von selbst auf.

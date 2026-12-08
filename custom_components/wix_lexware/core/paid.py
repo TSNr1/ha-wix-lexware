@@ -91,8 +91,22 @@ class PaymentSync:
                 await self._notify(
                     "Rechnung bezahlt, in Wix bestätigen?",
                     f"{_who(entry)}, {entry.invoice_number or entry.key}: In Lexware als bezahlt markiert. "
-                    f"In Wix als bezahlt markieren mit wix_lexware.confirm_payment ({entry.key}).")
+                    f"In Wix als bezahlt markieren: Auswahl *Wartende Zahlung* und Knopf am Gerät Wix → Lexware, "
+                    f"oder wix_lexware.confirm_payment ({entry.key}).")
         return handled
+
+    def waiting(self) -> list[Entry]:
+        """Bestellungen, deren Zahlung auf die Meldung an Wix wartet oder gescheitert ist, die ältesten zuerst."""
+        return sorted((e for e in self.ledger.entries.values() if e.paid_state in (PAID_WAITING, PAID_FAILED)),
+                      key=lambda e: e.received_at)
+
+    async def confirm_all(self) -> dict[str, list[str]]:
+        """Meldet alle wartenden (und gescheiterten) Zahlungen an Wix."""
+        result: dict[str, list[str]] = {"done": [], "failed": []}
+        for entry in self.waiting():
+            await self._mark(entry)
+            result["done" if entry.paid_state == PAID_DONE else "failed"].append(entry.key)
+        return result
 
     async def confirm(self, key: str) -> Entry:
         """Markiert die Bestellung in Wix als bezahlt, nach Bestätigung (oder erneuter Versuch nach einem Fehler)."""
