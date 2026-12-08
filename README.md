@@ -28,7 +28,7 @@ Der Dienst `wix_lexware.fetch_wix_orders` (Entwicklerwerkzeuge → Aktionen) zei
 
 ### Kunden in Lexware
 
-Jede Rechnung gehört zu einem Kunden in Lexware Office. Die Integration sucht ihn zuerst: Privatpersonen über die E-Mail-Adresse, Firmen über den Namen, jeweils nur bei genauer Übereinstimmung. Ein gefundener Kunde wird verwendet, seine Adresse in Lexware bleibt unverändert. Gibt es noch keinen, wird er mit Rolle *Kunde* angelegt, im Testmodus aber nicht. Bei mehreren Treffern entsteht nur ein Entwurf, den du in Lexware dem richtigen Kunden zuordnest.
+Jede Rechnung gehört zu einem Kunden in Lexware Office. Die Integration sucht ihn zuerst: Privatpersonen über die E-Mail-Adresse, Firmen über den Namen, jeweils nur bei genauer Übereinstimmung. Ein gefundener Kunde wird verwendet, seine Adresse in Lexware bleibt unverändert. Weicht die Adresse aus der Bestellung (Straße, PLZ, Ort) von der Rechnungsadresse des Kunden in Lexware ab, entsteht nur ein Entwurf, den du prüfst. Das gilt auch, wenn der Kunde in seiner Anmerkung etwas zur Adresse schreibt (Wörter wie *Adresse*, *Anschrift*, *abweichend*); dann legt die Integration auch keinen neuen Kunden an. Gibt es noch keinen, wird er mit Rolle *Kunde* angelegt, im Testmodus aber nicht. Bei mehreren Treffern entsteht nur ein Entwurf, den du in Lexware dem richtigen Kunden zuordnest.
 
 ### Abruf: von Hand oder automatisch
 

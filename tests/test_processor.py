@@ -29,7 +29,7 @@ class FakeClient:
         return self.customers
 
     async def get_contact(self, contact_id):
-        return self.details[contact_id]
+        return self.details.get(contact_id, {})
 
     async def create_contact(self, payload):
         self.contacts_created.append(payload)
@@ -377,6 +377,49 @@ class Customers(unittest.IsolatedAsyncioTestCase):
         await s.processor.process(entry.key)
         self.assertEqual(s.client.created[0][0]["address"], {"contactId": "c-known"})
         self.assertEqual((s.client.contacts_created, entry.contact_id, entry.state), ([], "c-known", INVOICED))
+
+    def stored_address(self, **address):
+        contact = self.known()
+        contact["addresses"] = {"billing": [{"street": "Trelleborgerstraße 10C", "zip": "18107", "city": "Rostock", **address}]}
+        return contact
+
+    async def run_order(self, data, contact):
+        s = Setup(MODE_AUTO)
+        s.client.customers = [contact]
+        entry, _ = await s.receive(data)
+        await s.processor.process(entry.key)
+        return s, entry
+
+    def with_address(self, street, note=""):
+        data = dict(SHOP_PAYPAL, customer=dict(SHOP_PAYPAL["customer"], street=street, zip="18107", city="Rostock"))
+        return dict(data, note=note) if note else data
+
+    async def test_different_address_makes_a_draft_and_names_both(self):
+        s, entry = await self.run_order(self.with_address("Warnowallee 26"), self.stored_address())
+        self.assertEqual((entry.state, entry.contact_id), (DRAFT, "c-known"))
+        self.assertFalse(s.client.created[0][1])
+        self.assertIn("Warnowallee 26", s.messages[0][1])
+        self.assertIn("Trelleborgerstraße 10C", s.messages[0][1])
+
+    async def test_same_address_in_other_spelling_is_still_invoiced(self):
+        s, entry = await self.run_order(self.with_address("TRELLEBORGER STR. 10c"), self.stored_address())
+        self.assertEqual(entry.state, INVOICED)
+        s, entry = await self.run_order(self.with_address("Trelleborgerstraße 10C"), self.known())  # Lexware ohne Adresse
+        self.assertEqual(entry.state, INVOICED)
+
+    async def test_note_about_the_address_makes_a_draft_and_creates_no_contact(self):
+        note = "Rechnungsadresse: Physiotherapie Meyer, Warnowallee 26, 18107 Rostock"
+        s, entry = await self.run_order(self.with_address("Trelleborgerstraße 10C", note), self.stored_address())
+        self.assertEqual(entry.state, DRAFT)
+        self.assertIn("Warnowallee 26", s.messages[0][1])
+        s = Setup(MODE_AUTO)  # neuer Kunde: auch dann kein Kunde mit der falschen Adresse
+        entry, _ = await s.receive(self.with_address("Trelleborgerstraße 10C", note))
+        await s.processor.process(entry.key)
+        self.assertEqual((entry.state, s.client.contacts_created), (DRAFT, []))
+
+    async def test_harmless_note_changes_nothing(self):
+        s, entry = await self.run_order(self.with_address("Trelleborgerstraße 10C", "Bitte per Mail senden"), self.stored_address())
+        self.assertEqual(entry.state, INVOICED)
 
     @staticmethod
     def with_article(data, number="KGG-BEIS-0127-EB"):

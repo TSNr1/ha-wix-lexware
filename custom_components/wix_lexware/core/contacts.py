@@ -6,6 +6,7 @@ wird er verwendet. Er wird über die E-Mail-Adresse erkannt, bei Firmen über de
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Mapping
 
 from .models import Customer
@@ -72,3 +73,40 @@ def new_contact(customer: Customer) -> dict:
     if customer.email:
         payload["emailAddresses"] = {"business": [customer.email]}
     return payload
+
+
+ADDRESS_HINT = re.compile(r"adress|anschrift|abweichend", re.IGNORECASE)
+
+
+def mentions_address(note: str) -> bool:
+    """Schreibt der Kunde in seiner Anmerkung etwas zur Adresse (zum Beispiel eine abweichende Rechnungsadresse)?"""
+    return bool(ADDRESS_HINT.search(note or ""))
+
+
+def _plain(text: Any) -> str:
+    """Vergleichsform einer Adresse: klein, ohne Umlaute und Satzzeichen, Straße und Str. gleich."""
+    value = str(text or "").lower()
+    for old, new in (("ß", "ss"), ("ä", "ae"), ("ö", "oe"), ("ü", "ue")):
+        value = value.replace(old, new)
+    value = re.sub(r"str\b\.?", "strasse", value)
+    return re.sub(r"[^a-z0-9]", "", value)
+
+
+def billing_address(contact: Mapping[str, Any]) -> dict:
+    block = (contact.get("addresses") or {}).get("billing") or []
+    return dict(block[0]) if block and isinstance(block[0], Mapping) else {}
+
+
+def address_differs(customer: Customer, contact: Mapping[str, Any]) -> str:
+    """Beschreibung des Unterschieds, wenn die Adresse aus der Bestellung nicht zur Rechnungsadresse des Kunden in
+    Lexware passt, sonst leer. Verglichen wird nur, was beide Seiten angeben."""
+    stored = billing_address(contact)
+    if not stored:
+        return ""
+    for given, kept in ((customer.street, stored.get("street")), (customer.zip, stored.get("zip")),
+                        (customer.city, stored.get("city"))):
+        if _plain(given) and _plain(kept) and _plain(given) != _plain(kept):
+            wanted = ", ".join(x for x in (customer.street, f"{customer.zip} {customer.city}".strip()) if x)
+            have = ", ".join(x for x in (stored.get("street"), f"{stored.get('zip') or ''} {stored.get('city') or ''}".strip()) if x)
+            return f"Adresse in Wix ({wanted}) weicht von Lexware ({have}) ab"
+    return ""
