@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.16.1] - 2026-12-09
+
+Die Anschrift aus dem Wix-Formular wird vollständig gelesen.
+
+### Behoben
+- **Straße aus dem Adressfeld:** Wix liefert Straße und Hausnummer getrennt (*streetName*, *streetNumber*). Bisher kam nur die Hausnummer an, die Anfrage wurde deshalb als Adresse unvollständig zum Entwurf. Jetzt entsteht daraus zum Beispiel *Hinter den Höfen 17*.
+- **Doppelte Buchungsdienste:** Liefert Wix einen Dienst zweimal, einmal ohne Dauer, gilt der mit Dauer.
+
 ## [0.16.0] - 2026-12-09
 
 Inhouse-Anfragen aus einem Wix-Formular werden zu Angeboten in Lexware Office.

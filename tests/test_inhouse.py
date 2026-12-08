@@ -56,7 +56,7 @@ class ParseTest(unittest.TestCase):
     def test_parse(self):
         sub = {"id": "x", "createdDate": "2026-12-01T10:00:00Z",
                "submissions": {"nachname": "Muster", "teiln": "12", "thema": ["A", "B"],
-                               "adr": {"addressLine": "Weg", "streetNumber": "1", "postalCode": "31860", "city": "Emmerthal"}}}
+                               "adr": {"streetName": "Weg", "streetNumber": "1", "addressLine2": None, "postalCode": "31860", "city": "Emmerthal"}}}
         m = {"last_name": "nachname", "participants": "teiln", "topics": "thema", "address": "adr"}
         i = parse_inquiry(sub, m)
         self.assertEqual((i.last_name, i.participants, i.topics, i.street, i.zip, i.city),

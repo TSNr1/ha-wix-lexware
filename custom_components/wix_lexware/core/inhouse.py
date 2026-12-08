@@ -107,7 +107,7 @@ def _values(raw: Any) -> list[str]:
 def _address_parts(raw: Any) -> tuple[str, str, str]:
     """Straße, PLZ und Ort aus einem Adressfeld von Wix (Objekt) oder einem Text."""
     if isinstance(raw, Mapping):
-        street = _text(raw.get("addressLine") or raw.get("street") or raw.get("streetAddress") or "")
+        street = _text(raw.get("streetName") or raw.get("addressLine") or raw.get("street") or "")
         number = _text(raw.get("streetNumber") or "")
         if isinstance(raw.get("streetAddress"), Mapping):
             parts = raw["streetAddress"]

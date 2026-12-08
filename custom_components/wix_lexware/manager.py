@@ -164,7 +164,11 @@ class WixLexwareManager:
         services: dict[str, dict] = {}
         if self.wix is not None:
             try:
-                services = {str(s.get("name") or ""): s for s in await self.wix.list_services() if s.get("name")}
+                for svc in await self.wix.list_services():
+                    name = str(svc.get("name") or "")
+                    # Wix liefert manche Dienste doppelt (ohne Dauer): der mit Dauer gilt
+                    if name and (name not in services or service_minutes(services[name]) is None):
+                        services[name] = svc
             except WixError as err:
                 _LOGGER.warning("Buchungsdienste nicht lesbar: %s", err)
         ue, _, notes = topics_from(str(self._config.get(CONF_QUOTE_TOPICS) or ""), services,
