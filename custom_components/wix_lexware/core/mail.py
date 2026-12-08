@@ -127,7 +127,7 @@ class Mailer:
             await self._notify(
                 "Rechnung versandbereit",
                 f"{_who(entry)}, {entry.invoice_number or entry.key}: Die Rechnung kann an {address} gehen. "
-                f"Verschicken mit wix_lexware.send_invoice_mail ({entry.key}).")
+                f"Verschicken mit dem Button *Rechnungsmails verschicken* des Geräts Wix → Lexware.")
 
     async def send(self, key: str) -> Entry:
         """Schickt die Mail jetzt: nach Bestätigung, nach einem Fehler oder noch einmal."""
@@ -140,6 +140,20 @@ class Mailer:
             raise ValueError(f"Bestellung {key}: {reason}")
         await self._deliver(entry, address)
         return entry
+
+    async def send_pending(self) -> dict[str, list[str]]:
+        """Schickt alle Mails, die auf Bestätigung warten oder fehlgeschlagen sind. Nicht Verschickbares wird übersprungen."""
+        result: dict[str, list[str]] = {"sent": [], "failed": [], "skipped": []}
+        for entry in sorted(self.ledger.entries.values(), key=lambda e: e.received_at):
+            if entry.mail_state not in (MAIL_WAITING, MAIL_FAILED):
+                continue
+            try:
+                done = await self.send(entry.key)
+            except ValueError:
+                result["skipped"].append(entry.key)
+                continue
+            result["sent" if done.mail_state == MAIL_SENT else "failed"].append(entry.key)
+        return result
 
     async def _deliver(self, entry: Entry, address: str) -> None:
         try:
@@ -162,7 +176,7 @@ class Mailer:
         await self._notify(
             "Rechnung nicht per Mail verschickt",
             f"{_who(entry)}, {entry.invoice_number or entry.key}: {error}. "
-            f"Noch einmal mit wix_lexware.send_invoice_mail ({entry.key}), oder in Lexware von Hand versenden.")
+            f"Noch einmal mit dem Button *Rechnungsmails verschicken*, oder in Lexware von Hand versenden.")
 
 
 def _who(entry: Entry) -> str:

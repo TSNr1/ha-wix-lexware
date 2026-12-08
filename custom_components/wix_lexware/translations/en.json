@@ -202,6 +202,9 @@
       },
       "sync_payments": {
         "name": "Check payments"
+      },
+      "send_mails": {
+        "name": "Send invoice emails"
       }
     }
   },

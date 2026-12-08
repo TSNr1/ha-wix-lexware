@@ -227,6 +227,10 @@ class WixLexwareManager:
             return []
         return await self.payments.check(voucher_id)
 
+    async def async_send_pending_mails(self) -> dict[str, list[str]]:
+        assert self.mailer is not None
+        return await self.mailer.send_pending()
+
     async def async_show_invoice(self, key: str) -> dict:
         """Die Rechnung und den Kunden zu einer Bestellung, wie Lexware sie liefert (nur lesend)."""
         entry = self.ledger.entries.get(key)

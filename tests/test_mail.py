@@ -12,8 +12,8 @@ def run(coro):
     return asyncio.run(coro)
 
 
-def entry(key="events:A-1", state=INVOICED, test=False, pdf="/x/RE1.pdf", email="kunde@example.org", company="Imjo GmbH"):
-    return Entry(key=key, state=state, test=test, pdf_path=pdf, invoice_number="RE2026000114",
+def entry(key="events:A-1", state=INVOICED, test=False, pdf="/x/RE1.pdf", email="kunde@example.org", company="Imjo GmbH", **extra):
+    return Entry(key=key, state=state, test=test, pdf_path=pdf, invoice_number="RE2026000114", **extra,
                  order={"customer": {"name": "Max Muster", "company": company, "email": email}})
 
 
@@ -85,7 +85,7 @@ class Modes(unittest.TestCase):
         mailer, sent, notes = build(MAIL_APPROVE, [e])
         run(mailer.after_invoice(e))
         self.assertEqual((e.mail_state, sent), (MAIL_WAITING, []))
-        self.assertIn("events:A-1", notes[0][1])
+        self.assertIn("Rechnungsmails verschicken", notes[0][1])
         run(mailer.send("events:A-1"))
         self.assertEqual(e.mail_state, MAIL_SENT)
 
@@ -121,6 +121,26 @@ class Modes(unittest.TestCase):
         with self.assertRaises(KeyError):
             run(mailer.send("events:nicht-da"))
         self.assertEqual(sent, [])
+
+
+class Pending(unittest.TestCase):
+    def test_sends_waiting_and_failed_and_skips_the_rest(self):
+        waiting = entry("events:A-1", mail_state=MAIL_WAITING, received_at="2026-12-01T10:00:00+00:00")
+        failed = entry("events:A-2", mail_state=MAIL_FAILED, received_at="2026-12-02T10:00:00+00:00")
+        no_address = entry("events:A-3", mail_state=MAIL_WAITING, email="", received_at="2026-12-03T10:00:00+00:00")
+        done = entry("events:A-4", mail_state=MAIL_SENT, received_at="2026-12-04T10:00:00+00:00")
+        plain = entry("events:A-5", received_at="2026-12-05T10:00:00+00:00")
+        mailer, sent, _ = build(MAIL_APPROVE, [waiting, failed, no_address, done, plain])
+        result = run(mailer.send_pending())
+        self.assertEqual(result, {"sent": ["events:A-1", "events:A-2"], "failed": [], "skipped": ["events:A-3"]})
+        self.assertEqual(len(sent), 2)
+        self.assertEqual((waiting.mail_state, failed.mail_state, done.mail_state, plain.mail_state),
+                         (MAIL_SENT, MAIL_SENT, MAIL_SENT, ""))
+
+    def test_reports_a_failing_server_per_order(self):
+        e = entry("events:A-1", mail_state=MAIL_WAITING)
+        mailer, sent, _ = build(MAIL_APPROVE, [e], fail=OSError("down"))
+        self.assertEqual(run(mailer.send_pending()), {"sent": [], "failed": ["events:A-1"], "skipped": []})
 
 
 class Address(unittest.TestCase):
