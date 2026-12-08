@@ -227,3 +227,15 @@ Solange der Testmodus an ist, entsteht dabei nur ein Entwurf in Lexware. **Vorsi
 | `items[].service_from`, `items[].service_to` | nein | Termin einer einzelnen Position. Er steht in der Positionsbeschreibung als *Leistungsdatum: 01.06.2027* oder *Leistungszeitraum: 12.05.2027 – 14.05.2027*. Fehlt er, gilt der Termin der Bestellung. Das Leistungsdatum der Rechnung ist der früheste Beginn |
 
 Bei Vorkasse bekommt die Rechnung das eingestellte Zahlungsziel, bei PayPal/Stripe den Hinweis, dass der Betrag bereits beglichen wurde. Die Zahlung selbst ordnest du in Lexware wie gewohnt über den Bankabgleich zu.
+
+## Haftungsausschluss
+
+**Keine Steuer-, Rechts- oder Buchhaltungsberatung.** Diese Integration ist ein Werkzeug zur Automatisierung. Sie ersetzt weder die Beratung durch einen Steuerberater oder Rechtsanwalt noch die eigene Prüfung deiner Buchhaltung.
+
+- **Verantwortung:** Du allein bist für die Richtigkeit und Vollständigkeit deiner Rechnungen, Steuerangaben und Buchungen verantwortlich. Das gilt für Steuersätze, Steuerhinweise, Rechnungsdaten und Pflichtangaben, Aufbewahrungsfristen sowie die E-Rechnungspflicht.
+- **Keine Vorgaben:** Die Integration enthält bewusst keine Steuerhinweise. Welche Hinweise, Steuersätze und Einstellungen für dich richtig sind, klärst du mit deinem Steuerberater. Beispiele in dieser Dokumentation sind keine Empfehlung.
+- **Prüfen vor dem Livebetrieb:** Nutze zuerst den Testmodus und lass einige Rechnungen von deinem Steuerberater prüfen, bevor du ihn ausschaltest. Kontrolliere auch danach regelmäßig Stichproben.
+- **Automatisierung:** Die Integration legt Rechnungen an, verschickt Mails und meldet Zahlungen an Wix, auf Wunsch ohne Rückfrage. Fehlerhafte Daten aus Wix, Lexware oder deiner Konfiguration können zu falschen Rechnungen oder Mails führen. Bestätigte oder automatisch verschickte Mails lassen sich nicht zurückholen.
+- **Keine Gewähr:** Die Software wird ohne Mängelgewähr bereitgestellt, so wie sie ist (siehe Lizenz). Der Autor übernimmt keine Haftung für Schäden, die durch die Nutzung entstehen, insbesondere nicht für steuerliche oder finanzielle Nachteile, soweit gesetzlich zulässig.
+- **Keine Verbindung zu den Anbietern:** Das Projekt ist ein unabhängiges Vorhaben und steht in keiner Verbindung zu Wix.com Ltd. oder zur Haufe-Lexware GmbH & Co. KG. Die Namen *Wix* und *Lexware* gehören ihren jeweiligen Inhabern.
+- **Datenschutz:** Du bist selbst verantwortlich dafür, dass die Verarbeitung der Kundendaten (zum Beispiel der Mailversand) mit deinen Datenschutzpflichten vereinbar ist.
