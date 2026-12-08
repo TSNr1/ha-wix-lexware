@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_PAID_SYNC,
-    CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST, CONF_SMTP_PASSWORD,
+    CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST, CONF_SMTP_PASSWORD,
     CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SECURITIES, SMTP_STARTTLS, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
     CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
@@ -74,6 +74,11 @@ def _settings_schema(hass: HomeAssistant, with_key: bool) -> vol.Schema:
     fields[vol.Optional(CONF_MAIL_BCC)] = selector.TextSelector()
     fields[vol.Optional(CONF_MAIL_SUBJECT)] = selector.TextSelector()
     fields[vol.Optional(CONF_MAIL_BODY)] = selector.TextSelector(selector.TextSelectorConfig(multiline=True))
+    for c in (CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID):
+        fields[vol.Optional(c)] = selector.TextSelector()
+    for c in (CONF_COMPANY_ADDRESS, CONF_COMPANY_BANK):
+        fields[vol.Optional(c)] = selector.TextSelector(selector.TextSelectorConfig(multiline=True))
+    fields[vol.Optional(CONF_COMPANY_SIGNATURE)] = selector.TextSelector(selector.TextSelectorConfig(multiline=True))
     fields[vol.Required(CONF_PAYMENT_DAYS, default=DEFAULT_PAYMENT_DAYS)] = selector.NumberSelector(
         selector.NumberSelectorConfig(min=1, max=90, step=1, mode=selector.NumberSelectorMode.BOX))
     fields[vol.Required(CONF_VATFREE, default=True)] = selector.BooleanSelector()

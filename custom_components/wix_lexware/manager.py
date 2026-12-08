@@ -28,14 +28,14 @@ from .const import (
     CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
     CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     CONF_CLOSING_TEXT, CONF_PAID_SYNC, LEXWARE_PAYMENT_EVENT,
-    CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST,
+    CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST,
     CONF_SMTP_PASSWORD, CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SSL, SMTP_STARTTLS,
     TAX_NOTES,
 )
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
 from .core.contacts import primary_email
-from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, Details, MailSettings, Mailer
+from .core.mail import COMPANY_FIELDS, DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, Details, MailSettings, Mailer
 from .core.paid import PAID_APPROVE, PAID_OFF, PaymentSync
 from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
@@ -117,7 +117,8 @@ class WixLexwareManager:
             self.ledger,
             MailSettings(
                 sender=str(config.get(CONF_MAIL_FROM) or user), bcc=str(config.get(CONF_MAIL_BCC) or ""),
-                subject=str(config.get(CONF_MAIL_SUBJECT) or DEFAULT_SUBJECT), body=str(config.get(CONF_MAIL_BODY) or DEFAULT_BODY)),
+                subject=str(config.get(CONF_MAIL_SUBJECT) or DEFAULT_SUBJECT), body=str(config.get(CONF_MAIL_BODY) or DEFAULT_BODY),
+                company={name: str(config.get(key) or "") for name, key in COMPANY_FIELDS.items()}),
             self.mail_mode, send=self._smtp_send, read_pdf=self._read_pdf, persist=self._persist, notify=self._notify,
             lookup=lambda entry: self._lexware_details(client, entry))
         self.processor = Processor(

@@ -33,10 +33,19 @@ class MailSettings:
     bcc: str = ""
     subject: str = DEFAULT_SUBJECT
     body: str = DEFAULT_BODY
+    company: dict[str, str] = field(default_factory=dict)  # eigene Firmendaten, Schlüssel wie COMPANY_FIELDS
 
 
-PLACEHOLDERS = ("number", "name", "first_name", "last_name", "total", "date", "due_date", "order_id", "item",
-                "service_date", "paid")
+# Eigene Firmendaten aus den Einstellungen: Platzhalter -> Name des Einstellungsfelds
+COMPANY_FIELDS = {"company": "company_name", "owner": "company_owner", "company_address": "company_address",
+                  "company_phone": "company_phone", "company_email": "company_email", "company_web": "company_web",
+                  "company_tax_id": "company_tax_id", "company_bank": "company_bank", "signature": "company_signature"}
+ORDER_PLACEHOLDERS = ("number", "name", "first_name", "last_name", "total", "date", "due_date", "order_id", "item",
+                      "service_date", "paid", "customer_email", "customer_address", "street", "zip", "city", "country",
+                      "items", "quantity", "participants", "payment_method", "order_date", "source", "note", "today")
+PLACEHOLDERS = ORDER_PLACEHOLDERS + tuple(COMPANY_FIELDS)
+PAYMENT_LABELS = {"paypal": "PayPal", "stripe": "Stripe", "prepayment": "Vorkasse"}
+SOURCE_LABELS = {"events": "Ticket", "shop": "Shop", "booking": "Buchung", "bookings": "Buchung"}
 UNKNOWN = "siehe Rechnung"
 
 
@@ -68,13 +77,25 @@ def _split_name(name: str) -> tuple[str, str]:
     return (" ".join(parts[:-1]), parts[-1]) if len(parts) > 1 else ("", name)
 
 
-def placeholders(entry: Entry, details: Details | None = None) -> dict[str, str]:
+def placeholders(entry: Entry, details: Details | None = None, company: dict[str, str] | None = None) -> dict[str, str]:
     """Die Werte für Betreff und Text. Lexware ist die Quelle für Datum, Fälligkeit, Betrag und Zahlungshinweis,
     die Bestellung für den Rest. Was fehlt, steht als \"siehe Rechnung\" oder bleibt leer."""
     details = details or Details()
     customer = entry.order.get("customer") or {}
     values = {name: "" for name in PLACEHOLDERS}
     values["number"] = entry.invoice_number or entry.key
+    values["customer_email"] = str(customer.get("email") or "")
+    values["street"], values["zip"] = str(customer.get("street") or ""), str(customer.get("zip") or "")
+    values["city"], values["country"] = str(customer.get("city") or ""), str(customer.get("country") or "")
+    values["customer_address"] = "\n".join(line for line in (
+        str(customer.get("company") or ""), str(customer.get("name") or ""), values["street"],
+        f"{values['zip']} {values['city']}".strip(), values["country"]) if line)
+    payment = entry.order.get("payment") or {}
+    values["payment_method"] = PAYMENT_LABELS.get(str(payment.get("method") or ""), str(payment.get("method") or ""))
+    values["order_date"] = _german_date(str(entry.order.get("created") or ""))
+    values["source"] = SOURCE_LABELS.get(str(entry.order.get("source") or ""), "")
+    values["note"] = str(entry.order.get("note") or "")
+    values["today"] = datetime.now().strftime("%d.%m.%Y")
     values["name"] = str(customer.get("company") or customer.get("name") or "")
     first, last = (details.first_name, details.last_name) if (details.first_name or details.last_name) else \
         _split_name(str(customer.get("name") or ""))
@@ -91,6 +112,11 @@ def placeholders(entry: Entry, details: Details | None = None) -> dict[str, str]
         if priced:
             main = max(priced, key=lambda i: i.unit_gross * i.quantity)
             values["item"] = main.article_title or main.name
+        real = [i for i in order.items if not i.discount]
+        values["items"] = "\n".join(f"{i.quantity:g} × {i.article_title or i.name}" if not i.discount else i.name
+                                    for i in order.items)
+        values["quantity"] = f"{sum(i.quantity for i in real):g}"
+        values["participants"] = ", ".join(dict.fromkeys(i.participants for i in real if i.participants))
         start, end = order.service_period
         values["service_date"] = " – ".join(dict.fromkeys(d for d in (_german_date(start), _german_date(end)) if d))
         if total is None:
@@ -100,6 +126,11 @@ def placeholders(entry: Entry, details: Details | None = None) -> dict[str, str]
     values["due_date"] = _german_date(details.due_date) or UNKNOWN
     values["paid"] = details.pay_text or ("Der Rechnungsbetrag wurde bereits beglichen." if paid else
                                           "Bitte überweisen Sie den Rechnungsbetrag zum angegebenen Fälligkeitsdatum.")
+    # Firmendaten zuletzt: der Signaturblock darf selbst Platzhalter wie {company} oder {company_phone} enthalten
+    firm = {name: str((company or {}).get(name) or "") for name in COMPANY_FIELDS}
+    signature = firm.pop("signature")
+    values.update(firm)
+    values["signature"] = fill(signature, **values)
     return values
 
 
@@ -138,7 +169,7 @@ def why_not(entry: Entry, address: str) -> str:
 def build_message(entry: Entry, settings: MailSettings, pdf: bytes, address: str,
                   values: dict[str, str] | None = None) -> EmailMessage:
     number = entry.invoice_number or entry.key
-    values = values if values is not None else placeholders(entry)
+    values = values if values is not None else placeholders(entry, company=settings.company)
     message = EmailMessage()
     message["From"] = settings.sender
     message["To"] = address
@@ -176,7 +207,7 @@ class Mailer:
                 details = await self._lookup(entry)
             except Exception as err:  # noqa: BLE001 - Lexware nicht erreichbar: mit den Angaben der Bestellung weitermachen
                 _LOGGER.warning("Angaben zur Rechnung %s bei Lexware nicht abrufbar: %s", entry.key, err)
-        return details.address or wix_address(entry), placeholders(entry, details)
+        return details.address or wix_address(entry), placeholders(entry, details, self.settings.company)
 
     async def after_invoice(self, entry: Entry) -> None:
         """Wird aufgerufen, wenn eine Rechnung fertig ist. Je nach Modus passiert nichts, es wartet auf die
