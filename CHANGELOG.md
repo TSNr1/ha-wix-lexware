@@ -2,6 +2,17 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.11.0] - 2026-12-08
+
+Die Rechnungsmail kennt jetzt Kunden- und Bestelldaten sowie deine eigenen Firmendaten als Platzhalter.
+
+### Neu
+- **Eigene Firmendaten** in den Einstellungen: Firmenname, Inhaber, Anschrift, Telefon, Mailadresse, Website, Steuernummer oder USt-IdNr., Bankverbindung und ein Signaturblock. Sie stehen als `{company}`, `{owner}`, `{company_address}`, `{company_phone}`, `{company_email}`, `{company_web}`, `{company_tax_id}`, `{company_bank}` und `{signature}` für Betreff und Text bereit. Sie ändern nichts an der Rechnung bei Lexware.
+- **Signatur:** Der Signaturblock darf selbst Platzhalter enthalten, zum Beispiel `{company}` oder `{company_phone}`. Du schreibst ihn einmal und fügst ihn im Mailtext mit `{signature}` ein.
+- **Kundendaten:** `{customer_email}`, `{customer_address}` (mehrzeilig), `{street}`, `{zip}`, `{city}` und `{country}`.
+- **Bestelldaten:** `{items}` (alle Positionen, je eine Zeile), `{quantity}` (Gesamtzahl der Tickets oder Artikel), `{participants}`, `{payment_method}`, `{order_date}`, `{source}` (Ticket, Shop oder Buchung), `{note}` (Anmerkung des Kunden) und `{today}` (heutiges Datum).
+- Die Hilfetexte der Mailfelder listen alle Platzhalter nach Rechnung, Bestellung, Kunde und eigener Firma gegliedert auf.
+
 ## [0.10.0] - 2026-12-08
 
 Betreff und Text der Rechnungsmail kennen jetzt neun weitere Platzhalter.

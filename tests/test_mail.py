@@ -188,6 +188,27 @@ class Values(unittest.TestCase):
         v = placeholders(e)
         self.assertEqual((v["number"], v["item"], v["service_date"], v["total"]), ("RE2026000114", "", "", "siehe Rechnung"))
 
+    def test_customer_and_order_placeholders(self):
+        e = shop_entry()
+        e.order["customer"].update({"street": "Hauptstr. 1", "zip": "31860", "city": "Emmerthal", "country": "DE"})
+        e.order["note"] = "Bitte Rechnung per Mail"
+        e.order["items"][1]["participants"] = "Anna, Ben"
+        v = placeholders(e)
+        self.assertEqual(v["customer_address"], "Max Muster\nHauptstr. 1\n31860 Emmerthal\nDE")
+        self.assertEqual((v["street"], v["zip"], v["city"], v["country"]), ("Hauptstr. 1", "31860", "Emmerthal", "DE"))
+        self.assertEqual((v["customer_email"], v["note"], v["participants"]), ("max@example.org", "Bitte Rechnung per Mail", "Anna, Ben"))
+        self.assertEqual((v["payment_method"], v["order_date"], v["source"], v["quantity"]), ("PayPal", "01.12.2026", "Shop", "3"))
+        self.assertEqual(v["items"], "1 × Zubehör\n2 × KGG Augsburg 03/2027 – Early Bird")
+        self.assertRegex(v["today"], r"^\d{2}\.\d{2}\.\d{4}$")
+
+    def test_company_placeholders_and_signature(self):
+        company = {"company_name": "FIEOM", "company_owner": "Martin Römhild", "company_phone": "05155 123",
+                   "company_signature": "Mit freundlichen Grüßen\n{owner}, {company}\nTel. {company_phone}"}
+        from core.mail import COMPANY_FIELDS
+        v = placeholders(shop_entry(), company={name: company.get(key, "") for name, key in COMPANY_FIELDS.items()})
+        self.assertEqual((v["company"], v["owner"], v["company_web"]), ("FIEOM", "Martin Römhild", ""))
+        self.assertEqual(v["signature"], "Mit freundlichen Grüßen\nMartin Römhild, FIEOM\nTel. 05155 123")
+
     def test_message_uses_the_new_placeholders(self):
         message = build_message(shop_entry(), MailSettings(sender="a@b.de", subject="{item}", body="{total} bis {due_date}; {paid}"),
                                 b"x", "max@example.org", placeholders(shop_entry(), Details(total=480.0, due_date="2026-12-11")))

@@ -31,7 +31,16 @@
           "mail_from": "Sender address",
           "mail_bcc": "Blind copy to",
           "mail_subject": "Mail subject",
-          "mail_body": "Mail text"
+          "mail_body": "Mail text",
+          "company_name": "Company name",
+          "company_owner": "Owner",
+          "company_address": "Company address",
+          "company_phone": "Company phone",
+          "company_email": "Company email",
+          "company_web": "Company website",
+          "company_tax_id": "Tax number or VAT ID",
+          "company_bank": "Bank details",
+          "company_signature": "Signature"
         },
         "data_description": {
           "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
@@ -55,7 +64,16 @@
           "mail_from": "Leave empty to use the mail account.",
           "mail_bcc": "Every sent invoice also goes here as a blind copy so you can see it. Sending by SMTP does not store a copy in the Sent folder.",
           "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
-          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note)."
+          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
+          "company_name": "Your own company data for the mail. It appears where you use the placeholder and does not change the invoice in Lexware. Placeholder: company.",
+          "company_owner": "Placeholder: owner.",
+          "company_address": "Placeholder: company_address. Several lines are allowed.",
+          "company_phone": "Placeholder: company_phone.",
+          "company_email": "Placeholder: company_email.",
+          "company_web": "Placeholder: company_web.",
+          "company_tax_id": "Placeholder: company_tax_id.",
+          "company_bank": "Placeholder: company_bank, for example IBAN and bank.",
+          "company_signature": "A block you write once and insert with the placeholder signature. It may itself contain placeholders such as company or company_phone (in curly braces)."
         }
       },
       "webhook": {
@@ -105,7 +123,16 @@
           "mail_from": "Sender address",
           "mail_bcc": "Blind copy to",
           "mail_subject": "Mail subject",
-          "mail_body": "Mail text"
+          "mail_body": "Mail text",
+          "company_name": "Company name",
+          "company_owner": "Owner",
+          "company_address": "Company address",
+          "company_phone": "Company phone",
+          "company_email": "Company email",
+          "company_web": "Company website",
+          "company_tax_id": "Tax number or VAT ID",
+          "company_bank": "Bank details",
+          "company_signature": "Signature"
         },
         "data_description": {
           "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the test period applies instead.",
@@ -127,7 +154,16 @@
           "mail_from": "Leave empty to use the mail account.",
           "mail_bcc": "Every sent invoice also goes here as a blind copy so you can see it. Sending by SMTP does not store a copy in the Sent folder.",
           "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
-          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note)."
+          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
+          "company_name": "Your own company data for the mail. It appears where you use the placeholder and does not change the invoice in Lexware. Placeholder: company.",
+          "company_owner": "Placeholder: owner.",
+          "company_address": "Placeholder: company_address. Several lines are allowed.",
+          "company_phone": "Placeholder: company_phone.",
+          "company_email": "Placeholder: company_email.",
+          "company_web": "Placeholder: company_web.",
+          "company_tax_id": "Placeholder: company_tax_id.",
+          "company_bank": "Placeholder: company_bank, for example IBAN and bank.",
+          "company_signature": "A block you write once and insert with the placeholder signature. It may itself contain placeholders such as company or company_phone (in curly braces)."
         }
       }
     },
