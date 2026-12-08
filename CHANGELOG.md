@@ -2,6 +2,15 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.9.1] - 2026-12-08
+
+Die Rechnungsmail geht jetzt an die Adresse des Kunden in Lexware, nicht mehr nur an die, die in der Wix-Bestellung stand.
+
+### Geändert
+- **Empfänger aus Lexware:** Vor dem Versand holt die Integration den Kunden der Rechnung bei Lexware frisch ab und nimmt dessen Hauptadresse (geschäftlich vor Büro vor privat vor sonstige). Änderungen an der Adresse in Lexware gelten damit auch für bereits eingegangene Bestellungen.
+- **Rückfall auf Wix:** Ist der Kunde in Lexware nicht bekannt, hat er dort keine Adresse oder ist Lexware nicht erreichbar, nimmt die Integration die Adresse aus der Wix-Bestellung.
+- **Meldung zur Bestätigung:** Im Modus *Erst in Home Assistant bestätigen* steht die Zieladresse in der Meldung, damit du siehst, wohin die Rechnung geht. Gespeichert wird die Adresse, an die tatsächlich verschickt wurde.
+
 ## [0.9.0] - 2026-12-07
 
 Du siehst jetzt auf einen Blick, welche Bestellungen bei Home Assistant angekommen sind und wie weit sie sind.

@@ -4,6 +4,7 @@ import unittest
 import corepath  # noqa: F401
 
 from core.ledger import DRAFT, INVOICED, MAIL_FAILED, MAIL_SENT, MAIL_WAITING, Entry, Ledger
+from core.contacts import primary_email
 from core.mail import MAIL_APPROVE, MAIL_AUTO, MAIL_OFF, MailSettings, Mailer, build_message, fill, why_not
 
 
@@ -16,7 +17,7 @@ def entry(key="events:A-1", state=INVOICED, test=False, pdf="/x/RE1.pdf", email=
                  order={"customer": {"name": "Max Muster", "company": company, "email": email}})
 
 
-def build(mode, entries, fail=None):
+def build(mode, entries, fail=None, lookup=None):
     ledger = Ledger()
     for e in entries:
         ledger.entries[e.key] = e
@@ -36,13 +37,13 @@ def build(mode, entries, fail=None):
     async def notify(title, text):
         notes.append((title, text))
 
-    mailer = Mailer(ledger, MailSettings(sender="info@fieom.de", bcc="info@fieom.de"), mode, send, read_pdf, persist, notify)
+    mailer = Mailer(ledger, MailSettings(sender="info@fieom.de", bcc="info@fieom.de"), mode, send, read_pdf, persist, notify, lookup)
     return mailer, sent, notes
 
 
 class Message(unittest.TestCase):
     def test_subject_body_and_attachment(self):
-        message = build_message(entry(), MailSettings(sender="info@fieom.de"), b"%PDF-1.7 test")
+        message = build_message(entry(), MailSettings(sender="info@fieom.de"), b"%PDF-1.7 test", "kunde@example.org")
         self.assertEqual((message["To"], message["From"], message["Subject"]), ("kunde@example.org", "info@fieom.de", "Rechnung RE2026000114"))
         self.assertIn("RE2026000114", message.get_body().get_content())
         attachment = list(message.iter_attachments())[0]
@@ -55,17 +56,18 @@ class Message(unittest.TestCase):
         self.assertEqual(fill("kaputt {", number="RE1"), "kaputt {")
 
     def test_company_name_used_for_the_placeholder(self):
-        message = build_message(entry(), MailSettings(sender="a@b.de", body="An {name}"), b"x")
+        message = build_message(entry(), MailSettings(sender="a@b.de", body="An {name}"), b"x", "kunde@example.org")
         self.assertEqual(message.get_body().get_content().strip(), "An Imjo GmbH")
 
 
 class Eligibility(unittest.TestCase):
     def test_reasons(self):
-        self.assertEqual(why_not(entry()), "")
-        self.assertIn("Test", why_not(entry(test=True)))
-        self.assertIn("nicht fertig", why_not(entry(state=DRAFT)))
-        self.assertIn("PDF", why_not(entry(pdf="")))
-        self.assertIn("E-Mail", why_not(entry(email="")))
+        ok = "kunde@example.org"
+        self.assertEqual(why_not(entry(), ok), "")
+        self.assertIn("Test", why_not(entry(test=True), ok))
+        self.assertIn("nicht fertig", why_not(entry(state=DRAFT), ok))
+        self.assertIn("PDF", why_not(entry(pdf=""), ok))
+        self.assertIn("E-Mail", why_not(entry(), ""))
 
 
 class Modes(unittest.TestCase):
@@ -119,6 +121,44 @@ class Modes(unittest.TestCase):
         with self.assertRaises(KeyError):
             run(mailer.send("events:nicht-da"))
         self.assertEqual(sent, [])
+
+
+class Address(unittest.TestCase):
+    def test_lexware_address_wins_over_the_wix_address(self):
+        async def lookup(e):
+            return "buchhaltung@imjo.example"
+        e = entry()
+        mailer, sent, _ = build(MAIL_AUTO, [e], lookup=lookup)
+        run(mailer.after_invoice(e))
+        self.assertEqual(sent[0][0]["To"], "buchhaltung@imjo.example")
+        self.assertEqual(sent[0][1], ["buchhaltung@imjo.example", "info@fieom.de"])
+        self.assertEqual(e.mail_to, "buchhaltung@imjo.example")
+
+    def test_falls_back_to_wix_when_lexware_has_none_or_fails(self):
+        async def none(e):
+            return ""
+
+        async def broken(e):
+            raise OSError("Lexware nicht erreichbar")
+        for lookup in (none, broken):
+            e = entry()
+            mailer, sent, _ = build(MAIL_AUTO, [e], lookup=lookup)
+            run(mailer.after_invoice(e))
+            self.assertEqual(sent[0][0]["To"], "kunde@example.org")
+
+    def test_confirmation_message_names_the_address(self):
+        async def lookup(e):
+            return "buchhaltung@imjo.example"
+        e = entry()
+        mailer, _, notes = build(MAIL_APPROVE, [e], lookup=lookup)
+        run(mailer.after_invoice(e))
+        self.assertIn("buchhaltung@imjo.example", notes[0][1])
+
+    def test_primary_email_prefers_business_and_ignores_junk(self):
+        contact = {"emailAddresses": {"private": ["privat@example.org"], "business": ["kein-at", " firma@example.org "]}}
+        self.assertEqual(primary_email(contact), "firma@example.org")
+        self.assertEqual(primary_email({"emailAddresses": {"private": ["privat@example.org"]}}), "privat@example.org")
+        self.assertEqual(primary_email({}), "")
 
 
 if __name__ == "__main__":

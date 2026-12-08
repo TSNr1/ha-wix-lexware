@@ -34,6 +34,17 @@ def emails_of(contact: Mapping[str, Any]) -> set[str]:
     return found
 
 
+def primary_email(contact: Mapping[str, Any]) -> str:
+    """Die Hauptadresse eines Kontakts für den Rechnungsversand: geschäftlich vor Büro vor privat vor sonstige."""
+    block = contact.get("emailAddresses")
+    if isinstance(block, Mapping):
+        for kind in ("business", "office", "private", "other"):
+            for value in block.get(kind) or []:
+                if isinstance(value, str) and "@" in value:
+                    return value.strip()
+    return ""
+
+
 def company_name(contact: Mapping[str, Any]) -> str:
     return norm((contact.get("company") or {}).get("name", ""))
 

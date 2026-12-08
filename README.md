@@ -61,7 +61,7 @@ Bei Bestellungen mit Vorkasse (zum Beispiel von Hand gebucht) ist die Bestellung
 
 ## Rechnung per Mail an den Kunden
 
-Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb das PDF der fertigen Rechnung selbst an eine Mail und schickt sie über dein Mailkonto (SMTP) an die Adresse aus der Bestellung.
+Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb das PDF der fertigen Rechnung selbst an eine Mail und schickt sie über dein Mailkonto (SMTP) an die Hauptadresse des Kunden in Lexware. Fehlt sie dort, gilt die Adresse aus der Wix-Bestellung.
 
 - **Nur echte, fertige Rechnungen:** nie Entwürfe, nie Testbestellungen, nur mit gültiger Kundenadresse. Neu fertiggestellte Rechnungen werden einmal behandelt; ältere schickst du bei Bedarf mit dem Dienst.
 - **Einstellung *Rechnung per Mail an den Kunden schicken*:** *Aus*, *Erst in Home Assistant bestätigen* (Vorgabe) oder *Automatisch*. Bei der Bestätigung bekommst du eine Meldung und schickst mit `wix_lexware.send_invoice_mail` (Bestellschlüssel). Derselbe Dienst wiederholt den Versand nach einem Fehler.
