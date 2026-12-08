@@ -279,22 +279,21 @@
           "test": "Testmodus (Zeitraum)",
           "cleanup": "Aufräumen (PDF-Kopien)",
           "finish": "Fertig – Einstellungen speichern",
-          "quotes": "Inhouse-Angebote (Formular, Artikel, Texte)",
-          "quote_rules": "Inhouse-Angebote: Regeln (Tage, Übernachtung, Kilometer)"
+          "quotes": "Angebote aus Formularanfragen (Formular, Texte)",
+          "quote_topics": "Angebote: Themen, Buchungsservices und Artikel zuordnen",
+          "quote_rules": "Angebote: Regeln (Tage, Übernachtung, Kilometer)"
         }
       },
       "quotes": {
-        "title": "Inhouse-Angebote",
-        "description": "Aus Anfragen des Wix-Formulars entstehen Angebote in Lexware. Vorher mit der Aktion „Wix-Formular anzeigen“ prüfen, welche Feldschlüssel und Buchungsdienste Wix liefert. Zu Beginn sind beide Testschalter an: es entstehen nur Entwürfe und keine Mails.",
+        "title": "Angebote aus Formularanfragen",
+        "description": "Aus Anfragen eines Wix-Formulars entstehen Angebote in Lexware. Vorher mit der Aktion „Wix-Formular anzeigen“ prüfen, welche Feldschlüssel und Buchungsservices Wix liefert. Zu Beginn sind beide Testschalter an: es entstehen nur Entwürfe und keine Mails. Die Artikel der Themen ordnest du im nächsten Menüpunkt zu.",
         "data": {
           "quote_mode": "Angebot anlegen",
           "quote_mail_mode": "Angebotsmail verschicken",
           "quote_start_date": "Startdatum für Angebote",
           "quote_form_id": "Formular",
           "quote_fields": "Formularfelder",
-          "quote_topics": "Themen und Buchungsdienste",
           "quote_nights": "Übernachtungen je Thema",
-          "quote_article_hours": "Artikel Stundensatz (UE)",
           "quote_article_handout": "Artikel Handout",
           "quote_article_km": "Artikel Kilometer",
           "quote_article_overnight": "Artikel Spesen je Übernachtung",
@@ -304,21 +303,34 @@
           "quote_mail_body": "Text der Angebotsmail"
         },
         "data_description": {
-          "quote_mode": "Aus: keine Angebote. Erst freigeben: jede Anfrage wartet in Home Assistant. Automatisch: das Angebot entsteht sofort fertig. Bei Auffälligkeiten (keine Entfernung, unbekanntes Thema, keine Teilnehmerzahl) entsteht immer nur ein Entwurf.",
+          "quote_mode": "Aus: keine Angebote. Erst freigeben: jede Anfrage wartet in Home Assistant. Automatisch: das Angebot entsteht sofort fertig. Bei Auffälligkeiten (keine Entfernung, nicht zugeordnetes Thema, keine Teilnehmerzahl) entsteht immer nur ein Entwurf.",
           "quote_mail_mode": "Aus, erst bestätigen oder automatisch. Verschickt wird nur das fertige Angebot, nie ein Entwurf und nie im Testmodus.",
           "quote_start_date": "Anfragen vor diesem Tag werden ausgelassen.",
           "quote_form_id": "Das Anfrageformular aus Wix Forms.",
           "quote_fields": "Eine Zeile je Feld: Rolle, Gleichheitszeichen, Schlüssel des Formularfelds. Rollen: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics.",
-          "quote_topics": "Eine Zeile je Thema: Text im Formular, Gleichheitszeichen, Name des Buchungsdienstes in Wix. Die UE ergeben sich aus der Dauer des Dienstes. Optional als dritter Teil die UE direkt.",
           "quote_nights": "Eine Zeile je Thema: Text im Formular, Gleichheitszeichen, Anzahl Übernachtungen. Ohne Zeile gilt die Anzahl der Tage.",
-          "quote_article_hours": "Preis, Einheit und Steuerhinweis kommen aus dem Artikel. Dessen Steuersatz gilt für alle Positionen.",
           "quote_validity_days": "So viele Tage ab dem Angebotsdatum.",
           "quote_doodle_url": "Steht in der Mail an der Stelle des Platzhalters doodle.",
-          "quote_mail_body": "Platzhalter: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature und die Firmendaten."
+          "quote_mail_body": "Platzhalter: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature und die Firmendaten.",
+          "quote_article_handout": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel.",
+          "quote_article_km": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel.",
+          "quote_article_overnight": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel."
+        }
+      },
+      "quote_topics": {
+        "title": "Themen zuordnen",
+        "description": "Hier gibt es nichts anzuzeigen."
+      },
+      "quote_topic": {
+        "title": "Thema {position}",
+        "description": "„{topic}“\n\nWelcher Buchungsservice in Wix und welcher Artikel in Lexware gehören dazu? Die Vorschläge stammen aus der Notiz (intern) der Artikel (Zeilen „Formular: …“ und „Buchungsservice: …“). Du kannst sie ändern oder leeren. Die UE ergeben sich aus der Dauer des Buchungsservices, Menge, Preis und Beschreibung der Position aus dem Artikel.",
+        "data": {
+          "service": "Buchungsservice (Wix)",
+          "article": "Artikel (Lexware)"
         }
       },
       "quote_rules": {
-        "title": "Inhouse-Angebote: Regeln",
+        "title": "Angebote: Regeln",
         "description": "Wie aus den UE Tage werden und wann übernachtet wird. Entfernungen gelten für die einfache Strecke. 0 bedeutet nie.",
         "data": {
           "quote_ue_per_day": "UE pro Tag",
@@ -349,7 +361,8 @@
       "invalid_email": "Das ist keine gültige Mailadresse.",
       "port_mismatch": "Port 465 gehört zu SSL/TLS, Port 587 zu STARTTLS. Wähle zusammenpassende Werte.",
       "smtp_auth": "Das Mailkonto lehnt die Anmeldung ab ({detail}). Prüfe Benutzer und Passwort, bei Google ist ein App-Passwort nötig.",
-      "smtp_connect": "Der Mailserver ist nicht erreichbar oder lehnt die Verbindung ab: {detail}"
+      "smtp_connect": "Der Mailserver ist nicht erreichbar oder lehnt die Verbindung ab: {detail}",
+      "no_topics": "Zu dem Formular wurden keine Themen gefunden. Wähle unter „Angebote aus Formularanfragen“ ein Formular und trage in den Formularfeldern die Zeile topics = Feldschlüssel ein, dann speichere und öffne diesen Punkt erneut."
     }
   },
   "selector": {
@@ -621,7 +634,7 @@
     },
     "show_wix_form": {
       "name": "Wix-Formular anzeigen",
-      "description": "Zeigt, was Wix zu Formularen, Buchungsdiensten und den letzten Einsendungen liefert. Zum Einrichten der Angebote, enthält Daten der Einsendungen.",
+      "description": "Zeigt, was Wix zu Formularen, Buchungsservices und den letzten Einsendungen liefert. Zum Einrichten der Angebote, enthält Daten der Einsendungen.",
       "fields": {
         "form": {
           "name": "Formular",

@@ -103,18 +103,34 @@ content: |
 
 Angezeigt werden die neuesten 100 Bestellungen. Der Bestellschlüssel (`key`) steht in den Attributen des Sensors, falls du ihn für einen Dienst brauchst.
 
-## Inhouse-Angebote aus dem Wix-Formular
+## Angebote aus Formularanfragen (Wix Forms)
 
-Anfragen aus einem Wix-Formular (Wix Forms) werden zu Angeboten in Lexware Office. Die Integration liest die Einsendungen mit dem Wix-Schlüssel (Berechtigung für Wix Forms nötig), sucht oder legt den Kunden in Lexware an, rechnet die Positionen und legt das Angebot an. Optional geht es per Mail mit eigenem Text und einem Terminlink (zum Beispiel Doodle) an den Kunden.
+Anfragen aus einem Wix-Formular werden zu Angeboten in Lexware Office. Die Integration liest die Einsendungen mit dem Wix-Schlüssel (Berechtigung für Wix Forms nötig), sucht oder legt den Kunden in Lexware an, rechnet die Positionen und legt das Angebot an. Optional geht es per Mail mit eigenem Text und einem Terminlink (zum Beispiel Doodle) an den Kunden.
 
-- **Positionen:** Stundensatz mal UE (Summe der gewählten Themen), Handout mal Teilnehmerzahl, Kilometer (Hin- und Rückfahrt) und Spesen je Übernachtung. Preis, Einheit und Steuerhinweis kommen aus den gewählten Lexware-Artikeln. Es gilt der Steuersatz des Stundensatz-Artikels für alle Positionen.
-- **Themen und UE:** Jedes Thema des Formulars wird einem Buchungsdienst in Wix zugeordnet, die UE ergeben sich aus dessen Dauer (oder stehen direkt in der Zeile).
+- **Positionen:** Jedes gewählte Thema des Formulars ist eine eigene Position mit **eigenem Lexware-Artikel** (Menge = UE). Dazu kommen Handout mal Teilnehmerzahl, Kilometer (Hin- und Rückfahrt) und Spesen je Übernachtung. Preis, Einheit, Positionsbeschreibung und Steuerhinweis kommen aus den Artikeln. Es gilt der Steuersatz des ersten Themas für alle Positionen; haben die Artikel der Themen verschiedene Steuersätze, entsteht nur ein Entwurf.
+- **Themen, Buchungsservices und Artikel:** Zu jedem Thema (jeder Option des Themenfelds im Formular) gehören ein **Buchungsservice** in Wix und ein **Artikel** in Lexware. Die UE ergeben sich aus der Dauer des Buchungsservices (Minuten geteilt durch *Minuten pro UE*). Die Zuordnung steht unter *Einstellungen → Angebote: Themen, Buchungsservices und Artikel zuordnen*: eine Seite je Thema, so viele wie das Formular Optionen hat.
+- **Empfohlen: Zuordnung über die Notiz (intern) der Artikel.** Trage im Feld *Notiz (intern)* des Lexware-Artikels ein, wozu er gehört. Beim Öffnen der Zuordnung liest die Integration die Notizen aller Artikel und schlägt Buchungsservice und Artikel vor. Du kannst jeden Vorschlag ändern oder leeren; was du gespeichert hast, wird nie überschrieben.
+
+  ```
+  Formular: Screening in Therapie und Training - 10 UE
+  Buchungsservice: Inhouse - Screening
+  ```
+
+  *Formular:* ist der Text der Option im Wix-Formular, *Buchungsservice:* der Name des Buchungsservices in Wix, beides genau so geschrieben (Groß- und Kleinschreibung und Leerzeichen sind egal). Ein Artikel kann mehrere Zeilen haben. Gehört derselbe Text zu mehreren Artikeln, gibt es keinen Vorschlag.
+  Für die festen Positionen gibt es die Zeile *Rolle:* mit *Handout*, *Kilometer* oder *Spesen*. Die Integration schlägt den Artikel dann unter *Angebote aus Formularanfragen (Formular, Texte)* vor.
+
+  ```
+  Rolle: Kilometer
+  ```
+
+  Ohne passende Notiz bleibt das Feld leer, und du wählst den Artikel von Hand. Eine Notiz ist also nie Pflicht. Wird ein Artikel später umbenannt, bleibt die Zuordnung bestehen, denn gespeichert wird seine ID.
+- **Wenn ein Thema keinen Artikel hat:** Hat nur ein Thema der Anfrage keinen Artikel, entsteht ein Entwurf in Lexware mit dem Grund in der Meldung. Hat kein Thema einen, steht die Anfrage als Fehler in der Übersicht und kann nach der Zuordnung mit *Fehlgeschlagene Anfrage wiederholen* erneut verarbeitet werden.
 - **Regeln (alles einstellbar):** UE pro Tag (mehr UE heißt mehrere Tage), Übernachtung ab einer Entfernung (eintägig und mehrtägig getrennt), zusätzlicher Spesentag ab einer Entfernung, Übernachtungen je Thema, Gültigkeit des Angebots. Ohne Übernachtung fährt man jeden Tag hin und zurück, mit Übernachtung einmal.
 - **Entfernung:** über Google Travel Time oder Waze Travel Time (Aktion *get_travel_times*, kürzeste Route).
 - **Abläufe:** *Angebot anlegen* und *Angebotsmail* jeweils aus, erst in Home Assistant freigeben oder automatisch.
 - **Entwurf statt fertigem Angebot** gibt es bei Auffälligkeiten: Entfernung nicht berechenbar oder unplausibel, Thema nicht zugeordnet, Teilnehmerzahl fehlt, Kunde nicht eindeutig, Artikel fehlt in Lexware. Die Gründe stehen in der Übersicht und in der Meldung.
 - **Eigener Testschalter:** *Testmodus Angebote* ist unabhängig vom Testmodus der Rechnungen. Im Testmodus entstehen nur Entwürfe, keine neuen Kunden und keine Mails. Der Testzeitraum der Einstellungen gilt auch hier. Beide Schalter sind nach der Einrichtung an.
-- **Einrichten:** Einstellungen → *Inhouse-Angebote* und *Regeln*. Die Aktion *Wix-Formular anzeigen* zeigt vorher, welche Feldschlüssel und Buchungsdienste Wix liefert.
+- **Einrichten:** Einstellungen → *Angebote aus Formularanfragen*, danach *Themen, Buchungsservices und Artikel zuordnen* und *Regeln*. Die Aktion *Wix-Formular anzeigen* zeigt vorher, welche Feldschlüssel und Buchungsservices Wix liefert. Das Themenfeld des Formulars trägst du bei den Formularfeldern ein (Zeile `topics = Feldschlüssel`).
 
 ## Testmodus: erst probieren, dann echt
 

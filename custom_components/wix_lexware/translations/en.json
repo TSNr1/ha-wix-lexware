@@ -279,22 +279,21 @@
           "test": "Test mode (period)",
           "cleanup": "Cleanup (PDF copies)",
           "finish": "Done – save settings",
-          "quotes": "Inhouse quotes (form, articles, texts)",
-          "quote_rules": "Inhouse quotes: rules (days, overnight stays, kilometres)"
+          "quotes": "Quotes from form requests (form, texts)",
+          "quote_topics": "Quotes: assign topics, booking services and articles",
+          "quote_rules": "Quotes: rules (days, overnight stays, kilometres)"
         }
       },
       "quotes": {
-        "title": "Inhouse quotes",
-        "description": "Requests from the Wix form become quotes in Lexware. First check with the action “Show Wix form” which field keys and booking services Wix delivers. Both test switches are on at first: only drafts are created and no mails are sent.",
+        "title": "Quotes from form requests",
+        "description": "Requests from a Wix form become quotes in Lexware. First check with the action “Show Wix form” which field keys and booking services Wix delivers. Both test switches are on at first: only drafts are created and no mails are sent. You assign the articles of the topics in the next menu item.",
         "data": {
           "quote_mode": "Create quote",
           "quote_mail_mode": "Send quote mail",
           "quote_start_date": "Start date for quotes",
           "quote_form_id": "Form",
           "quote_fields": "Form fields",
-          "quote_topics": "Topics and booking services",
           "quote_nights": "Overnight stays per topic",
-          "quote_article_hours": "Article hourly rate (UE)",
           "quote_article_handout": "Article handout",
           "quote_article_km": "Article kilometres",
           "quote_article_overnight": "Article allowance per overnight stay",
@@ -304,21 +303,34 @@
           "quote_mail_body": "Quote mail text"
         },
         "data_description": {
-          "quote_mode": "Off: no quotes. Approve first: every request waits in Home Assistant. Automatic: the quote is finalized right away. For anything unusual (no distance, unknown topic, no participant count) only a draft is created.",
+          "quote_mode": "Off: no quotes. Approve first: every request waits in Home Assistant. Automatic: the quote is finalized right away. For anything unusual (no distance, unassigned topic, no participant count) only a draft is created.",
           "quote_mail_mode": "Off, confirm first or automatic. Only the finished quote is sent, never a draft and never in test mode.",
           "quote_start_date": "Requests before this day are skipped.",
           "quote_form_id": "The request form from Wix Forms.",
           "quote_fields": "One line per field: role, equals sign, key of the form field. Roles: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics.",
-          "quote_topics": "One line per topic: text in the form, equals sign, name of the booking service in Wix. The UE come from the service duration. Optionally the UE directly as third part.",
           "quote_nights": "One line per topic: text in the form, equals sign, number of overnight stays. Without a line the number of days applies.",
-          "quote_article_hours": "Price, unit and tax note come from the article. Its tax rate applies to all line items.",
           "quote_validity_days": "That many days from the quote date.",
           "quote_doodle_url": "Appears in the mail where the placeholder doodle is.",
-          "quote_mail_body": "Placeholders: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature and the company data."
+          "quote_mail_body": "Placeholders: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature and the company data.",
+          "quote_article_handout": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article.",
+          "quote_article_km": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article.",
+          "quote_article_overnight": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article."
+        }
+      },
+      "quote_topics": {
+        "title": "Assign topics",
+        "description": "Nothing to show here."
+      },
+      "quote_topic": {
+        "title": "Topic {position}",
+        "description": "“{topic}”\n\nWhich booking service in Wix and which article in Lexware belong to it? The suggestions come from the internal note of the articles (lines “Formular: …” and “Buchungsservice: …”). You can change or clear them. The UE come from the duration of the booking service; quantity, price and description of the line come from the article.",
+        "data": {
+          "service": "Booking service (Wix)",
+          "article": "Article (Lexware)"
         }
       },
       "quote_rules": {
-        "title": "Inhouse quotes: rules",
+        "title": "Quotes: rules",
         "description": "How UE become days and when an overnight stay applies. Distances are one way. 0 means never.",
         "data": {
           "quote_ue_per_day": "UE per day",
@@ -332,7 +344,7 @@
         },
         "data_description": {
           "quote_ue_per_day": "More UE than this means several days.",
-          "quote_minutes_per_ue": "If Wix delivers the duration in minutes, use 60 when one hour is one UE. The action “Show Wix form” shows what Wix delivers.",
+          "quote_minutes_per_ue": "If Wix delivers the duration in minutes, use 60 for hours as UE. The action “Show Wix form” shows what Wix delivers.",
           "quote_max_km": "A distance above this (or 0 km) turns the quote into a draft.",
           "quote_travel_entry": "Google Travel Time or Waze Travel Time; the distance is that of the shortest route.",
           "quote_origin": "For example your business address."
@@ -349,7 +361,8 @@
       "invalid_email": "That is not a valid email address.",
       "port_mismatch": "Port 465 belongs to SSL/TLS, port 587 to STARTTLS. Pick values that match.",
       "smtp_auth": "The mail account rejects the login ({detail}). Check user and password; Google needs an app password.",
-      "smtp_connect": "The mail server cannot be reached or refuses the connection: {detail}"
+      "smtp_connect": "The mail server cannot be reached or refuses the connection: {detail}",
+      "no_topics": "No topics were found for the form. Choose a form under “Quotes from form requests”, add the line topics = field key to the form fields, save and open this item again."
     }
   },
   "selector": {

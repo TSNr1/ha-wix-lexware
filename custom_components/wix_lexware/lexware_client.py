@@ -212,4 +212,5 @@ def _article_ref(found: dict) -> ArticleRef:
         id=str(found["id"]), type=str(found.get("type") or "").upper(), title=str(found.get("title") or "").strip(),
         description=str(found.get("description") or "").strip(), price=float(amount) if amount is not None else None,
         net=float(net) if net is not None else None, tax_rate=float(rate) if rate is not None else None,
-        unit=str(found.get("unitName") or "").strip())
+        unit=str(found.get("unitName") or "").strip(), number=str(found.get("articleNumber") or "").strip(),
+        note=str(found.get("note") or "").strip())

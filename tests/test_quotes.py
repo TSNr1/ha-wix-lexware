@@ -13,7 +13,9 @@ from core.quotes import (
 ARTS = {"h": ArticleRef("h", "SERVICE", "Schulung", net=100.0, tax_rate=0.0, unit="UE"),
         "d": ArticleRef("d", "PRODUCT", "Handout", net=10.0, tax_rate=0.0),
         "k": ArticleRef("k", "SERVICE", "Fahrt", net=0.5, tax_rate=0.0),
-        "o": ArticleRef("o", "SERVICE", "Spesen", net=20.0, tax_rate=0.0)}
+        "o": ArticleRef("o", "SERVICE", "Spesen", net=20.0, tax_rate=0.0),
+        "s": ArticleRef("s", "SERVICE", "Screening", net=120.0, tax_rate=0.0, unit="UE"),
+        "t": ArticleRef("t", "SERVICE", "Mit Steuer", net=120.0, tax_rate=19.0, unit="UE")}
 
 
 class Client:
@@ -50,12 +52,13 @@ def sub(i="s1", topics=("KGG",), km_ok=True, participants="8", created="2026-12-
         "n": "Muster", "v": "Max", "m": "a@b.de", "p": "Praxis", "t": list(topics), "z": participants}}
 
 
-def make(mode=MODE_AUTO, mail=MODE_AUTO, test=False, km=55.0, start=None):
+def make(mode=MODE_AUTO, mail=MODE_AUTO, test=False, km=55.0, start=None, topic_articles=None):
     client, sent, notes = Client(), [], []
-    cfg = QuoteConfig(mode=mode, mail_mode=mail, article_ids={"hours": "h", "handout": "d", "km": "k", "overnight": "o"},
+    cfg = QuoteConfig(mode=mode, mail_mode=mail, article_ids={"handout": "d", "km": "k", "overnight": "o"},
+                      topic_articles={norm("KGG"): "h", norm("Screening"): "s"} if topic_articles is None else topic_articles,
                       field_map={"last_name": "n", "first_name": "v", "email": "m", "practice": "p", "topics": "t",
                                  "participants": "z"}, start_date=start, doodle="https://doodle.example/x", sender="me@x.de")
-    settings = InhouseSettings(ue_per_day=10, overnight_multi_km=100, topic_ue={norm("KGG"): Decimal(40)})
+    settings = InhouseSettings(ue_per_day=10, overnight_multi_km=100, topic_ue={norm("KGG"): Decimal(40), norm("Screening"): Decimal(10)})
 
     async def distance(inq):
         return (km, "" if km else "keine Route")
@@ -107,6 +110,41 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(sent, [])
         self.assertIn("keine Route", quote.review)
         self.assertTrue(notes)
+
+    def test_each_topic_is_a_line_with_its_own_article(self):
+        proc, client, *_ = make()
+        quote, _ = run(proc.receive(sub(topics=("Screening", "KGG"))))
+        quote = run(proc.process(quote.key))
+        self.assertEqual(quote.state, CREATED)
+        lines = client.created[0][0]["lineItems"]
+        self.assertEqual([(l["id"], l["quantity"]) for l in lines[:2]], [("s", 10.0), ("h", 40.0)])
+
+    def test_topic_without_article_gives_draft_with_reason(self):
+        proc, client, sent, _ = make(topic_articles={norm("KGG"): "h"})
+        quote, _ = run(proc.receive(sub(topics=("KGG", "Screening"))))
+        quote = run(proc.process(quote.key))
+        self.assertEqual(quote.state, DRAFT)
+        self.assertIn("Für Thema „Screening“ ist kein Lexware-Artikel zugeordnet", quote.review)
+        self.assertEqual([l["id"] for l in client.created[0][0]["lineItems"] if l["id"] in ("h", "s")], ["h"])
+        self.assertEqual(sent, [])
+
+    def test_no_topic_article_at_all_is_an_error_and_can_be_retried(self):
+        proc, client, *_ = make(topic_articles={})
+        quote, _ = run(proc.receive(sub()))
+        quote = run(proc.process(quote.key))
+        self.assertEqual(quote.state, ERROR)
+        self.assertIn("kein Lexware-Artikel zugeordnet", quote.error)
+        self.assertEqual(client.created, [])
+        proc.config = QuoteConfig(**{**proc.config.__dict__, "topic_articles": {norm("KGG"): "h"}})
+        quote = run(proc.retry(quote.key))
+        self.assertEqual(quote.state, CREATED)
+
+    def test_different_tax_rates_give_draft(self):
+        proc, *_ = make(topic_articles={norm("KGG"): "h", norm("Screening"): "t"})
+        quote, _ = run(proc.receive(sub(topics=("KGG", "Screening"))))
+        quote = run(proc.process(quote.key))
+        self.assertEqual(quote.state, DRAFT)
+        self.assertIn("unterschiedliche Steuersätze", quote.review)
 
     def test_approve_mode(self):
         proc, client, *_ = make(mode=MODE_APPROVE, mail="approve")

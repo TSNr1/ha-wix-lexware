@@ -19,12 +19,15 @@ from .const import (
     CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_PAID_SYNC,
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST, CONF_SMTP_PASSWORD,
     CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SECURITIES, SMTP_SSL, SMTP_STARTTLS, CONF_NOTIFY, CONF_DASHBOARD_URL, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
-    CONF_QUOTE_MODE, CONF_QUOTE_MAIL_MODE, CONF_QUOTE_START, CONF_QUOTE_FORM, CONF_QUOTE_FIELDS, CONF_QUOTE_TOPICS, CONF_QUOTE_NIGHTS,
+    CONF_QUOTE_MODE, CONF_QUOTE_MAIL_MODE, CONF_QUOTE_START, CONF_QUOTE_FORM, CONF_QUOTE_FIELDS, CONF_QUOTE_MAP, CONF_QUOTE_NIGHTS,
     CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE, CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS,
     CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
     CONF_PDF_KEEP_DAYS, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
 from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MAIL_MODES, MAIL_OFF
+from .core.inhouse import field_map_from, norm as norm_topic
+from .core.articles import ArticleRef
+from .core.mapping import TopicRow, form_options, rows_from, suggest_roles, suggest_rows, usable_services
 from .core.paid import PAID_APPROVE, PAID_MODES
 from .core.processor import MODE_APPROVE, MODES
 from .core.quotes import DEFAULT_BODY as QUOTE_BODY, DEFAULT_SUBJECT as QUOTE_SUBJECT, MODES as QUOTE_MODES
@@ -37,7 +40,7 @@ _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _NUMBERS = (CONF_PAYMENT_DAYS, CONF_SMTP_PORT, CONF_POLL_MINUTES, CONF_PDF_KEEP_DAYS, CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE,
             CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS)
 _MULTILINE = (CONF_MAIL_BODY, CONF_COMPANY_SIGNATURE, CONF_CLOSING_TEXT, CONF_COMPANY_ADDRESS, CONF_COMPANY_BANK,
-              CONF_QUOTE_FIELDS, CONF_QUOTE_TOPICS, CONF_QUOTE_NIGHTS, CONF_QUOTE_BODY)
+              CONF_QUOTE_FIELDS, CONF_QUOTE_MAP, CONF_QUOTE_NIGHTS, CONF_QUOTE_BODY)
 _NOT_OPTIONS = (CONF_API_KEY, CONF_WEBHOOK_ID, CONF_SECRET)  # liegen in den Daten, nicht in den Einstellungen
 
 
@@ -131,7 +134,6 @@ def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str
         f[vol.Optional(CONF_QUOTE_START)] = selector.DateSelector()
         f[vol.Optional(CONF_QUOTE_FORM)] = _pick(extra.get("forms", []))
         f[vol.Optional(CONF_QUOTE_FIELDS)] = _text(multiline=True)
-        f[vol.Optional(CONF_QUOTE_TOPICS)] = _text(multiline=True)
         f[vol.Optional(CONF_QUOTE_NIGHTS)] = _text(multiline=True)
         for key in QUOTE_ARTICLE_KEYS.values():
             f[vol.Optional(key)] = _pick(extra.get("articles", []))
@@ -139,6 +141,9 @@ def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str
         f[vol.Optional(CONF_QUOTE_DOODLE)] = _text()
         f[vol.Optional(CONF_QUOTE_SUBJECT, default=QUOTE_SUBJECT)] = _text()
         f[vol.Optional(CONF_QUOTE_BODY, default=QUOTE_BODY)] = _text(multiline=True)
+    elif step == "quote_topic":
+        f[vol.Optional("service")] = _pick(extra.get("services", []))
+        f[vol.Optional("article")] = _pick(extra.get("articles", []))
     elif step == "quote_rules":
         f[vol.Required(CONF_QUOTE_UE_DAY, default=8)] = _number(1, 24)
         f[vol.Required(CONF_QUOTE_MINUTES_UE, default=60)] = _number(1, 600, 1, "min")
@@ -332,6 +337,11 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
         self._values: dict[str, Any] | None = None
         self._new_key: str | None = None  # neuer Lexware-Schlüssel, gespeichert erst mit *Fertig*
         self._extra: dict[str, list[tuple[str, str]]] = {}  # Listen aus Lexware und Wix für die Auswahl
+        self._articles: list[ArticleRef] = []  # Artikel aus Lexware samt Notiz, Grundlage der Vorschläge
+        self._services: dict[str, Any] = {}  # Buchungsservices aus Wix (mit Dauer), nach Namen
+        self._options: list[str] = []  # Optionen des Themenfelds im gewählten Formular
+        self._topic_rows: list[TopicRow] = []
+        self._topic_index = 0
 
     @property
     def _api_key(self) -> str:
@@ -357,10 +367,11 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
         menu.append("company")
         if _fields("notify", self.hass):
             menu.append("notify")
-        menu += ["quotes", "quote_rules", "test", "cleanup", "finish"]
+        menu += ["quotes", "quote_topics", "quote_rules", "test", "cleanup", "finish"]
         return self.async_show_menu(step_id="init", menu_options=menu)
 
-    async def _edit(self, step: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+    async def _edit(self, step: str, user_input: dict[str, Any] | None,
+                    suggest: dict[str, Any] | None = None) -> ConfigFlowResult:
         names = {str(key) for key in _fields(step, self.hass, self._extra)}
         if user_input is not None:
             data, errors, placeholders = await self._validate(
@@ -376,10 +387,11 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
                 return await self.async_step_init()
             return self.async_show_form(
                 step_id=step, data_schema=self.add_suggested_values_to_schema(
-                    _schema(self.hass, step, self._extra), {**self.values, **user_input}),
+                    _schema(self.hass, step, self._extra), {**(suggest or {}), **self.values, **user_input}),
                 errors=errors, description_placeholders=placeholders)
         return self.async_show_form(
-            step_id=step, data_schema=self.add_suggested_values_to_schema(_schema(self.hass, step, self._extra), self.values),
+            step_id=step, data_schema=self.add_suggested_values_to_schema(
+                _schema(self.hass, step, self._extra), {**(suggest or {}), **self.values}),
             description_placeholders={"detail": ""})
 
     async def async_step_connections(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -430,26 +442,68 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
     async def async_step_quotes(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is None:
             await self._load_lists()
-        return await self._edit("quotes", user_input)
+        # Artikel für Handout, Kilometer und Spesen aus der Notiz (Zeile „Rolle: …“) vorschlagen; Gespeichertes gewinnt
+        suggest = {QUOTE_ARTICLE_KEYS[role]: article_id for role, article_id in suggest_roles(self._articles).items()}
+        return await self._edit("quotes", user_input, suggest)
 
     async def async_step_quote_rules(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._edit("quote_rules", user_input)
 
     async def _load_lists(self) -> None:
-        """Artikel aus Lexware und Formulare aus Wix für die Auswahl. Fehler sind kein Drama: eigene Eingabe geht immer."""
+        """Artikel aus Lexware, Formulare, Buchungsservices und Themen aus Wix für die Auswahl. Fehler sind kein Drama:
+        eigene Eingabe geht immer."""
         session = async_get_clientsession(self.hass)
         try:
-            articles = await LexwareClient(session, self._api_key).list_articles()
-            self._extra["articles"] = [(a.id, f"{a.title} ({a.unit or 'Stück'})") for a in articles]
+            self._articles = await LexwareClient(session, self._api_key).list_articles()
+            self._extra["articles"] = [
+                (a.id, " – ".join(part for part in (a.number, f"{a.title} ({a.unit or 'Stück'})") if part)) for a in self._articles]
         except Exception:  # noqa: BLE001
             self._extra.setdefault("articles", [])
         key = str(self.values.get(CONF_WIX_API_KEY) or "")
-        if key:
-            try:
-                forms = await WixClient(session, key, str(self.values.get(CONF_WIX_SITE_ID) or "")).list_forms()
-                self._extra["forms"] = [(str(f["id"]), str(f.get("name") or f["id"])) for f in forms if f.get("id")]
-            except Exception:  # noqa: BLE001
-                self._extra.setdefault("forms", [])
+        if not key:
+            return
+        wix = WixClient(session, key, str(self.values.get(CONF_WIX_SITE_ID) or ""))
+        try:
+            forms = await wix.list_forms()
+            self._extra["forms"] = [(str(f["id"]), str(f.get("name") or f["id"])) for f in forms if f.get("id")]
+            topics_key = field_map_from(str(self.values.get(CONF_QUOTE_FIELDS) or "")).get("topics", "")
+            chosen = next((f for f in forms if str(f.get("id")) == str(self.values.get(CONF_QUOTE_FORM) or "")), None)
+            self._options = form_options(chosen, topics_key) if chosen and topics_key else []
+        except Exception:  # noqa: BLE001
+            self._extra.setdefault("forms", [])
+        try:
+            self._services = dict(usable_services(await wix.list_services()))
+            self._extra["services"] = [(name, name) for name in self._services]
+        except Exception:  # noqa: BLE001
+            self._extra.setdefault("services", [])
+
+    async def async_step_quote_topics(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Je Thema des Formulars ein Buchungsservice und ein Artikel; vorbelegt aus den Notizen der Lexware-Artikel."""
+        if user_input is not None:  # nur nach der Fehlermeldung unten
+            return await self.async_step_init()
+        await self._load_lists()
+        if not self._options:
+            return self.async_show_form(step_id="quote_topics", data_schema=vol.Schema({}), errors={"base": "no_topics"})
+        self._topic_rows = suggest_rows(self._options, self._services, self._articles, rows_from(self.values.get(CONF_QUOTE_MAP)))
+        self._topic_index = 0
+        return await self.async_step_quote_topic()
+
+    async def async_step_quote_topic(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            row = self._topic_rows[self._topic_index]
+            row = TopicRow(row.topic, str(user_input.get("service") or "").strip(), str(user_input.get("article") or "").strip())
+            stored = {norm_topic(r.topic): r for r in rows_from(self.values.get(CONF_QUOTE_MAP))}
+            stored[norm_topic(row.topic)] = row
+            self.values[CONF_QUOTE_MAP] = [r.dump() for r in stored.values()]
+            self._topic_index += 1
+            if self._topic_index >= len(self._topic_rows):
+                return await self.async_step_init()
+        row = self._topic_rows[self._topic_index]
+        return self.async_show_form(
+            step_id="quote_topic",
+            data_schema=self.add_suggested_values_to_schema(
+                _schema(self.hass, "quote_topic", self._extra), {"service": row.service, "article": row.article}),
+            description_placeholders={"topic": row.topic, "position": f"{self._topic_index + 1} / {len(self._topic_rows)}"})
 
     async def async_step_test(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._edit("test", user_input)

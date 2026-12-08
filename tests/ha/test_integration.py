@@ -1278,7 +1278,7 @@ async def _options_menu(hass, **extra):
 
 async def test_options_are_a_menu_and_save_only_on_done(hass, aioclient_mock):
     entry, result = await _options_menu(hass)
-    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "quotes", "quote_rules", "test", "cleanup", "finish"]
+    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "quotes", "quote_topics", "quote_rules", "test", "cleanup", "finish"]
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "invoice"})
     assert result["step_id"] == "invoice"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"payment_term_days": 21})
@@ -1384,8 +1384,9 @@ async def test_inhouse_request_becomes_a_draft_quote_in_test_mode(hass, aioclien
     aioclient_mock.post(f"{WIX}/bookings/v2/services/query", json={"services": [], "pagingMetadata": {"hasNext": False}})
     entry = await _setup_with_wix(
         hass, aioclient_mock, quote_mode="auto", quote_mail_mode="auto", quote_form_id="form-1", quote_fields=fields,
-        quote_topics="Zertifikat KGG = KGG-Zertifikat", quote_ue_per_day=10, quote_overnight_multi_km=100,
-        quote_article_hours="art-h", quote_travel_entry=travel_entry.entry_id, quote_origin="Emmerthal")
+        quote_topic_map=[{"topic": "Zertifikat KGG", "service": "KGG-Zertifikat", "article": "art-h"}],
+        quote_ue_per_day=10, quote_overnight_multi_km=100,
+        quote_travel_entry=travel_entry.entry_id, quote_origin="Emmerthal")
     aioclient_mock.clear_requests()
     aioclient_mock.post(f"{WIX}/form-submission-service/v4/submissions/namespace/query", json={
         "submissions": [submission], "pagingMetadata": {"hasNext": False}})
@@ -1410,3 +1411,88 @@ async def test_inhouse_request_becomes_a_draft_quote_in_test_mode(hass, aioclien
     assert lines[0]["quantity"] == 40.0 and lines[0]["id"] == "art-h"
     assert not [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/contacts") and c[0] == "POST"]  # Testmodus legt keine Kunden an
     assert _state(hass, entry, "quote_test_mode", "switch").state == "on"
+
+
+TOPIC_A = "Screening in Therapie und Training - 10 UE"
+TOPIC_B = "KGG Zertifikat - 40 UE"
+
+
+def _service(name, minutes):
+    return {"name": name, "schedule": {"availabilityConstraints": {"sessionDurations": [minutes] if minutes else []}}}
+
+
+async def test_options_suggest_topic_mapping_from_article_notes(hass, aioclient_mock):
+    entry, result = await _options_menu(
+        hass, wix_api_key="wix-key", wix_site_id="site-1", quote_form_id="form-1", quote_fields="topics = thema")
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/articles", json={"totalPages": 1, "content": [
+        {"id": "a-scr", "type": "SERVICE", "title": "Screening", "articleNumber": "INH-SCREEN", "unitName": "UE",
+         "note": f"Formular: {TOPIC_A}\nBuchungsservice: Inhouse - Screening", "price": {"netPrice": 100, "taxRate": 0}},
+        {"id": "a-kgg", "type": "SERVICE", "title": "KGG", "articleNumber": "INH-KGG", "unitName": "UE",
+         "note": f"Formular: {TOPIC_B}", "price": {"netPrice": 100, "taxRate": 0}},
+        {"id": "a-km", "type": "SERVICE", "title": "Fahrt", "unitName": "km", "note": "Rolle: Kilometer",
+         "price": {"netPrice": 0.5, "taxRate": 0}}]})
+    aioclient_mock.post(f"{WIX}/form-schema-service/v4/forms/query", json={"forms": [{"id": "form-1", "name": "Anfrage", "fields": [
+        {"target": "thema", "view": {"options": [{"label": TOPIC_A, "value": TOPIC_A}, {"label": TOPIC_B, "value": TOPIC_B}]}}]}]})
+    aioclient_mock.post(f"{WIX}/bookings/v2/services/query", json={"services": [
+        _service("Inhouse - Screening", 600), _service("Inhouse - Screening", 0), _service("Inhouse - KGG-Zertifikat", 2400),
+        _service("Inhouse - Ghost", 0)], "pagingMetadata": {"hasNext": False}})
+
+    # Handout, Kilometer, Spesen: Vorschlag aus der Notiz „Rolle: …“
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "quotes"})
+    suggested = {str(k): k.description["suggested_value"] for k in result["data_schema"].schema if k.description}
+    assert suggested["quote_article_km"] == "a-km"
+
+    # Ein Schritt je Thema des Formulars, vorbelegt aus den Notizen
+    result = await hass.config_entries.options.async_configure(  # Seite verlassen, Vorschlag übernehmen
+        result["flow_id"], {"quote_form_id": "form-1", "quote_fields": "topics = thema", "quote_article_km": "a-km"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "quote_topics"})
+    assert result["step_id"] == "quote_topic" and result["description_placeholders"]["topic"] == TOPIC_A
+    assert result["description_placeholders"]["position"] == "1 / 2"
+    suggested = {str(k): k.description["suggested_value"] for k in result["data_schema"].schema if k.description}
+    assert suggested == {"service": "Inhouse - Screening", "article": "a-scr"}
+    services = [o["value"] for o in next(iter(result["data_schema"].schema.values())).config["options"]]
+    assert services == ["Inhouse - Screening", "Inhouse - KGG-Zertifikat"]  # Duplikate ohne Dauer fehlen
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"service": "Inhouse - Screening", "article": "a-scr"})
+    assert result["step_id"] == "quote_topic" and result["description_placeholders"]["topic"] == TOPIC_B
+    # Der Buchungsservice fehlt in der Notiz: bleibt leer, der Nutzer wählt von Hand
+    suggested = {str(k): k.description["suggested_value"] for k in result["data_schema"].schema if k.description}
+    assert suggested.get("article") == "a-kgg" and not suggested.get("service")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"service": "Inhouse - KGG-Zertifikat", "article": "a-kgg"})
+    assert result["type"] == "menu"
+    assert entry.options == {}  # gespeichert wird erst mit „Fertig“
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert result["data"]["quote_topic_map"] == [
+        {"topic": TOPIC_A, "service": "Inhouse - Screening", "article": "a-scr"},
+        {"topic": TOPIC_B, "service": "Inhouse - KGG-Zertifikat", "article": "a-kgg"}]
+
+
+async def test_options_topic_mapping_keeps_stored_values_and_allows_clearing(hass, aioclient_mock):
+    stored = [{"topic": TOPIC_A, "service": "Inhouse - KGG-Zertifikat", "article": "a-kgg"}]
+    entry, result = await _options_menu(
+        hass, wix_api_key="wix-key", wix_site_id="site-1", quote_form_id="form-1", quote_fields="topics = thema",
+        quote_topic_map=stored)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/articles", json={"totalPages": 1, "content": [
+        {"id": "a-scr", "type": "SERVICE", "title": "Screening", "unitName": "UE", "note": f"Formular: {TOPIC_A}",
+         "price": {"netPrice": 100, "taxRate": 0}}]})
+    aioclient_mock.post(f"{WIX}/form-schema-service/v4/forms/query", json={"forms": [{"id": "form-1", "fields": [
+        {"target": "thema", "view": {"options": [{"value": TOPIC_A}]}}]}]})
+    aioclient_mock.post(f"{WIX}/bookings/v2/services/query", json={"services": [_service("Inhouse - KGG-Zertifikat", 2400)],
+                                                                    "pagingMetadata": {"hasNext": False}})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "quote_topics"})
+    suggested = {str(k): k.description["suggested_value"] for k in result["data_schema"].schema if k.description}
+    assert suggested == {"service": "Inhouse - KGG-Zertifikat", "article": "a-kgg"}  # der Vorschlag a-scr überschreibt nichts
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})  # beide Felder geleert
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert result["data"]["quote_topic_map"] == [{"topic": TOPIC_A, "service": "", "article": ""}]
+
+
+async def test_options_topic_mapping_without_topics_explains_and_returns_to_menu(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "quote_topics"})
+    assert result["type"] == "form" and result["errors"] == {"base": "no_topics"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] == "menu"

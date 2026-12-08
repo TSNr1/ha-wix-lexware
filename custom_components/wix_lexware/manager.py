@@ -32,7 +32,7 @@ from .const import (
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST,
     CONF_SMTP_PASSWORD, CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SSL, SMTP_STARTTLS,
     TAX_NOTES,
-    CONF_QUOTE_MODE, CONF_QUOTE_MAIL_MODE, CONF_QUOTE_START, CONF_QUOTE_FORM, CONF_QUOTE_FIELDS, CONF_QUOTE_TOPICS, CONF_QUOTE_NIGHTS,
+    CONF_QUOTE_MODE, CONF_QUOTE_MAIL_MODE, CONF_QUOTE_START, CONF_QUOTE_FORM, CONF_QUOTE_FIELDS, CONF_QUOTE_MAP, CONF_QUOTE_NIGHTS,
     CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE, CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS,
     CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
 )
@@ -45,7 +45,8 @@ from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
 from .core.wix_shop import convert as convert_shop_order
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
-from .core.inhouse import InhouseSettings, InquiryError, field_map_from, km_from_response, nights_from, service_minutes, topics_from
+from .core.inhouse import InhouseSettings, InquiryError, field_map_from, km_from_response, norm as norm_topic, nights_from, service_minutes
+from .core.mapping import rows_from, ue_by_topic, usable_services
 from .core.quotes import (
     DEFAULT_BODY as QUOTE_DEFAULT_BODY, DEFAULT_SUBJECT as QUOTE_DEFAULT_SUBJECT, MODE_OFF as QUOTE_OFF, PENDING as QUOTE_PENDING,
     RECEIVED as QUOTE_RECEIVED, QuoteBook, QuoteConfig, QuoteProcessor, overview_rows)
@@ -141,6 +142,7 @@ class WixLexwareManager:
         return QuoteConfig(
             mode=self.quote_mode, mail_mode=str(c.get(CONF_QUOTE_MAIL_MODE, QUOTE_OFF)),
             article_ids={role: str(c[key]) for role, key in QUOTE_ARTICLE_KEYS.items() if c.get(key)},
+            topic_articles={norm_topic(row.topic): row.article for row in rows_from(c.get(CONF_QUOTE_MAP)) if row.article},
             field_map=field_map_from(str(c.get(CONF_QUOTE_FIELDS) or "")),
             start_date=date.fromisoformat(c[CONF_QUOTE_START]) if c.get(CONF_QUOTE_START) else None,
             test_from=date.fromisoformat(c[CONF_TEST_FROM]) if c.get(CONF_TEST_FROM) else None,
@@ -159,20 +161,16 @@ class WixLexwareManager:
             vatfree_when_zero=bool(c.get(CONF_VATFREE, False)), timezone=self.hass.config.time_zone)
 
     async def _refresh_topics(self) -> list[str]:
-        """Ordnet die Themen aus dem Formular den Buchungsdiensten in Wix zu (UE aus der Dauer). Gibt Hinweise zurück."""
+        """Rechnet die UE der Themen aus der Dauer der zugeordneten Buchungsservices in Wix. Gibt Hinweise zurück."""
         assert self.quotes is not None
         services: dict[str, dict] = {}
         if self.wix is not None:
             try:
-                for svc in await self.wix.list_services():
-                    name = str(svc.get("name") or "")
-                    # Wix liefert manche Dienste doppelt (ohne Dauer): der mit Dauer gilt
-                    if name and (name not in services or service_minutes(services[name]) is None):
-                        services[name] = svc
+                services = dict(usable_services(await self.wix.list_services()))
             except WixError as err:
-                _LOGGER.warning("Buchungsdienste nicht lesbar: %s", err)
-        ue, _, notes = topics_from(str(self._config.get(CONF_QUOTE_TOPICS) or ""), services,
-                                   int(self._config.get(CONF_QUOTE_MINUTES_UE, 60)))
+                _LOGGER.warning("Buchungsservices nicht lesbar: %s", err)
+        ue, notes = ue_by_topic(rows_from(self._config.get(CONF_QUOTE_MAP)), services,
+                                int(self._config.get(CONF_QUOTE_MINUTES_UE, 60)))
         self.quotes.settings = dataclasses.replace(self.quotes.settings, topic_ue=ue)
         return notes
 
@@ -705,7 +703,7 @@ class WixLexwareManager:
         return await self.quotes.send_pending()
 
     async def async_describe_wix_form(self, form_id: str = "") -> dict:
-        """Zeigt, was Wix zu Formularen, Buchungsdiensten und den letzten zwei Einsendungen liefert (nur zum Prüfen, enthält Daten der Einsendungen)."""
+        """Zeigt, was Wix zu Formularen, Buchungsservices und den letzten zwei Einsendungen liefert (nur zum Prüfen, enthält Daten der Einsendungen)."""
         if self.wix is None:
             raise HomeAssistantError("Es ist kein Wix-Schlüssel eingetragen (Einstellungen der Integration)")
         try:

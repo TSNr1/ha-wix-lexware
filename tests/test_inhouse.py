@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from core.articles import ArticleRef
 from core.inhouse import (
-    InhouseSettings, Inquiry, build_quotation, calculate, km_from_response, norm, parse_inquiry)
+    InhouseSettings, Inquiry, build_quotation, calculate, km_from_response, norm, parse_inquiry, topic_key)
 
 SETTINGS = InhouseSettings(
     ue_per_day=10, overnight_single_km=0, overnight_multi_km=100, extra_day_km=200,
@@ -65,7 +65,7 @@ class ParseTest(unittest.TestCase):
 
 class QuoteTest(unittest.TestCase):
     def test_build(self):
-        arts = {"hours": ArticleRef("h", "SERVICE", "Schulung", price=119.0, net=100.0, tax_rate=19.0, unit="UE"),
+        arts = {topic_key("KGG-Zertifikat"): ArticleRef("h", "SERVICE", "Schulung", price=119.0, net=100.0, tax_rate=19.0, unit="UE"),
                 "handout": ArticleRef("d", "PRODUCT", "Handout", net=10.0, tax_rate=7.0),
                 "km": ArticleRef("k", "SERVICE", "Fahrt", net=0.5, tax_rate=19.0, unit="km")}
         c = calculate(inquiry(), SETTINGS, 55)
@@ -75,6 +75,22 @@ class QuoteTest(unittest.TestCase):
         self.assertEqual(q["lineItems"][1]["unitPrice"]["taxRatePercentage"], 19.0)  # Satz der Hauptleistung
         self.assertEqual(q["lineItems"][1]["unitPrice"]["grossAmount"], 11.9)
         self.assertTrue(q["expirationDate"].startswith("2027-01-07"))
+
+    def test_one_line_per_topic_with_own_article(self):
+        arts = {topic_key("KGG-Zertifikat"): ArticleRef("a-kgg", "SERVICE", "KGG", net=100.0, tax_rate=0.0, unit="UE",
+                                                         description="KGG-Zertifikat, Hinweis"),
+                topic_key("Screening"): ArticleRef("a-scr", "SERVICE", "Screening", net=120.0, tax_rate=0.0, unit="UE"),
+                "km": ArticleRef("k", "SERVICE", "Fahrt", net=0.5, tax_rate=0.0, unit="km")}
+        inq = inquiry(("Screening", "KGG-Zertifikat"))
+        q = build_quotation(inq, calculate(inq, SETTINGS, 55), arts, SETTINGS, today=date(2026, 12, 8))
+        self.assertEqual([l["id"] for l in q["lineItems"]], ["a-scr", "a-kgg", "k"])  # Reihenfolge wie im Formular
+        self.assertEqual([l["quantity"] for l in q["lineItems"][:2]], [10.0, 40.0])
+        self.assertEqual(q["lineItems"][1]["description"], "KGG-Zertifikat, Hinweis")
+        self.assertEqual(q["lineItems"][1]["unitName"], "UE")
+
+    def test_without_any_topic_article_is_refused(self):
+        with self.assertRaises(ValueError):
+            build_quotation(inquiry(), calculate(inquiry(), SETTINGS, 55), {}, SETTINGS, today=date(2026, 12, 8))
 
 
 if __name__ == "__main__":

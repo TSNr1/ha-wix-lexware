@@ -156,6 +156,8 @@ class ArticleRef:
     net: float | None = None    # Nettopreis
     tax_rate: float | None = None  # Steuersatz in Prozent
     unit: str = ""              # Einheit, zum Beispiel UE
+    number: str = ""            # Artikelnummer
+    note: str = ""              # Notiz (intern), dort stehen die Zeilen für die Zuordnung der Angebote
 
 
 def new_article(order: Order, item: Item, vatfree: bool, price: Decimal | None = None) -> dict:

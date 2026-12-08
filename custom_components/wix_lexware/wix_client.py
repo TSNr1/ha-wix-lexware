@@ -209,7 +209,7 @@ class WixClient:
         raise WixError("Zu viele Seiten bei der Abfrage der Formulareinsendungen")
 
     async def list_services(self) -> list[dict]:
-        """Buchungsdienste (Wix Bookings) mit Name und Dauer, für die Zuordnung der Themen."""
+        """Buchungsservices (Wix Bookings) mit Name und Dauer, für die Zuordnung der Themen."""
         found: list[dict] = []
         body: dict[str, Any] = {"query": {"cursorPaging": {"limit": PAGE_SIZE}}}
         for _ in range(MAX_PAGES):
