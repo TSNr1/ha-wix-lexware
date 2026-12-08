@@ -1,3 +1,5 @@
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 import unittest
 
 import corepath  # noqa: F401
@@ -10,8 +12,9 @@ NOTES = {"booking": "Steuerfrei nach § 4 Nr. 21 a) bb) UStG.", "shop": "Gemäß
 
 class BuildInvoice(unittest.TestCase):
     def test_paid_shop_order(self):
-        payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings())
-        self.assertEqual(payload["voucherDate"], "2026-12-07T00:00:00.000+01:00")
+        payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings(), invoice_date=date(2026, 12, 9))
+        self.assertEqual(payload["voucherDate"], "2026-12-09T00:00:00.000+01:00")
+        self.assertEqual(payload["shippingConditions"]["shippingDate"], "2026-12-07T00:00:00.000+01:00")
         self.assertEqual(payload["taxConditions"], {"taxType": "gross"})
         self.assertEqual(payload["paymentConditions"]["paymentTermDuration"], 0)
         self.assertIn("PayPal", payload["paymentConditions"]["paymentTermLabel"])
@@ -60,19 +63,23 @@ class BuildInvoice(unittest.TestCase):
         self.assertIn("Rechnung bitte an die Praxis.", payload["remark"])
         self.assertEqual(payload["lineItems"][0]["description"], "12.–14. Mai")
 
-    def test_naive_timestamp_is_taken_as_berlin_time(self):
-        payload = build_invoice(parse_order(BOOKING_PREPAYMENT), InvoiceSettings())
-        self.assertEqual(payload["voucherDate"], "2026-12-07T00:00:00.000+01:00")
+    def test_invoice_date_is_the_day_of_creation_not_the_order_day(self):
+        payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings(), invoice_date=date(2026, 12, 20))
+        self.assertEqual(payload["voucherDate"], "2026-12-20T00:00:00.000+01:00")
+
+    def test_without_a_given_day_the_invoice_is_dated_today_in_the_set_timezone(self):
+        today = datetime.now(ZoneInfo("Europe/Berlin")).date()
+        payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings())
+        self.assertTrue(payload["voucherDate"].startswith(today.isoformat()))
 
     def test_summer_time_offset(self):
-        data = dict(SHOP_PAYPAL, created="2026-07-01T10:00:00+02:00")
-        payload = build_invoice(parse_order(data), InvoiceSettings())
+        payload = build_invoice(parse_order(SHOP_PAYPAL), InvoiceSettings(), invoice_date=date(2026, 7, 1))
         self.assertEqual(payload["voucherDate"], "2026-07-01T00:00:00.000+02:00")
 
-    def test_late_utc_evening_lands_on_the_berlin_day(self):
-        data = dict(SHOP_PAYPAL, created="2026-12-06T23:30:00+00:00")
-        payload = build_invoice(parse_order(data), InvoiceSettings())
-        self.assertEqual(payload["voucherDate"], "2026-12-07T00:00:00.000+01:00")
+    def test_service_date_without_event_stays_the_order_day(self):
+        data = dict(SHOP_PAYPAL, created="2026-12-06T23:30:00+00:00")  # in Berlin schon der 7.12.
+        payload = build_invoice(parse_order(data), InvoiceSettings(), invoice_date=date(2026, 12, 9))
+        self.assertEqual(payload["shippingConditions"]["shippingDate"], "2026-12-07T00:00:00.000+01:00")
 
     def test_vatfree_only_when_enabled_and_all_items_have_rate_zero(self):
         order = parse_order(BOOKING_PREPAYMENT)

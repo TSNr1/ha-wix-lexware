@@ -107,10 +107,16 @@ def _addon_line(order: Order, item, addon: ArticleRef, price: Decimal, vatfree: 
 
 
 def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
-                  articles: dict[str, ArticleRef] | None = None) -> dict:
-    """Rechnungsauftrag für Lexware. Preise sind Bruttopreise, wie sie Kunden in Wix sehen."""
+                  articles: dict[str, ArticleRef] | None = None, invoice_date: date | None = None) -> dict:
+    """Rechnungsauftrag für Lexware. Preise sind Bruttopreise, wie sie Kunden in Wix sehen.
+
+    Rechnungsdatum (und damit die Fälligkeit) ist der Tag, an dem die Rechnung entsteht, nicht der Bestelltag.
+    Bleibt `invoice_date` leer, gilt heute in der eingestellten Zeitzone.
+    """
     vatfree = settings.vatfree_when_zero and order.tax_rate == 0  # Steuersatz der Hauptleistung gilt für alle
-    date_stamp = _stamp(local_day(order.created, settings.timezone), settings.timezone)
+    invoice_day = invoice_date or datetime.now(ZoneInfo(settings.timezone)).date()
+    date_stamp = _stamp(invoice_day, settings.timezone)
+    order_stamp = _stamp(local_day(order.created, settings.timezone), settings.timezone)  # Leistungsdatum ohne Veranstaltungstermin
 
     customer = order.customer
     if contact_id:
@@ -155,7 +161,7 @@ def build_invoice(order: Order, settings: InvoiceSettings, contact_id: str = "",
         "totalPrice": {"currency": "EUR"},
         "taxConditions": {"taxType": "vatfree" if vatfree else "gross"},
         "paymentConditions": {"paymentTermLabel": label, "paymentTermDuration": days},
-        "shippingConditions": _shipping(order, settings, date_stamp),
+        "shippingConditions": _shipping(order, settings, order_stamp),
         "title": settings.title,
         "remark": "\n".join(remark_parts),
     }
