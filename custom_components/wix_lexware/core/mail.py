@@ -23,8 +23,10 @@ MAIL_APPROVE = "approve"  # erst in Home Assistant bestätigen
 MAIL_AUTO = "auto"        # gleich nach dem Fertigstellen verschicken
 MAIL_MODES = (MAIL_OFF, MAIL_APPROVE, MAIL_AUTO)
 
-DEFAULT_SUBJECT = "Rechnung {number}"
-DEFAULT_BODY = "Guten Tag,\n\nanbei erhalten Sie die Rechnung {number}.\n\nMit freundlichen Grüßen\nFIEOM"
+DEFAULT_SUBJECT = "Rechnung {number} zur Bestellung {order_id}"
+DEFAULT_BODY = ("Guten Tag,\n\nvielen Dank für Ihre Bestellung {order_id}. Im Anhang finden Sie die Rechnung {number} für „{item}“.\n\n"
+                "Bei Fragen antworten Sie einfach auf diese Mail.\n\n{signature}")
+DEFAULT_SIGNATURE = "Mit freundlichen Grüßen\n{company}"  # gilt, solange keine eigene Signatur eingetragen ist
 
 
 @dataclass(frozen=True)
@@ -128,9 +130,9 @@ def placeholders(entry: Entry, details: Details | None = None, company: dict[str
                                           "Bitte überweisen Sie den Rechnungsbetrag zum angegebenen Fälligkeitsdatum.")
     # Firmendaten zuletzt: der Signaturblock darf selbst Platzhalter wie {company} oder {company_phone} enthalten
     firm = {name: str((company or {}).get(name) or "") for name in COMPANY_FIELDS}
-    signature = firm.pop("signature")
+    signature = firm.pop("signature") or DEFAULT_SIGNATURE
     values.update(firm)
-    values["signature"] = fill(signature, **values)
+    values["signature"] = fill(signature, **values).strip()
     return values
 
 

@@ -43,11 +43,15 @@ def build(mode, entries, fail=None, lookup=None):
 
 class Message(unittest.TestCase):
     def test_subject_body_and_attachment(self):
-        message = build_message(entry(), MailSettings(sender="info@fieom.de"), b"%PDF-1.7 test", "kunde@example.org")
-        self.assertEqual((message["To"], message["From"], message["Subject"]), ("kunde@example.org", "info@fieom.de", "Rechnung RE2026000114"))
-        self.assertIn("RE2026000114", message.get_body().get_content())
+        e = shop_entry()
+        message = build_message(e, MailSettings(sender="info@fieom.de"), b"%PDF-1.7 test", "kunde@example.org")
+        self.assertEqual((message["To"], message["From"], message["Subject"]),
+                         ("kunde@example.org", "info@fieom.de", "Rechnung RE0001 zur Bestellung 10001"))
+        text = message.get_body().get_content()
+        self.assertIn("Ihre Bestellung 10001. Im Anhang finden Sie die Rechnung RE0001 für „KGG Augsburg 03/2027 – Early Bird“.", text)
+        self.assertTrue(text.rstrip().endswith("Mit freundlichen Grüßen"))  # keine Signatur und keine Firma hinterlegt
         attachment = list(message.iter_attachments())[0]
-        self.assertEqual((attachment.get_content_type(), attachment.get_filename()), ("application/pdf", "RE2026000114.pdf"))
+        self.assertEqual((attachment.get_content_type(), attachment.get_filename()), ("application/pdf", "RE0001.pdf"))
         self.assertEqual(attachment.get_content(), b"%PDF-1.7 test")
 
     def test_placeholders_and_unknown_braces(self):
@@ -200,6 +204,12 @@ class Values(unittest.TestCase):
         self.assertEqual((v["payment_method"], v["order_date"], v["source"], v["quantity"]), ("PayPal", "01.12.2026", "Shop", "3"))
         self.assertEqual(v["items"], "1 × Zubehör\n2 × KGG Augsburg 03/2027 – Early Bird")
         self.assertRegex(v["today"], r"^\d{2}\.\d{2}\.\d{4}$")
+
+    def test_default_signature_uses_the_company_and_own_signature_wins(self):
+        company = {"company": "FIEOM"}
+        self.assertEqual(placeholders(shop_entry(), company=company)["signature"], "Mit freundlichen Grüßen\nFIEOM")
+        company["signature"] = "Viele Grüße\n{company}"
+        self.assertEqual(placeholders(shop_entry(), company=company)["signature"], "Viele Grüße\nFIEOM")
 
     def test_company_placeholders_and_signature(self):
         company = {"company_name": "FIEOM", "company_owner": "Martin Römhild", "company_phone": "05155 123",

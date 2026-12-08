@@ -2,6 +2,15 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.12.0] - 2026-12-08
+
+Die Rechnungsmail hat einen neuen Standardtext, und er steht schon im Einrichtungsdialog.
+
+### Geändert
+- **Neuer Standardtext.** Betreff: „Rechnung {number} zur Bestellung {order_id}“. Text: Begrüßung, Dank für die Bestellung, Hinweis auf die angehängte Rechnung samt Hauptleistung, Angebot, auf die Mail zu antworten, und am Ende `{signature}`.
+- **Vorausgefüllt:** Betreff und Text der Mail sind im Einrichtungsdialog und in den Einstellungen mit dem Standard vorbelegt, sodass du ihn sofort siehst und anpassen kannst. Wer die Felder leer lässt, bekommt weiterhin den Standard.
+- **Signatur:** Ist keine Signatur eingetragen, steht „Mit freundlichen Grüßen“ und darunter der Firmenname. Fehlt auch der Firmenname, steht nur die Grußformel.
+
 ## [0.11.0] - 2026-12-08
 
 Die Rechnungsmail kennt jetzt Kunden- und Bestelldaten sowie deine eigenen Firmendaten als Platzhalter.

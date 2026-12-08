@@ -805,7 +805,7 @@ async def test_invoice_mail_is_sent_through_the_configured_server(hass, aioclien
 
     assert ("connect", "smtp.example.org", 587) in sent and ("starttls",) in sent
     assert ("login", "info@fieom.de", "geheim") in sent
-    assert ("send", "max@example.org", "info@fieom.de", "Rechnung RE0001", ["max@example.org", "info@fieom.de"]) in sent
+    assert ("send", "max@example.org", "info@fieom.de", "Rechnung RE0001 zur Bestellung", ["max@example.org", "info@fieom.de"]) in sent
     stored = _stored_entry(hass_storage)
     assert (stored["mail_state"], stored["mail_to"]) == ("sent", "max@example.org")
 

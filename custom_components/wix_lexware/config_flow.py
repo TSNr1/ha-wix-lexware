@@ -20,7 +20,7 @@ from .const import (
     CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SECURITIES, SMTP_STARTTLS, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
     CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
-from .core.mail import MAIL_APPROVE, MAIL_MODES
+from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MAIL_MODES
 from .core.paid import PAID_APPROVE, PAID_MODES
 from .core.processor import MODE_APPROVE, MODES
 from .lexware_client import LexwareAuthError, LexwareClient, LexwareError
@@ -72,8 +72,8 @@ def _settings_schema(hass: HomeAssistant, with_key: bool) -> vol.Schema:
         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
     fields[vol.Optional(CONF_MAIL_FROM)] = selector.TextSelector()
     fields[vol.Optional(CONF_MAIL_BCC)] = selector.TextSelector()
-    fields[vol.Optional(CONF_MAIL_SUBJECT)] = selector.TextSelector()
-    fields[vol.Optional(CONF_MAIL_BODY)] = selector.TextSelector(selector.TextSelectorConfig(multiline=True))
+    fields[vol.Optional(CONF_MAIL_SUBJECT, default=DEFAULT_SUBJECT)] = selector.TextSelector()
+    fields[vol.Optional(CONF_MAIL_BODY, default=DEFAULT_BODY)] = selector.TextSelector(selector.TextSelectorConfig(multiline=True))
     for c in (CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID):
         fields[vol.Optional(c)] = selector.TextSelector()
     for c in (CONF_COMPANY_ADDRESS, CONF_COMPANY_BANK):
