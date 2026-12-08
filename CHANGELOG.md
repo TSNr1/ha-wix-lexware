@@ -2,6 +2,23 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.16.0] - 2026-12-09
+
+Inhouse-Anfragen aus einem Wix-Formular werden zu Angeboten in Lexware Office.
+
+### Neu
+- **Angebote aus dem Anfrageformular:** Die Integration holt Einsendungen eines Wix-Formulars (Wix Forms), findet oder legt den Kunden in Lexware an und erstellt ein Angebot mit den Positionen Stundensatz mal UE, Handout mal Teilnehmerzahl, Kilometer und Spesen je Übernachtung. Preis, Einheit und Steuerhinweis kommen aus vier in den Einstellungen gewählten Lexware-Artikeln, der Steuersatz des Stundensatzes gilt für alle Positionen.
+- **Themen und UE:** Die Themen des Formulars werden Buchungsdiensten in Wix zugeordnet, die UE ergeben sich aus deren Dauer. Alternativ steht die UE direkt in der Zeile.
+- **Einstellbare Regeln:** UE pro Tag, Übernachtung ab einer Entfernung (eintägig und mehrtägig getrennt), zusätzlicher Spesentag ab einer Entfernung, Übernachtungen je Thema, Obergrenze für plausible Entfernungen und Gültigkeit des Angebots (Vorgabe 30 Tage).
+- **Entfernung aus Google oder Waze Travel Time:** Die kürzeste Route zwischen deinem Startort und der Adresse der Anfrage.
+- **Drei Abläufe je für Angebot und Angebotsmail:** aus, erst in Home Assistant freigeben oder automatisch. Die Angebotsmail hat einen eigenen Betreff und Text mit Terminlink. Neue Aktionen: *Anfrage freigeben*, *Anfrage ablehnen*, *Fehlgeschlagene Anfrage wiederholen*, *Angebotsmails verschicken* und *Wix-Formular anzeigen*. Neue Buttons: *Anfragen abrufen* und *Angebotsmails verschicken*.
+- **Entwurf bei Auffälligkeiten:** Ist die Entfernung nicht berechenbar oder unplausibel, ein Thema nicht zugeordnet, die Teilnehmerzahl leer, der Kunde nicht eindeutig oder ein Artikel nicht auffindbar, entsteht nur ein Entwurf in Lexware, mit dem Grund in der Meldung.
+- **Zwei getrennte Testschalter:** *Testmodus Rechnungen* (der bisherige Schalter, nur umbenannt) und *Testmodus Angebote*. Im Angebots-Testmodus entstehen nur Entwürfe, keine neuen Kunden und keine Mails. Beide sind nach der Einrichtung an. Der Testzeitraum gilt für beide.
+- **Übersicht:** Angebote erscheinen in der Bestellübersicht mit der Quelle *Angebot*.
+
+### Hinweis
+Was Wix Forms für Feldschlüssel, Auswahltexte und Buchungsdauer liefert, ließ sich vorab nicht prüfen. Die Aktion *Wix-Formular anzeigen* zeigt es an, danach werden Feldzuordnung und Themen eingetragen.
+
 ## [0.15.2] - 2026-12-08
 
 Die Spalte *Bezahlt* ist eindeutiger beschriftet, und das Datum in der Bestellübersicht steht im deutschen Format.

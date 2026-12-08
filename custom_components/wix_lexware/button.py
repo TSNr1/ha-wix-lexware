@@ -11,12 +11,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .manager import WixLexwareManager
 
-BUTTONS = (("fetch_events", "events", "Tickets"), ("fetch_shop", "shop", "Shop"))
+BUTTONS = (("fetch_events", "events", "Tickets"), ("fetch_shop", "shop", "Shop"), ("fetch_quotes", "quotes", "Anfragen"))
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     manager: WixLexwareManager = entry.runtime_data
-    async_add_entities([*(FetchButton(manager, entry, *button) for button in BUTTONS), SyncPaymentsButton(manager, entry), SendMailsButton(manager, entry),
+    async_add_entities([*(FetchButton(manager, entry, *button) for button in BUTTONS), SyncPaymentsButton(manager, entry), SendMailsButton(manager, entry), SendQuoteMailsButton(manager, entry),
                         SelectedMailButton(manager, entry, "mark_selected_mail", "mark", "als verschickt markiert"),
                         SelectedMailButton(manager, entry, "send_selected_mail", "send", "verschickt"),
                         PaymentButton(manager, entry, "confirm_selected_payment", False),
@@ -132,3 +132,22 @@ class PaymentButton(ButtonEntity):
             text = f"{await self._manager.async_selected_payment()}: in Wix als bezahlt markiert."
         persistent_notification.async_create(
             self.hass, text, title="Zahlungen an Wix melden", notification_id=f"{DOMAIN}_payments_to_wix")
+
+
+class SendQuoteMailsButton(ButtonEntity):
+    """Schickt alle Angebotsmails, die auf Bestätigung warten oder gescheitert sind."""
+    _attr_has_entity_name = True
+    _attr_translation_key = "send_quote_mails"
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        self._manager = manager
+        self._attr_unique_id = f"{entry.entry_id}_send_quote_mails"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    async def async_press(self) -> None:
+        result = await self._manager.async_send_quote_mails()
+        text = (f"{len(result['sent'])} verschickt, {len(result['failed'])} fehlgeschlagen, {len(result['skipped'])} übersprungen"
+                if any(result.values()) else "Keine Angebotsmails, die auf den Versand warten.")
+        persistent_notification.async_create(
+            self.hass, text, title="Angebotsmails", notification_id=f"{DOMAIN}_send_quote_mails")

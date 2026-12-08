@@ -29,6 +29,11 @@ SERVICE_SYNC_PAYMENTS = "sync_payments"
 SERVICE_SEND_MAIL = "send_invoice_mail"
 SERVICE_MARK_MAIL = "mark_mail_sent"
 SERVICE_SHOW_INVOICE = "show_lexware_invoice"
+SERVICE_APPROVE_QUOTE = "approve_quote"
+SERVICE_REJECT_QUOTE = "reject_quote"
+SERVICE_RETRY_QUOTE = "retry_quote"
+SERVICE_SEND_QUOTE_MAILS = "send_quote_mails"
+SERVICE_SHOW_WIX_FORM = "show_wix_form"
 SERVICE_SCHEMA = vol.Schema({vol.Required("order"): cv.string})
 SERVICE_FETCH_WIX = "fetch_wix_orders"
 SERVICE_IMPORT_WIX = "import_wix_orders"
@@ -43,7 +48,7 @@ FETCH_WIX_SCHEMA = vol.Schema({
 IMPORT_WIX_SCHEMA = vol.Schema({
     vol.Required("since"): cv.date,
     vol.Optional("until"): cv.date,
-    vol.Optional("source", default="all"): vol.In(["all", "events", "shop"]),
+    vol.Optional("source", default="all"): vol.In(["all", "events", "shop", "quotes"]),
 })
 
 type WixLexwareConfigEntry = ConfigEntry[WixLexwareManager]
@@ -65,7 +70,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) 
         return False
     entry.runtime_data.async_unload()
     for service in (SERVICE_APPROVE, SERVICE_REJECT, SERVICE_RETRY, SERVICE_FETCH_WIX, SERVICE_IMPORT_WIX,
-                    SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS, SERVICE_SEND_MAIL, SERVICE_MARK_MAIL, SERVICE_SHOW_INVOICE):
+                    SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS, SERVICE_SEND_MAIL, SERVICE_MARK_MAIL, SERVICE_SHOW_INVOICE,
+                    SERVICE_APPROVE_QUOTE, SERVICE_REJECT_QUOTE, SERVICE_RETRY_QUOTE, SERVICE_SEND_QUOTE_MAILS, SERVICE_SHOW_WIX_FORM):
         hass.services.async_remove(DOMAIN, service)
     return True
 
@@ -148,6 +154,8 @@ def _register_services(hass: HomeAssistant) -> None:
                 report += await current.async_import_wix_events(since, until_dt)
             if call.data["source"] in ("all", "shop"):
                 report += await current.async_import_wix_shop(since, until_dt)
+            if call.data["source"] in ("all", "quotes"):
+                report += await current.async_import_quotes(since, until_dt)
         except WixError as err:
             raise ServiceValidationError(str(err)) from err
         return {"test_mode": current.test_mode, "count": len(report), "orders": report}
@@ -181,6 +189,29 @@ def _register_services(hass: HomeAssistant) -> None:
             raise ServiceValidationError(str(err).strip("'\"")) from err
         except LexwareError as err:
             raise HomeAssistantError(str(err)) from err
+
+    def make_quote(action: str):
+        async def handler(call: ServiceCall) -> None:
+            try:
+                await manager().async_approve_quote(action, call.data["order"])
+            except (KeyError, ValueError) as err:
+                raise ServiceValidationError(str(err).strip("'\"")) from err
+
+        return handler
+
+    async def send_quote_mails(call: ServiceCall) -> dict:
+        return await manager().async_send_quote_mails()
+
+    async def show_wix_form(call: ServiceCall) -> dict:
+        """Zeigt, was Wix zu Formularen, Buchungsdiensten und Einsendungen liefert (zum Einrichten der Angebote)."""
+        return await manager().async_describe_wix_form(call.data.get("form", ""))
+
+    for service, action in ((SERVICE_APPROVE_QUOTE, "approve"), (SERVICE_REJECT_QUOTE, "reject"), (SERVICE_RETRY_QUOTE, "retry")):
+        hass.services.async_register(DOMAIN, service, make_quote(action), schema=SERVICE_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_SEND_QUOTE_MAILS, send_quote_mails, supports_response=SupportsResponse.OPTIONAL)
+    hass.services.async_register(
+        DOMAIN, SERVICE_SHOW_WIX_FORM, show_wix_form, schema=vol.Schema({vol.Optional("form"): cv.string}),
+        supports_response=SupportsResponse.ONLY)
 
     async def sync_payments(call: ServiceCall) -> dict:
         handled = await manager().async_sync_payments()

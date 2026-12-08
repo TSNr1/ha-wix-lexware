@@ -278,7 +278,64 @@
           "notify": "Meldungen und Dashboard",
           "test": "Testmodus (Zeitraum)",
           "cleanup": "Aufräumen (PDF-Kopien)",
-          "finish": "Fertig – Einstellungen speichern"
+          "finish": "Fertig – Einstellungen speichern",
+          "quotes": "Inhouse-Angebote (Formular, Artikel, Texte)",
+          "quote_rules": "Inhouse-Angebote: Regeln (Tage, Übernachtung, Kilometer)"
+        }
+      },
+      "quotes": {
+        "title": "Inhouse-Angebote",
+        "description": "Aus Anfragen des Wix-Formulars entstehen Angebote in Lexware. Vorher mit der Aktion „Wix-Formular anzeigen“ prüfen, welche Feldschlüssel und Buchungsdienste Wix liefert. Zu Beginn sind beide Testschalter an: es entstehen nur Entwürfe und keine Mails.",
+        "data": {
+          "quote_mode": "Angebot anlegen",
+          "quote_mail_mode": "Angebotsmail verschicken",
+          "quote_start_date": "Startdatum für Angebote",
+          "quote_form_id": "Formular",
+          "quote_fields": "Formularfelder",
+          "quote_topics": "Themen und Buchungsdienste",
+          "quote_nights": "Übernachtungen je Thema",
+          "quote_article_hours": "Artikel Stundensatz (UE)",
+          "quote_article_handout": "Artikel Handout",
+          "quote_article_km": "Artikel Kilometer",
+          "quote_article_overnight": "Artikel Spesen je Übernachtung",
+          "quote_validity_days": "Gültigkeit des Angebots (Tage)",
+          "quote_doodle_url": "Doodle-Link für die Terminfindung",
+          "quote_mail_subject": "Betreff der Angebotsmail",
+          "quote_mail_body": "Text der Angebotsmail"
+        },
+        "data_description": {
+          "quote_mode": "Aus: keine Angebote. Erst freigeben: jede Anfrage wartet in Home Assistant. Automatisch: das Angebot entsteht sofort fertig. Bei Auffälligkeiten (keine Entfernung, unbekanntes Thema, keine Teilnehmerzahl) entsteht immer nur ein Entwurf.",
+          "quote_mail_mode": "Aus, erst bestätigen oder automatisch. Verschickt wird nur das fertige Angebot, nie ein Entwurf und nie im Testmodus.",
+          "quote_start_date": "Anfragen vor diesem Tag werden ausgelassen.",
+          "quote_form_id": "Das Anfrageformular aus Wix Forms.",
+          "quote_fields": "Eine Zeile je Feld: Rolle, Gleichheitszeichen, Schlüssel des Formularfelds. Rollen: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics.",
+          "quote_topics": "Eine Zeile je Thema: Text im Formular, Gleichheitszeichen, Name des Buchungsdienstes in Wix. Die UE ergeben sich aus der Dauer des Dienstes. Optional als dritter Teil die UE direkt.",
+          "quote_nights": "Eine Zeile je Thema: Text im Formular, Gleichheitszeichen, Anzahl Übernachtungen. Ohne Zeile gilt die Anzahl der Tage.",
+          "quote_article_hours": "Preis, Einheit und Steuerhinweis kommen aus dem Artikel. Dessen Steuersatz gilt für alle Positionen.",
+          "quote_validity_days": "So viele Tage ab dem Angebotsdatum.",
+          "quote_doodle_url": "Steht in der Mail an der Stelle des Platzhalters doodle.",
+          "quote_mail_body": "Platzhalter: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature und die Firmendaten."
+        }
+      },
+      "quote_rules": {
+        "title": "Inhouse-Angebote: Regeln",
+        "description": "Wie aus den UE Tage werden und wann übernachtet wird. Entfernungen gelten für die einfache Strecke. 0 bedeutet nie.",
+        "data": {
+          "quote_ue_per_day": "UE pro Tag",
+          "quote_minutes_per_ue": "Minuten pro UE bei der Dauer des Dienstes",
+          "quote_overnight_single_km": "Eintägig: Übernachtung ab (km)",
+          "quote_overnight_multi_km": "Mehrtägig: Übernachtung ab (km)",
+          "quote_extra_day_km": "Zusätzlicher Spesentag ab (km)",
+          "quote_max_km": "Unplausibel ab (km)",
+          "quote_travel_entry": "Reisezeit-Integration",
+          "quote_origin": "Startort (Adresse)"
+        },
+        "data_description": {
+          "quote_ue_per_day": "Mehr UE als das bedeutet mehrere Tage.",
+          "quote_minutes_per_ue": "Liefert Wix die Dauer in Minuten, ist es 60 bei Stunden als UE. Die Aktion „Wix-Formular anzeigen“ zeigt, was Wix liefert.",
+          "quote_max_km": "Eine Entfernung darüber (oder 0 km) macht das Angebot zum Entwurf.",
+          "quote_travel_entry": "Google Travel Time oder Waze Travel Time, die Entfernung kommt von der kürzesten Route.",
+          "quote_origin": "Zum Beispiel deine Firmenadresse."
         }
       }
     },
@@ -321,6 +378,13 @@
         "starttls": "STARTTLS (meist Port 587)",
         "ssl": "SSL/TLS (meist Port 465)"
       }
+    },
+    "quote_mode": {
+      "options": {
+        "off": "Aus",
+        "approve": "Erst in Home Assistant freigeben",
+        "auto": "Automatisch"
+      }
     }
   },
   "entity": {
@@ -349,13 +413,16 @@
     },
     "switch": {
       "test_mode": {
-        "name": "Testmodus"
+        "name": "Testmodus Rechnungen"
       },
       "auto_fetch": {
         "name": "Automatisch abrufen"
       },
       "auto_mail": {
         "name": "Rechnungsmails automatisch verschicken"
+      },
+      "quote_test_mode": {
+        "name": "Testmodus Angebote"
       }
     },
     "button": {
@@ -382,6 +449,12 @@
       },
       "confirm_all_payments": {
         "name": "Alle Zahlungen an Wix melden"
+      },
+      "fetch_quotes": {
+        "name": "Anfragen abrufen"
+      },
+      "send_quote_mails": {
+        "name": "Angebotsmails verschicken"
       }
     },
     "select": {
@@ -464,7 +537,7 @@
         },
         "source": {
           "name": "Quelle",
-          "description": "Welche Bestellungen: alle, nur Tickets (events) oder nur Shop (shop)."
+          "description": "Welche Bestellungen: alle, nur Tickets (events), nur Shop (shop) oder nur Anfragen (quotes)."
         }
       }
     },
@@ -509,6 +582,50 @@
         "order": {
           "name": "Bestellung",
           "description": "Schlüssel der Bestellung, zum Beispiel events:3181-D3B5-K51."
+        }
+      }
+    },
+    "approve_quote": {
+      "name": "Anfrage freigeben",
+      "description": "Gibt eine wartende Anfrage frei. Das Angebot entsteht dann in Lexware.",
+      "fields": {
+        "order": {
+          "name": "Anfrage",
+          "description": "Schlüssel der Anfrage, zum Beispiel inhouse:abc."
+        }
+      }
+    },
+    "reject_quote": {
+      "name": "Anfrage ablehnen",
+      "description": "Lehnt eine wartende Anfrage ab. Es entsteht kein Angebot.",
+      "fields": {
+        "order": {
+          "name": "Anfrage",
+          "description": "Schlüssel der Anfrage, zum Beispiel inhouse:abc."
+        }
+      }
+    },
+    "retry_quote": {
+      "name": "Fehlgeschlagene Anfrage wiederholen",
+      "description": "Macht bei einer fehlgeschlagenen Anfrage dort weiter, wo sie stehen geblieben ist.",
+      "fields": {
+        "order": {
+          "name": "Anfrage",
+          "description": "Schlüssel der Anfrage, zum Beispiel inhouse:abc."
+        }
+      }
+    },
+    "send_quote_mails": {
+      "name": "Angebotsmails verschicken",
+      "description": "Schickt alle Angebotsmails, die auf Bestätigung warten oder gescheitert sind."
+    },
+    "show_wix_form": {
+      "name": "Wix-Formular anzeigen",
+      "description": "Zeigt, was Wix zu Formularen, Buchungsdiensten und den letzten Einsendungen liefert. Zum Einrichten der Angebote, enthält Daten der Einsendungen.",
+      "fields": {
+        "form": {
+          "name": "Formular",
+          "description": "Kennung des Formulars. Leer: das eingestellte."
         }
       }
     }

@@ -153,6 +153,9 @@ class ArticleRef:
     title: str = ""
     description: str = ""
     price: float | None = None  # Verkaufspreis (brutto, bei steuerfreien Artikeln gleich netto)
+    net: float | None = None    # Nettopreis
+    tax_rate: float | None = None  # Steuersatz in Prozent
+    unit: str = ""              # Einheit, zum Beispiel UE
 
 
 def new_article(order: Order, item: Item, vatfree: bool, price: Decimal | None = None) -> dict:

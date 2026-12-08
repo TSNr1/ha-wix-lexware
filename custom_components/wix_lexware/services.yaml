@@ -77,6 +77,7 @@ import_wix_orders:
             - all
             - events
             - shop
+            - quotes
 
 confirm_payment:
   fields:
@@ -109,5 +110,38 @@ show_lexware_invoice:
     order:
       required: true
       example: "events:3181-D3B5-K51"
+      selector:
+        text:
+
+approve_quote:
+  fields:
+    order:
+      required: true
+      example: "inhouse:abc"
+      selector:
+        text:
+
+reject_quote:
+  fields:
+    order:
+      required: true
+      example: "inhouse:abc"
+      selector:
+        text:
+
+retry_quote:
+  fields:
+    order:
+      required: true
+      example: "inhouse:abc"
+      selector:
+        text:
+
+send_quote_mails:
+
+show_wix_form:
+  fields:
+    form:
+      required: false
       selector:
         text:

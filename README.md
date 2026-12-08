@@ -103,6 +103,19 @@ content: |
 
 Angezeigt werden die neuesten 100 Bestellungen. Der Bestellschlüssel (`key`) steht in den Attributen des Sensors, falls du ihn für einen Dienst brauchst.
 
+## Inhouse-Angebote aus dem Wix-Formular
+
+Anfragen aus einem Wix-Formular (Wix Forms) werden zu Angeboten in Lexware Office. Die Integration liest die Einsendungen mit dem Wix-Schlüssel (Berechtigung für Wix Forms nötig), sucht oder legt den Kunden in Lexware an, rechnet die Positionen und legt das Angebot an. Optional geht es per Mail mit eigenem Text und einem Terminlink (zum Beispiel Doodle) an den Kunden.
+
+- **Positionen:** Stundensatz mal UE (Summe der gewählten Themen), Handout mal Teilnehmerzahl, Kilometer (Hin- und Rückfahrt) und Spesen je Übernachtung. Preis, Einheit und Steuerhinweis kommen aus den gewählten Lexware-Artikeln. Es gilt der Steuersatz des Stundensatz-Artikels für alle Positionen.
+- **Themen und UE:** Jedes Thema des Formulars wird einem Buchungsdienst in Wix zugeordnet, die UE ergeben sich aus dessen Dauer (oder stehen direkt in der Zeile).
+- **Regeln (alles einstellbar):** UE pro Tag (mehr UE heißt mehrere Tage), Übernachtung ab einer Entfernung (eintägig und mehrtägig getrennt), zusätzlicher Spesentag ab einer Entfernung, Übernachtungen je Thema, Gültigkeit des Angebots. Ohne Übernachtung fährt man jeden Tag hin und zurück, mit Übernachtung einmal.
+- **Entfernung:** über Google Travel Time oder Waze Travel Time (Aktion *get_travel_times*, kürzeste Route).
+- **Abläufe:** *Angebot anlegen* und *Angebotsmail* jeweils aus, erst in Home Assistant freigeben oder automatisch.
+- **Entwurf statt fertigem Angebot** gibt es bei Auffälligkeiten: Entfernung nicht berechenbar oder unplausibel, Thema nicht zugeordnet, Teilnehmerzahl fehlt, Kunde nicht eindeutig, Artikel fehlt in Lexware. Die Gründe stehen in der Übersicht und in der Meldung.
+- **Eigener Testschalter:** *Testmodus Angebote* ist unabhängig vom Testmodus der Rechnungen. Im Testmodus entstehen nur Entwürfe, keine neuen Kunden und keine Mails. Der Testzeitraum der Einstellungen gilt auch hier. Beide Schalter sind nach der Einrichtung an.
+- **Einrichten:** Einstellungen → *Inhouse-Angebote* und *Regeln*. Die Aktion *Wix-Formular anzeigen* zeigt vorher, welche Feldschlüssel und Buchungsdienste Wix liefert.
+
 ## Testmodus: erst probieren, dann echt
 
 Der Schalter **Testmodus** (Geräteseite *Wix → Lexware*) ist nach der Einrichtung **an**.
