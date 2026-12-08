@@ -19,9 +19,9 @@ class Overview(unittest.TestCase):
         self.assertEqual([r["key"] for r in rows], ["shop:10001", "events:A-1"])
         self.assertEqual(rows[0]["kunde"], "Imjo GmbH")
         self.assertEqual(rows[0]["quelle"], "Shop")
-        self.assertEqual(rows[0]["eingang"], "2026-12-05 09:30")
+        self.assertEqual(rows[0]["eingang"], "05.12.2026 09:30")
         self.assertEqual((rows[1]["status"], rows[1]["rechnung"], rows[1]["bezahlt"], rows[1]["mail"]),
-                         ("Rechnung fertig", "RE1", "In Wix bezahlt", "Verschickt"))
+                         ("Rechnung fertig", "RE1", "Rechnung bezahlt", "Verschickt"))
 
     def test_errors_and_test_flag_are_shown_and_empty_fields_stay_empty(self):
         rows = overview([entry("events:A-2", "2026-12-02T10:00:00+00:00", state=ERROR, error="Lexware nicht erreichbar",
@@ -51,7 +51,7 @@ class PaidColumn(unittest.TestCase):
     def test_unpaid_invoices_are_open_until_wix_hears_about_it(self):
         self.assertEqual(self._row("unpaid"), "Offen")
         self.assertEqual(self._row("unpaid", paid_state="waiting"), "Wartet auf Bestätigung")
-        self.assertEqual(self._row("unpaid", paid_state="done"), "In Wix bezahlt")
+        self.assertEqual(self._row("unpaid", paid_state="done"), "Rechnung bezahlt")
 
     def test_drafts_and_test_orders_show_nothing(self):
         self.assertEqual(self._row("paid", test=True), "")

@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.15.2] - 2026-12-08
+
+Die Spalte *Bezahlt* ist eindeutiger beschriftet, und das Datum in der Bestellübersicht steht im deutschen Format.
+
+### Geändert
+- **Datum als TT.MM.JJJJ:** Die Spalte *Eingang* in der Bestellübersicht und im Dashboard zeigt zum Beispiel *08.12.2026 09:03* statt *2026-12-08 09:03*.
+- **„Rechnung bezahlt“ statt „In Wix bezahlt“:** Bei Bestellungen mit Vorkasse oder auf Rechnung, die in Lexware bezahlt und an Wix gemeldet wurden, stand bisher *In Wix bezahlt*. Das klang, als hätte der Kunde in Wix bezahlt. Jetzt steht dort *Rechnung bezahlt*. *Bei Bestellung bezahlt* (PayPal, Karte) und *Offen* bleiben unverändert.
+
 ## [0.15.1] - 2026-12-08
 
 Die Steuerhinweise sind bei der Einrichtung nicht mehr vorbelegt.
