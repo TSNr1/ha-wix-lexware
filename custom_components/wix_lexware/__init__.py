@@ -203,7 +203,7 @@ def _register_services(hass: HomeAssistant) -> None:
         return await manager().async_send_quote_mails()
 
     async def show_wix_form(call: ServiceCall) -> dict:
-        """Zeigt, was Wix zu Formularen, Buchungsdiensten und Einsendungen liefert (zum Einrichten der Angebote)."""
+        """Zeigt, was Wix zu Formularen, Buchungsservices und Einsendungen liefert (zum Einrichten der Angebote)."""
         return await manager().async_describe_wix_form(call.data.get("form", ""))
 
     for service, action in ((SERVICE_APPROVE_QUOTE, "approve"), (SERVICE_REJECT_QUOTE, "reject"), (SERVICE_RETRY_QUOTE, "retry")):

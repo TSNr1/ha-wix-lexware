@@ -1,4 +1,4 @@
-"""Inhouse-Schulungen: aus einer Formularanfrage in Wix wird ein Angebot in Lexware Office.
+"""Angebote aus Formularanfragen: aus einer Einsendung des Wix-Formulars wird ein Angebot in Lexware Office.
 
 Dieses Modul kennt weder Home Assistant noch das Netz. Es liest eine Einsendung des Wix-Formulars, rechnet Tage,
 Übernachtungen und Kilometer und baut den Auftrag für die Lexware-API (POST /v1/quotations).
@@ -18,10 +18,16 @@ from .lexware import _stamp
 
 # Rollen der Formularfelder und der Artikel. Die Einstellungen ordnen jeder Rolle ein Feld bzw. einen Artikel zu.
 FIELD_ROLES = ("last_name", "first_name", "full_name", "email", "phone", "practice", "address", "street", "zip", "city",
-               "participants", "topics")
-ARTICLE_ROLES = ("hours", "handout", "km", "overnight")  # Stundensatz (UE), Handout, Kilometer, Spesen je Übernachtung
+               "participants", "topics", "notes")
+ARTICLE_ROLES = ("handout", "km", "overnight")  # Handout, Kilometer, Spesen je Übernachtung (die Themen haben je einen eigenen Artikel)
+NOTES_SHOWN = 300  # so viel vom Wunschtext steht in Meldung und Übersicht
 CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
+
+
+def topic_key(topic: str) -> str:
+    """Schlüssel des Artikels eines Themas in den Artikellisten."""
+    return f"topic:{norm(topic)}"
 
 
 class InquiryError(ValueError):
@@ -43,6 +49,7 @@ class Inquiry:
     city: str = ""
     participants: int = 0
     topics: tuple[str, ...] = ()
+    notes: str = ""  # Freitext des Kunden (Wünsche): dann prüft ein Mensch das Angebot
 
     @property
     def key(self) -> str:
@@ -107,7 +114,7 @@ def _values(raw: Any) -> list[str]:
 def _address_parts(raw: Any) -> tuple[str, str, str]:
     """Straße, PLZ und Ort aus einem Adressfeld von Wix (Objekt) oder einem Text."""
     if isinstance(raw, Mapping):
-        street = _text(raw.get("addressLine") or raw.get("street") or raw.get("streetAddress") or "")
+        street = _text(raw.get("streetName") or raw.get("addressLine") or raw.get("street") or "")
         number = _text(raw.get("streetNumber") or "")
         if isinstance(raw.get("streetAddress"), Mapping):
             parts = raw["streetAddress"]
@@ -157,7 +164,7 @@ def parse_inquiry(submission: Mapping[str, Any], field_map: Mapping[str, str]) -
     return Inquiry(
         submission_id=sub_id, created=created, first_name=first, last_name=last, email=_text(get("email")),
         phone=_text(get("phone")), practice=_text(get("practice")), street=street, zip=zip_code, city=city,
-        participants=participants, topics=tuple(_values(get("topics"))))
+        participants=participants, topics=tuple(_values(get("topics"))), notes=_text(get("notes")))
 
 
 @dataclass
@@ -172,8 +179,8 @@ class Calculation:
     review: list[str] = field(default_factory=list)  # Gründe, warum nur ein Entwurf entstehen soll
 
     def quantities(self) -> dict[str, Decimal]:
-        """Menge je Artikelrolle. Rollen mit Menge 0 entfallen."""
-        raw = {"hours": self.ue, "handout": Decimal(self.handouts), "km": self.km_total, "overnight": Decimal(self.nights)}
+        """Menge je Artikelrolle (ohne die Themen, die haben eigene Artikel). Rollen mit Menge 0 entfallen."""
+        raw = {"handout": Decimal(self.handouts), "km": self.km_total, "overnight": Decimal(self.nights)}
         return {role: qty for role, qty in raw.items() if qty > 0}
 
 
@@ -186,7 +193,7 @@ def calculate(inquiry: Inquiry, settings: InhouseSettings, km_one_way: float | N
     for topic in inquiry.topics:
         ue = settings.topic_ue.get(norm(topic))
         if ue is None:
-            calc.review.append(f"Thema „{topic}“ ist keinem Dienst zugeordnet")
+            calc.review.append(f"Thema „{topic}“ ist keinem Buchungsservice zugeordnet")
             continue
         calc.topics.append((topic, ue))
         days_per_topic.append((topic, max(1, math.ceil(ue / per_day))))
@@ -196,6 +203,9 @@ def calculate(inquiry: Inquiry, settings: InhouseSettings, km_one_way: float | N
     calc.days = sum(days for _, days in days_per_topic)
     if inquiry.participants <= 0:
         calc.review.append("Die Teilnehmerzahl fehlt oder ist 0")
+    if inquiry.notes:
+        text = " ".join(inquiry.notes.split())
+        calc.review.append(f"Kunde hat Wünsche eingetragen: „{text[:NOTES_SHOWN]}{'…' if len(text) > NOTES_SHOWN else ''}“")
     if km_one_way is None:
         calc.review.append(distance_problem or "Die Entfernung konnte nicht berechnet werden")
     elif km_one_way <= 0 or (settings.max_km and km_one_way > settings.max_km):
@@ -243,12 +253,19 @@ def _line(ref: ArticleRef, qty: Decimal, main_rate: Decimal, vatfree: bool) -> d
 
 def build_quotation(inquiry: Inquiry, calc: Calculation, articles: Mapping[str, ArticleRef], settings: InhouseSettings,
                     contact_id: str = "", today: date | None = None) -> dict:
-    """Auftrag für POST /v1/quotations. Der Steuersatz der Hauptleistung (Stundensatz) gilt für alle Positionen."""
+    """Auftrag für POST /v1/quotations.
+
+    Jedes Thema ist eine Position mit dem eigenen Artikel (Schlüssel `topic:<Thema>`), Menge = UE. Der Steuersatz des
+    ersten Themas gilt für alle Positionen (Fahrt und Spesen sind Nebenleistungen).
+    """
     day = today or datetime.now(ZoneInfo(settings.timezone)).date()
-    main = articles["hours"]
-    main_rate = Decimal(str(main.tax_rate or 0))
+    topic_lines = [(articles[topic_key(topic)], ue) for topic, ue in calc.topics if topic_key(topic) in articles]
+    if not topic_lines:
+        raise ValueError("Kein Thema der Anfrage hat einen Lexware-Artikel")
+    main_rate = Decimal(str(topic_lines[0][0].tax_rate or 0))
     vatfree = settings.vatfree_when_zero and main_rate == 0
-    lines = [_line(articles[role], qty, main_rate, vatfree) for role, qty in calc.quantities().items() if role in articles]
+    lines = [_line(ref, ue, main_rate, vatfree) for ref, ue in topic_lines]
+    lines += [_line(articles[role], qty, main_rate, vatfree) for role, qty in calc.quantities().items() if role in articles]
     if contact_id:
         address: dict[str, Any] = {"contactId": contact_id}
     else:
@@ -259,7 +276,7 @@ def build_quotation(inquiry: Inquiry, calc: Calculation, articles: Mapping[str, 
             if value:
                 address[key] = value
     topics = ", ".join(topic for topic, _ in calc.topics)
-    intro = f"Angebot für eine Inhouse-Schulung: {topics}." if topics else "Angebot für eine Inhouse-Schulung."
+    intro = f"Angebot für: {topics}." if topics else "Angebot auf Ihre Anfrage."
     remark = []
     if inquiry.created:
         try:
@@ -304,7 +321,7 @@ def field_map_from(text: str) -> dict[str, str]:
 
 
 def service_minutes(service: Mapping[str, Any]) -> int | None:
-    """Dauer eines Wix-Buchungsdienstes in Minuten, soweit Wix sie liefert."""
+    """Dauer eines Wix-Buchungsservices in Minuten, soweit Wix sie liefert."""
     candidates = []
     schedule = service.get("schedule") if isinstance(service.get("schedule"), Mapping) else {}
     constraints = schedule.get("availabilityConstraints") if isinstance(schedule.get("availabilityConstraints"), Mapping) else {}
@@ -319,33 +336,6 @@ def service_minutes(service: Mapping[str, Any]) -> int | None:
         except (TypeError, ValueError):
             continue
     return None
-
-
-def topics_from(text: str, services: Mapping[str, Mapping[str, Any]], minutes_per_ue: int = 60
-                ) -> tuple[dict[str, Decimal], dict[str, int], list[str]]:
-    """Zeilen `Formulartext = Dienstname [= UE]` → (UE je Thema, Übernachtungen je Thema, Hinweise).
-
-    Die UE stammen aus der Dauer des Dienstes (Minuten geteilt durch `minutes_per_ue`) oder stehen als dritter Teil in
-    der Zeile. Ist ein Dienst unbekannt oder ohne Dauer, fehlt das Thema (die Anfrage wird dann zum Entwurf).
-    """
-    by_name = {norm(name): svc for name, svc in services.items()}
-    ue: dict[str, Decimal] = {}
-    notes: list[str] = []
-    for row in parse_lines(text):
-        topic, service = row[0], (row[1] if len(row) > 1 else row[0])
-        if len(row) > 2 and row[2]:
-            try:
-                ue[norm(topic)] = Decimal(row[2].replace(",", "."))
-                continue
-            except ArithmeticError:
-                pass
-        svc = by_name.get(norm(service))
-        minutes = service_minutes(svc) if svc else None
-        if minutes is None:
-            notes.append(f"Dienst „{service}“ nicht gefunden oder ohne Dauer")
-            continue
-        ue[norm(topic)] = (Decimal(minutes) / Decimal(max(minutes_per_ue, 1))).quantize(TENTH, rounding=ROUND_HALF_UP).normalize()
-    return ue, {}, notes
 
 
 def nights_from(text: str) -> dict[str, int]:

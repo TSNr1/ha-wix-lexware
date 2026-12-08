@@ -2,9 +2,36 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.16.2] - 2026-12-09
+
+Jedes Thema eines Angebots bekommt seinen eigenen Lexware-Artikel, und die Zuordnung wird aus der Notiz der Artikel vorgeschlagen. „Inhouse“ heißt in der Oberfläche jetzt neutral *Angebote aus Formularanfragen*. Enthält auch die Straßen-Korrektur aus 0.16.1.
+
+### Geändert
+- **Ein Artikel je Thema statt eines Stundensatzes:** Jedes gewählte Thema des Formulars wird eine eigene Angebotsposition mit dem Titel, der Beschreibung, dem Preis, der Einheit (zum Beispiel UE) und dem Steuerhinweis seines Lexware-Artikels. Die Menge ist die Zahl der UE. Den Artikel *Stundensatz* gibt es nicht mehr, der Steuersatz des ersten Themas gilt für alle Positionen. Haben die Artikel der Themen verschiedene Steuersätze, entsteht nur ein Entwurf.
+- **Neuer Einstellungspunkt „Themen, Buchungsservices und Artikel zuordnen“:** Eine Seite je Option des Themenfelds im Formular (so viele Seiten wie Optionen), jeweils mit Auswahl des Buchungsservices in Wix und des Artikels in Lexware. Die UE ergeben sich aus der Dauer des Buchungsservices. Doppelte Buchungsservices ohne Dauer erscheinen nicht in der Auswahl. Das bisherige Textfeld *Themen und Buchungsdienste* entfällt.
+- **Name:** *Inhouse-Angebote* heißt in Einstellungen, Dokumentation und Texten jetzt *Angebote aus Formularanfragen*, *Buchungsdienst* heißt *Buchungsservice* wie in Wix. Die Betreffzeile der Angebotsmail ist vorbelegt mit *Ihr Angebot {number}* (ein bereits gespeicherter Betreff bleibt unverändert). Schlüssel und Entitäten bleiben gleich.
+
+### Neu
+- **Vorschläge aus der Notiz (intern) der Lexware-Artikel:** Die Zeilen `Formular: …` und `Buchungsservice: …` verbinden einen Artikel mit einer Option des Formulars und einem Buchungsservice in Wix. Beim Öffnen der Zuordnung liest die Integration die Notizen und schlägt beides vor. Jeder Vorschlag lässt sich ändern oder leeren, gespeicherte Werte werden nie überschrieben, ohne passende Notiz bleibt das Feld leer. Mehrdeutige Notizen ergeben keinen Vorschlag.
+- **Rollen über die Notiz:** Mit `Rolle: Handout`, `Rolle: Kilometer` oder `Rolle: Spesen` wird der Artikel für diese festen Positionen vorgeschlagen.
+- **Wünsche im Freitextfeld:** Mit der Zeile `notes = Feldschlüssel` bei den Formularfeldern (neutral wählbar) entsteht bei einer Anfrage mit Text in diesem Feld nur ein Entwurf, auch im Automatik-Modus. Du bekommst eine Meldung aufs Handy mit dem Text (gekürzt auf 300 Zeichen), der Grund steht auch in der Übersicht. Es geht keine Mail raus, bevor du das Angebot geprüft hast. Ohne die Zeile ändert sich nichts.
+- **Verständliche Meldung statt Fehler bei fehlender Zuordnung:** Hat nur ein Thema keinen Artikel, entsteht ein Entwurf mit dem Grund. Hat keins einen, steht die Anfrage als Fehler in der Übersicht und lässt sich nach der Zuordnung wiederholen.
+
+### Behoben
+- **Straße aus dem Adressfeld** (aus 0.16.1): Wix liefert Straße und Hausnummer getrennt (*streetName*, *streetNumber*). Bisher kam nur die Hausnummer an, die Anfrage wurde deshalb als Adresse unvollständig zum Entwurf. Jetzt entsteht daraus zum Beispiel *Hinter den Höfen 17*.
+- **Doppelte Buchungsservices** (aus 0.16.1): Liefert Wix einen Service zweimal, einmal ohne Dauer, gilt der mit Dauer.
+
+## [0.16.1] - 2026-12-09
+
+Die Anschrift aus dem Wix-Formular wird vollständig gelesen.
+
+### Behoben
+- **Straße aus dem Adressfeld:** Wix liefert Straße und Hausnummer getrennt (*streetName*, *streetNumber*). Bisher kam nur die Hausnummer an, die Anfrage wurde deshalb als Adresse unvollständig zum Entwurf. Jetzt entsteht daraus zum Beispiel *Hinter den Höfen 17*.
+- **Doppelte Buchungsdienste:** Liefert Wix einen Dienst zweimal, einmal ohne Dauer, gilt der mit Dauer.
+
 ## [0.16.0] - 2026-12-09
 
-Inhouse-Anfragen aus einem Wix-Formular werden zu Angeboten in Lexware Office.
+Anfragen aus einem Wix-Formular werden zu Angeboten in Lexware Office.
 
 ### Neu
 - **Angebote aus dem Anfrageformular:** Die Integration holt Einsendungen eines Wix-Formulars (Wix Forms), findet oder legt den Kunden in Lexware an und erstellt ein Angebot mit den Positionen Stundensatz mal UE, Handout mal Teilnehmerzahl, Kilometer und Spesen je Übernachtung. Preis, Einheit und Steuerhinweis kommen aus vier in den Einstellungen gewählten Lexware-Artikeln, der Steuersatz des Stundensatzes gilt für alle Positionen.

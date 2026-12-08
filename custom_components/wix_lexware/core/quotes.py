@@ -1,4 +1,4 @@
-"""Angebote zu Inhouse-Anfragen: annehmen, rechnen, in Lexware anlegen, per Mail verschicken.
+"""Angebote zu Formularanfragen: annehmen, rechnen, in Lexware anlegen, per Mail verschicken.
 
 Läuft getrennt vom Ablaufprotokoll der Rechnungen (eigene Liste, eigene Zustände), nutzt aber dieselben Muster:
 Testmodus legt nur Entwürfe an, bei Auffälligkeiten entsteht nur ein Entwurf, Fehler landen im Protokoll.
@@ -15,7 +15,9 @@ from typing import Any, Awaitable, Callable, Mapping, Protocol
 
 from .articles import ArticleRef
 from .contacts import emails_of, norm as norm_text, new_contact
-from .inhouse import ARTICLE_ROLES, Calculation, InhouseSettings, Inquiry, build_quotation, calculate, parse_inquiry
+from .inhouse import (
+    ARTICLE_ROLES, Calculation, InhouseSettings, Inquiry, build_quotation, calculate, norm as norm_topic, parse_inquiry,
+    topic_key)
 from .mail import fill
 from .models import Customer
 
@@ -27,7 +29,7 @@ MODE_OFF, MODE_APPROVE, MODE_AUTO = "off", "approve", "auto"
 MODES = (MODE_OFF, MODE_APPROVE, MODE_AUTO)
 MAIL_WAITING, MAIL_SENT, MAIL_FAILED = "waiting", "sent", "failed"
 
-DEFAULT_SUBJECT = "Ihr Angebot {number} für eine Inhouse-Schulung"
+DEFAULT_SUBJECT = "Ihr Angebot {number}"
 DEFAULT_BODY = ("Guten Tag {name},\n\nvielen Dank für Ihre Anfrage. Im Anhang finden Sie unser Angebot {number} "
                 "für „{topics}“.\n\nUm einen Termin abzustimmen, tragen Sie sich bitte hier ein: {doodle}\n\n"
                 "Das Angebot ist gültig bis {valid_until}. Bei Fragen antworten Sie einfach auf diese Mail.\n\n{signature}")
@@ -102,7 +104,8 @@ class QuoteClient(Protocol):
 class QuoteConfig:
     mode: str = MODE_OFF
     mail_mode: str = MODE_OFF
-    article_ids: Mapping[str, str] = field(default_factory=dict)  # Rolle -> Lexware-Artikel-ID
+    article_ids: Mapping[str, str] = field(default_factory=dict)  # Rolle (handout, km, overnight) -> Lexware-Artikel-ID
+    topic_articles: Mapping[str, str] = field(default_factory=dict)  # Thema (normalisiert) -> Lexware-Artikel-ID
     field_map: Mapping[str, str] = field(default_factory=dict)
     start_date: date | None = None
     test_from: date | None = None
@@ -198,20 +201,41 @@ class QuoteProcessor:
         km, problem = await self._distance(inquiry)
         calc = calculate(inquiry, self.settings, km, problem)
         articles: dict[str, ArticleRef] = {}
+        loaded: dict[str, ArticleRef] = {}
+
+        async def article(article_id: str, label: str) -> ArticleRef | None:
+            if article_id not in loaded:
+                try:
+                    loaded[article_id] = await self.client.get_article(article_id)
+                except Exception as err:  # noqa: BLE001
+                    calc.review.append(f"Artikel für {label} fehlt in Lexware ({err})")
+                    return None
+            return loaded[article_id]
+
+        for topic, _ue in calc.topics:
+            article_id = self.config.topic_articles.get(norm_topic(topic))
+            if not article_id:
+                calc.review.append(f"Für Thema „{topic}“ ist kein Lexware-Artikel zugeordnet")
+                continue
+            ref = await article(article_id, f"Thema „{topic}“")
+            if ref is not None:
+                articles[topic_key(topic)] = ref
         for role in ARTICLE_ROLES:
             article_id = self.config.article_ids.get(role)
             if not article_id:
-                if role in calc.quantities() or role == "hours":
-                    calc.review.append(f"Für „{role}“ ist kein Lexware-Artikel gewählt")
+                if role in calc.quantities():
+                    calc.review.append(f"Für „{ROLE_LABELS[role]}“ ist kein Lexware-Artikel gewählt")
                 continue
-            try:
-                articles[role] = await self.client.get_article(article_id)
-            except Exception as err:  # noqa: BLE001
-                calc.review.append(f"Artikel „{role}“ fehlt in Lexware ({err})")
+            ref = await article(article_id, f"„{ROLE_LABELS[role]}“")
+            if ref is not None:
+                articles[role] = ref
+        rates = {ref.tax_rate or 0 for key, ref in articles.items() if key.startswith("topic:")}
+        if len(rates) > 1:
+            calc.review.append("Die Artikel der Themen haben unterschiedliche Steuersätze")
         contact_id = ""
-        if "hours" not in articles:
+        if not any(key.startswith("topic:") for key in articles):
             quote.review = "; ".join(dict.fromkeys(calc.review))
-            raise RuntimeError(quote.review or "Der Stundensatz-Artikel fehlt")
+            raise RuntimeError(quote.review or "Kein Thema der Anfrage hat einen Lexware-Artikel")
         contact_id, why = await self._contact(inquiry, create=not (quote.test or calc.review))
         if why:
             calc.review.append(why)
@@ -360,6 +384,9 @@ class QuoteProcessor:
         if quote is None:
             raise KeyError(f"Unbekannte Anfrage: {key}")
         return quote
+
+
+ROLE_LABELS = {"handout": "Handout", "km": "Kilometer", "overnight": "Spesen"}
 
 
 def asdict_inquiry(inquiry: Inquiry) -> dict:
