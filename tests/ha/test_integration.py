@@ -446,7 +446,8 @@ async def test_fetch_summary_hides_personal_data(hass, aioclient_mock):
 
 async def test_existing_lexware_customer_is_used_instead_of_a_new_one(hass, hass_client_no_auth, aioclient_mock):
     known = {"id": "c-known", "roles": {"customer": {}}, "person": {"lastName": "Muster"},
-             "emailAddresses": {"business": ["Erika.Muster@Example.org"]}}
+             "emailAddresses": {"business": ["Erika.Muster@Example.org"]},
+             "addresses": {"billing": [{"street": "Hauptstr. 1", "zip": "31860", "city": "Emmerthal"}]}}
     aioclient_mock.post(f"{API}/invoices?finalize=true", json={"id": "inv-1"})
     aioclient_mock.get(f"{API}/invoices/inv-1", json={"voucherNumber": "RE0001"})
     aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
