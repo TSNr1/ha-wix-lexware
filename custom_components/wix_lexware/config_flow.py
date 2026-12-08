@@ -175,7 +175,18 @@ def _clean(step: str, user_input: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+_LINKS = {
+    "lexware_url": "https://app.lexware.de/addons/public-api",
+    "wix_url": "https://manage.wix.com/account/api-keys?referralInfo=sidebar",
+}
+
+
 class _Steps:
+    def async_show_form(self, **kwargs: Any) -> Any:
+        """Links gehören als Platzhalter in die Texte (hassfest erlaubt keine URLs in Übersetzungen)."""
+        kwargs["description_placeholders"] = {**_LINKS, **(kwargs.get("description_placeholders") or {})}
+        return super().async_show_form(**kwargs)
+
     """Gemeinsame Prüfungen der Seiten für Einrichtung und Einstellungen."""
 
     hass: HomeAssistant
