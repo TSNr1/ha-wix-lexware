@@ -976,3 +976,51 @@ async def test_mail_uses_the_saved_pdf_when_lexware_cannot_deliver(hass, aioclie
     with patch("custom_components.wix_lexware.manager.smtplib.SMTP", _attachments_of(attachments)):
         await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
     assert attachments == [PDF]
+
+
+async def test_auto_mail_switch_toggles_between_approval_and_automatic(hass, aioclient_mock, hass_storage):
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE, "data": {"orders": {}, "test_mode": False}}
+    _lexware(aioclient_mock)
+    entry = _entry("auto", mail_mode="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    switch = _entity_id(hass, entry, "auto_mail", "switch")
+    manager = entry.runtime_data
+    assert hass.states.get(switch).state == "off" and manager.mailer.mode == "approve"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    assert hass.states.get(switch).state == "on" and manager.mailer.mode == "auto"
+    assert hass_storage[STORAGE]["data"]["mail_auto"] is True
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": switch}, blocking=True)
+    assert hass.states.get(switch).state == "off" and manager.mailer.mode == "approve"
+
+
+async def test_auto_mail_switch_survives_a_restart_but_not_a_changed_setting(hass, aioclient_mock, hass_storage):
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE, "data": {
+        "orders": {}, "test_mode": False, "mail_auto": True, "mail_auto_base": "approve"}}
+    _lexware(aioclient_mock)
+    entry = _entry("auto", mail_mode="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.runtime_data.mail_mode == "auto"  # Schalter gilt nach dem Neustart weiter
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "mail_mode": "off"})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.runtime_data.mail_mode == "off"  # geänderte Einstellung gewinnt
+    switch = _entity_id(hass, entry, "auto_mail", "switch")
+    from homeassistant.exceptions import HomeAssistantError
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+
+
+async def test_waiting_mails_sensor_counts_mails_waiting_for_approval(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["mail_state"] = "waiting"
+    entry = _entry("auto", mail_mode="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    state = _state(hass, entry, "waiting_mails")
+    assert state.state == "1" and state.attributes["orders"] == ["events:A-1"]
+    assert _state(hass, entry, "pending_orders").state == "0"

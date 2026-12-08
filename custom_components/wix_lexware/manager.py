@@ -35,7 +35,7 @@ from .const import (
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
 from .core.contacts import primary_email
-from .core.mail import COMPANY_FIELDS, DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, Details, MailSettings, Mailer
+from .core.mail import COMPANY_FIELDS, DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MAIL_AUTO, MAIL_OFF, Details, MailSettings, Mailer
 from .core.paid import PAID_APPROVE, PAID_OFF, PaymentSync
 from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
@@ -58,6 +58,8 @@ class WixLexwareManager:
         self.payments: PaymentSync | None = None
         self.mailer: Mailer | None = None
         self._lexware: LexwareClient | None = None
+        self.mail_auto: bool | None = None         # Schalter: Rechnungsmails automatisch verschicken (None: gilt die Einstellung)
+        self._mail_auto_base = ""                  # Einstellung, bei der der Schalter gesetzt wurde
         self.auto_fetch = False                    # Schalter: Bestellungen automatisch abholen (sonst nur auf Knopfdruck)
         self.last_fetch: dict[str, str] = {}       # je Quelle (events, shop): Tag des letzten erfolgreichen Abrufs
         self.last_fetch_at: datetime | None = None  # Zeitpunkt des letzten erfolgreichen Abrufs
@@ -85,8 +87,17 @@ class WixLexwareManager:
         return f"{self.webhook_id}_lexware"
 
     @property
-    def mail_mode(self) -> str:
+    def configured_mail_mode(self) -> str:
         return str(self._config.get(CONF_MAIL_MODE, MAIL_APPROVE))
+
+    @property
+    def mail_mode(self) -> str:
+        """Der Schalter *Rechnungsmails automatisch verschicken* wählt zwischen Bestätigung und Automatik. Er gilt, solange
+        die Einstellung dieselbe ist wie beim Umlegen und nicht auf *keine Mail* steht."""
+        base = self.configured_mail_mode
+        if base == MAIL_OFF or self.mail_auto is None or self._mail_auto_base != base:
+            return base
+        return MAIL_AUTO if self.mail_auto else MAIL_APPROVE
 
     @property
     def paid_sync_mode(self) -> str:
@@ -97,6 +108,9 @@ class WixLexwareManager:
         stored = await self._store.async_load()
         self.ledger = Ledger(stored)
         self.auto_fetch = bool((stored or {}).get("auto_fetch", False))
+        raw_auto = (stored or {}).get("mail_auto")
+        self.mail_auto = None if raw_auto is None else bool(raw_auto)
+        self._mail_auto_base = str((stored or {}).get("mail_auto_base") or "")
         self.last_fetch = dict((stored or {}).get("last_fetch") or {})
         raw_at = (stored or {}).get("last_fetch_at")
         self.last_fetch_at = datetime.fromisoformat(raw_at) if raw_at else None
@@ -256,6 +270,7 @@ class WixLexwareManager:
     async def _persist(self) -> None:
         await self._store.async_save({
             **self.ledger.dump(), "test_mode": self.test_mode, "auto_fetch": self.auto_fetch,
+            "mail_auto": self.mail_auto, "mail_auto_base": self._mail_auto_base,
             "last_fetch": self.last_fetch,
             "start_date_applied": self.processor.start_date.isoformat() if self.processor and self.processor.start_date else None,
             "last_fetch_at": self.last_fetch_at.isoformat() if self.last_fetch_at else None})
@@ -477,6 +492,15 @@ class WixLexwareManager:
             self.last_fetch_at = datetime.now(timezone.utc)
             await self._persist()
         return report
+
+    async def async_set_mail_auto(self, on: bool) -> None:
+        """Rechnungsmails automatisch verschicken (an) oder erst bestätigen (aus). Mails, die schon warten, bleiben liegen."""
+        if self.configured_mail_mode == MAIL_OFF:
+            raise HomeAssistantError("Der Mailversand ist in den Einstellungen ausgeschaltet (Rechnungsmail: keine Mail)")
+        self.mail_auto, self._mail_auto_base = on, self.configured_mail_mode
+        if self.mailer is not None:
+            self.mailer.mode = self.mail_mode
+        await self._persist()
 
     async def async_set_auto_fetch(self, on: bool) -> None:
         if on and self.wix is None:

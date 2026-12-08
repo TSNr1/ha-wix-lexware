@@ -1,4 +1,4 @@
-"""Sensoren: wartende Bestellungen, Fehler und letzte Rechnung."""
+"""Sensoren: wartende Bestellungen, wartende Mails, Fehler und letzte Rechnung."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -13,7 +13,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, SIGNAL_UPDATE
-from .core.ledger import ERROR, PENDING
+from .core.ledger import ERROR, MAIL_WAITING, PENDING
 from .core.overview import overview
 from .manager import WixLexwareManager
 
@@ -24,11 +24,19 @@ class WixLexwareSensorDescription(SensorEntityDescription):
     attrs: Callable[[WixLexwareManager], dict] | None = None
 
 
+def _waiting_mails(manager: WixLexwareManager) -> list:
+    return [e for e in manager.ledger.entries.values() if e.mail_state == MAIL_WAITING]
+
+
 SENSORS = (
     WixLexwareSensorDescription(
         key="pending_orders", translation_key="pending_orders", state_class=SensorStateClass.MEASUREMENT,
         value=lambda m: len(m.ledger.in_state(PENDING)),
         attrs=lambda m: {"orders": [e.key for e in m.ledger.in_state(PENDING)]}),
+    WixLexwareSensorDescription(
+        key="waiting_mails", translation_key="waiting_mails", state_class=SensorStateClass.MEASUREMENT,
+        value=lambda m: len(_waiting_mails(m)),
+        attrs=lambda m: {"orders": [e.key for e in _waiting_mails(m)]}),
     WixLexwareSensorDescription(
         key="error_orders", translation_key="error_orders", state_class=SensorStateClass.MEASUREMENT,
         value=lambda m: len(m.ledger.in_state(ERROR)),
