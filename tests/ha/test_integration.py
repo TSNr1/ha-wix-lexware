@@ -1179,3 +1179,33 @@ async def test_dashboard_strategy_is_served_and_registered(hass, hass_client_no_
     assert "custom:wix-lexware" in await response.text()
     from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
     assert any(url.startswith("/wix_lexware/wix-lexware-strategy.js?v=") for url in hass.data[DATA_EXTRA_MODULE_URL].urls)
+
+
+async def _notified(hass, **extra):
+    from homeassistant.core import callback
+    calls = []
+
+    @callback
+    def record(call):
+        calls.append(dict(call.data))
+
+    hass.services.async_register("notify", "mobil", record)
+    entry = _entry("auto", notify_service="mobil", **extra)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await entry.runtime_data._notify("Titel", "Text")
+    return calls
+
+
+async def test_phone_notification_opens_the_dashboard(hass):
+    calls = await _notified(hass, dashboard_url="dashboard-wix/uebersicht")
+    assert calls == [{"title": "Titel", "message": "Text", "data": {"url": "/dashboard-wix/uebersicht", "clickAction": "/dashboard-wix/uebersicht"}}]
+
+
+async def test_phone_notification_accepts_a_full_address_and_works_without_one(hass):
+    full = await _notified(hass, dashboard_url="https://ha.example.de/dashboard-wix/uebersicht")
+    assert full[0]["data"]["url"] == "/dashboard-wix/uebersicht"
+
+
+async def test_phone_notification_without_dashboard_is_unchanged(hass):
+    assert await _notified(hass) == [{"title": "Titel", "message": "Text"}]

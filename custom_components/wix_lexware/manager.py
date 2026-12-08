@@ -25,7 +25,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
 from .const import (
-    CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
+    CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_DASHBOARD_URL, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
     CONF_PDF_KEEP_DAYS, CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     CONF_CLOSING_TEXT, CONF_PAID_SYNC, LEXWARE_PAYMENT_EVENT,
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST,
@@ -45,6 +45,16 @@ from .lexware_client import LexwareClient, LexwareError
 from .wix_client import APP_STORES, WixAuthError, WixClient, WixError
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _dashboard_link(value: object) -> str:
+    """Macht aus der Eingabe einen Pfad für die Companion-App, zum Beispiel `/dashboard-wix/uebersicht`."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if "://" in text:
+        text = "/" + text.split("://", 1)[1].partition("/")[2]
+    return text if text.startswith("/") else "/" + text
 
 
 class WixLexwareManager:
@@ -475,8 +485,11 @@ class WixLexwareManager:
         service = self._config.get(CONF_NOTIFY)
         if service:
             try:
-                await self.hass.services.async_call(
-                    "notify", service, {"title": title, "message": message}, blocking=True)
+                payload: dict = {"title": title, "message": message}
+                link = _dashboard_link(self._config.get(CONF_DASHBOARD_URL))
+                if link:  # Companion-App: Antippen öffnet das Dashboard (iOS: url, Android: clickAction)
+                    payload["data"] = {"url": link, "clickAction": link}
+                await self.hass.services.async_call("notify", service, payload, blocking=True)
             except Exception:  # noqa: BLE001 - eine kaputte Benachrichtigung darf die Rechnung nicht aufhalten
                 _LOGGER.warning("Benachrichtigung über notify.%s fehlgeschlagen", service)
 
