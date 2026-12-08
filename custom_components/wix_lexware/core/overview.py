@@ -1,6 +1,8 @@
 """Übersicht aller Bestellungen mit ihrem Stand, für Anzeige in Home Assistant."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from .ledger import (
     DELETED, DRAFT, ERROR, INVOICED, MAIL_FAILED, MAIL_SENT, MAIL_WAITING, PAID_DONE, PAID_FAILED, PAID_WAITING, PENDING, REJECTED,
     SKIPPED, Entry,
@@ -25,13 +27,21 @@ def _paid(entry: Entry) -> str:
     return ""
 
 
+def _received(stamp: str) -> str:
+    """Eingang als TT.MM.JJJJ HH:MM; was sich nicht lesen lässt, bleibt unverändert."""
+    try:
+        return datetime.fromisoformat(stamp).strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return stamp[:16].replace("T", " ")
+
+
 def _row(entry: Entry) -> dict:
     customer = entry.order.get("customer") or {}
     source = entry.key.split(":", 1)[0]
     row = {
         "key": entry.key,
         "quelle": SOURCES.get(source, source),
-        "eingang": entry.received_at[:16].replace("T", " "),
+        "eingang": _received(entry.received_at),
         "kunde": customer.get("company") or customer.get("name") or "",
         "status": STATE_LABELS.get(entry.state, entry.state),
         "rechnung": entry.invoice_number,

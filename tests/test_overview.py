@@ -19,7 +19,7 @@ class Overview(unittest.TestCase):
         self.assertEqual([r["key"] for r in rows], ["shop:10001", "events:A-1"])
         self.assertEqual(rows[0]["kunde"], "Imjo GmbH")
         self.assertEqual(rows[0]["quelle"], "Shop")
-        self.assertEqual(rows[0]["eingang"], "2026-12-05 09:30")
+        self.assertEqual(rows[0]["eingang"], "05.12.2026 09:30")
         self.assertEqual((rows[1]["status"], rows[1]["rechnung"], rows[1]["bezahlt"], rows[1]["mail"]),
                          ("Rechnung fertig", "RE1", "Rechnung bezahlt", "Verschickt"))
 
