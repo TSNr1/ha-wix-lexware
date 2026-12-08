@@ -73,7 +73,16 @@ Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb 
 
 ## Bestellübersicht
 
-Der Sensor *Bestellübersicht* kennt alle Bestellungen und ihren Stand. Als Tabelle auf einem Dashboard: neue Karte vom Typ *Markdown*, im Code-Editor einfügen und die Entität (`sensor.…`) durch deine ersetzen. Du findest sie unter Einstellungen → Geräte & Dienste → Wix → Lexware.
+**Fertiges Dashboard:** Die Integration bringt ein eigenes Dashboard mit. Lege unter *Einstellungen → Dashboards* ein neues Dashboard an, öffne es, wähle *Bearbeiten → Rohkonfigurationseditor* und trage ein:
+
+```yaml
+strategy:
+  type: custom:wix-lexware
+```
+
+Es zeigt Status, Aktionen (auch einzelne Mails und Zahlungen), die Tabellen *Zu prüfen* und *Alle Bestellungen* und eine Kurzbeschreibung. Es baut sich bei jedem Öffnen aus den Entitäten der Integration auf und braucht keine Pflege. Die Datei dazu lädt die Integration selbst.
+
+Wer lieber eine einzelne Karte baut: Der Sensor *Bestellübersicht* kennt alle Bestellungen und ihren Stand. Als Tabelle auf einem Dashboard: neue Karte vom Typ *Markdown*, im Code-Editor einfügen und die Entität (`sensor.…`) durch deine ersetzen. Du findest sie unter Einstellungen → Geräte & Dienste → Wix → Lexware.
 
 ```yaml
 type: markdown

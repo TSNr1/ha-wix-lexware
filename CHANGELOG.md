@@ -2,6 +2,21 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.14.0] - 2026-12-08
+
+Die Integration bringt jetzt ihr eigenes Dashboard mit. Du musst keine Karten mehr von Hand bauen und pflegen.
+
+### Neu
+- **Dashboard-Strategie *Wix → Lexware*:** Die Integration stellt selbst eine Strategie bereit und lädt sie von allein in Home Assistant, ohne dass du eine Ressource einträgst. Ein neues Dashboard legst du so an: *Einstellungen → Dashboards → Dashboard hinzufügen*, dann im neuen Dashboard *Bearbeiten → Rohkonfigurationseditor* und die zwei Zeilen `strategy:` und darunter eingerückt `type: custom:wix-lexware` eintragen. Das Dashboard baut sich bei jedem Öffnen aus den Entitäten der Integration neu auf. Neue Knöpfe und Kacheln späterer Versionen erscheinen darin ohne Handarbeit.
+- **Seite *Übersicht*:** Status mit Kacheln und Schaltern, alle Aktionen, *Einzelne Mail* und *Einzelne Zahlung* mit Auswahl und Knöpfen, die Tabelle *Zu prüfen* und die Tabelle *Alle Bestellungen*. Die Tabelle *Zu prüfen* enthält jetzt auch Zahlungen, die auf die Meldung an Wix warten.
+- **Seite *Was die Integration kann*:** die Kurzbeschreibung der Funktionen, wie bisher als Text.
+- **Handy-Meldung öffnet das Dashboard:** Neue Einstellung *Dashboard-Adresse für die Handy-Meldung*, zum Beispiel `/dashboard-wix/uebersicht`. Ist sie eingetragen, öffnet das Antippen einer Meldung der Integration in der Companion-App diese Dashboard-Seite. Eine volle Adresse mit `https://…` wird auf den Pfad gekürzt. Ohne Eintrag bleibt alles wie bisher. Die Meldung in Home Assistant selbst bekommt keinen Link.
+- **Sensor *Zahlungen zur Bestätigung*:** zählt die Rechnungen, die in Lexware bezahlt sind und deren Zahlung noch nicht an Wix gemeldet ist.
+
+### Hinweise
+- Die Einträge werden über die Entitäten der Integration gefunden, nicht über feste Namen. Umbenannte Entitäten stören also nicht.
+- Dein bisheriges Dashboard läuft unverändert weiter. Du kannst es durch die Strategie ersetzen, indem du seine Konfiguration im Rohkonfigurationseditor durch die zwei Zeilen oben ersetzt.
+
 ## [0.13.7] - 2026-12-08
 
 Zahlungen lassen sich wie Mails einzeln oder alle auf einmal an Wix melden, und die Spalte *Bezahlt* zeigt mehr.

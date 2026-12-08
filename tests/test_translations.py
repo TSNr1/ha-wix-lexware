@@ -25,7 +25,7 @@ class Translations(unittest.TestCase):
         services = {line.split(":")[0] for line in (ROOT / "services.yaml").read_text().splitlines()
                     if line and not line.startswith(" ")}
         self.assertEqual(services, set(de["services"]))
-        self.assertEqual(set(de["entity"]["sensor"]), {"pending_orders", "waiting_mails", "error_orders", "last_invoice", "last_fetch", "orders_overview"})
+        self.assertEqual(set(de["entity"]["sensor"]), {"pending_orders", "waiting_mails", "waiting_payments", "error_orders", "last_invoice", "last_fetch", "orders_overview"})
 
     def test_webhook_texts_carry_both_placeholders(self):
         for lang in ("de", "en"):
