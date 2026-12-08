@@ -862,3 +862,18 @@ async def test_invoice_mail_uses_the_address_of_the_lexware_customer(hass, aiocl
         await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
     assert recipients == [("rechnung@kunde.example", ["rechnung@kunde.example"])]
     assert _stored_entry(hass_storage)["mail_to"] == "rechnung@kunde.example"
+
+
+async def test_show_lexware_invoice_returns_invoice_and_contact(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    stored = hass_storage[STORAGE]["data"]["orders"]["events:A-1"]
+    stored["contact_id"] = "c-1"
+    aioclient_mock.get(f"{API}/invoices/inv-1", json={"id": "inv-1", "voucherNumber": "RE0001"})
+    aioclient_mock.get(f"{API}/contacts/c-1", json={"id": "c-1"})
+    entry = _entry("auto")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    result = await hass.services.async_call(DOMAIN, "show_lexware_invoice", {"order": "events:A-1"}, blocking=True, return_response=True)
+    assert result == {"invoice": {"id": "inv-1", "voucherNumber": "RE0001"}, "contact": {"id": "c-1"}}
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "show_lexware_invoice", {"order": "events:gibt-es-nicht"}, blocking=True, return_response=True)

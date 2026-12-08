@@ -164,6 +164,7 @@ Auf jeder Rechnung steht als Schlusstext ein Hinweis passend zum Bereich. Vorgab
 | `wix_lexware.approve_order` | gibt eine wartende Bestellung frei, die Rechnung entsteht |
 | `wix_lexware.reject_order` | lehnt eine wartende Bestellung ab, es entsteht nichts |
 | `wix_lexware.send_invoice_mail` | schickt die fertige Rechnung als PDF per Mail an den Kunden (Bestätigung, Wiederholung nach Fehler, erneuter Versand) |
+| `wix_lexware.show_lexware_invoice` | zeigt als Antwort, was Lexware zur Rechnung und zum Kunden der Bestellung liefert (nur lesend, zur Fehlersuche) |
 | `wix_lexware.retry_order` | macht bei einer fehlgeschlagenen Bestellung dort weiter, wo es gehakt hat; eine schon angelegte Rechnung wird nicht doppelt erstellt |
 
 Alle drei erwarten den Bestellschlüssel (`order`), zum Beispiel `shop:10001`. Die Schlüssel stehen in den Attributen der Sensoren *Bestellungen zur Freigabe* und *Fehlgeschlagene Bestellungen*. Dazu gibt es den Sensor *Letzte Rechnung* mit der Rechnungsnummer.

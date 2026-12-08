@@ -303,6 +303,16 @@
           "description": "Key of the order, for example events:3181-D3B5-K51."
         }
       }
+    },
+    "show_lexware_invoice": {
+      "name": "Show Lexware invoice",
+      "description": "Shows what Lexware returns for the invoice and customer of an order. Read only, for checking and troubleshooting.",
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "Key of the order, for example events:3181-D3B5-K51."
+        }
+      }
     }
   }
 }
