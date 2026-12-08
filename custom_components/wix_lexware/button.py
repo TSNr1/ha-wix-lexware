@@ -16,7 +16,9 @@ BUTTONS = (("fetch_events", "events", "Tickets"), ("fetch_shop", "shop", "Shop")
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     manager: WixLexwareManager = entry.runtime_data
-    async_add_entities([*(FetchButton(manager, entry, *button) for button in BUTTONS), SyncPaymentsButton(manager, entry), SendMailsButton(manager, entry)])
+    async_add_entities([*(FetchButton(manager, entry, *button) for button in BUTTONS), SyncPaymentsButton(manager, entry), SendMailsButton(manager, entry),
+                        SelectedMailButton(manager, entry, "mark_selected_mail", "mark", "als verschickt markiert"),
+                        SelectedMailButton(manager, entry, "send_selected_mail", "send", "verschickt")])
 
 
 class FetchButton(ButtonEntity):
@@ -82,3 +84,22 @@ class SendMailsButton(ButtonEntity):
                 text += f", {len(result['skipped'])} übersprungen (zum Beispiel ohne Adresse)"
         persistent_notification.async_create(
             self.hass, text, title="Rechnungsmails verschicken", notification_id=f"{DOMAIN}_send_mails")
+
+
+class SelectedMailButton(ButtonEntity):
+    """Wirkt auf die Rechnung, die in der Auswahl *Wartende Mail* gewählt ist: als verschickt markieren oder jetzt verschicken."""
+    _attr_has_entity_name = True
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry, key: str, action: str, done: str) -> None:
+        self._manager = manager
+        self._action = action
+        self._done = done
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    async def async_press(self) -> None:
+        label = await self._manager.async_selected_mail(self._action)
+        persistent_notification.async_create(
+            self.hass, f"{label}: {self._done}.", title="Rechnungsmail", notification_id=f"{DOMAIN}_selected_mail")

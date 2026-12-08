@@ -2,6 +2,16 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.13.5] - 2026-12-08
+
+Einzelne Rechnungsmails lassen sich jetzt gezielt behandeln: als schon verschickt markieren oder nur diese eine verschicken.
+
+### Neu
+- **Auswahl *Wartende Mail*** (Gerät *Wix → Lexware*): Sie listet jede Rechnung, deren Mail wartet oder gescheitert ist, zum Beispiel „Nico Maaßen, RE2026000113“.
+- **Knopf *Gewählte Mail als verschickt markieren*:** Für Rechnungen, die du schon selbst aus Lexware an den Kunden geschickt hast. Es geht nichts raus, der Mailstatus springt auf *Verschickt* (Empfänger: „von Hand verschickt“), und die Rechnung fällt aus der Kachel *Mails zur Bestätigung* heraus.
+- **Knopf *Gewählte Mail jetzt verschicken*:** Verschickt nur die gewählte Mail. Der bisherige Knopf *Rechnungsmails verschicken* schickt weiter alle wartenden auf einmal.
+- **Dienst `wix_lexware.mark_mail_sent`** mit der Bestellung (`order`) für dasselbe ohne Auswahl, etwa aus einer Automation.
+
 ## [0.13.4] - 2026-12-08
 
 Die Integration merkt jetzt, was in Lexware aus einem Entwurf geworden ist.

@@ -96,6 +96,14 @@ send_invoice_mail:
       selector:
         text:
 
+mark_mail_sent:
+  fields:
+    order:
+      required: true
+      example: "events:3181-D3B5-K51"
+      selector:
+        text:
+
 show_lexware_invoice:
   fields:
     order:

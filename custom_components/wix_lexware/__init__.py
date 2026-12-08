@@ -16,13 +16,14 @@ from .lexware_client import LexwareError
 from .manager import WixLexwareManager
 from .wix_client import WixError
 
-PLATFORMS = ["button", "sensor", "switch"]
+PLATFORMS = ["button", "select", "sensor", "switch"]
 SERVICE_APPROVE = "approve_order"
 SERVICE_REJECT = "reject_order"
 SERVICE_RETRY = "retry_order"
 SERVICE_CONFIRM_PAYMENT = "confirm_payment"
 SERVICE_SYNC_PAYMENTS = "sync_payments"
 SERVICE_SEND_MAIL = "send_invoice_mail"
+SERVICE_MARK_MAIL = "mark_mail_sent"
 SERVICE_SHOW_INVOICE = "show_lexware_invoice"
 SERVICE_SCHEMA = vol.Schema({vol.Required("order"): cv.string})
 SERVICE_FETCH_WIX = "fetch_wix_orders"
@@ -59,7 +60,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: WixLexwareConfigEntry) 
         return False
     entry.runtime_data.async_unload()
     for service in (SERVICE_APPROVE, SERVICE_REJECT, SERVICE_RETRY, SERVICE_FETCH_WIX, SERVICE_IMPORT_WIX,
-                    SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS, SERVICE_SEND_MAIL, SERVICE_SHOW_INVOICE):
+                    SERVICE_CONFIRM_PAYMENT, SERVICE_SYNC_PAYMENTS, SERVICE_SEND_MAIL, SERVICE_MARK_MAIL, SERVICE_SHOW_INVOICE):
         hass.services.async_remove(DOMAIN, service)
     return True
 
@@ -141,6 +142,13 @@ def _register_services(hass: HomeAssistant) -> None:
         except (KeyError, ValueError) as err:
             raise ServiceValidationError(str(err).strip("'\"")) from err
 
+    async def mark_mail_sent(call: ServiceCall) -> None:
+        """Merkt sich, dass die Rechnung von Hand verschickt wurde. Es geht keine Mail raus."""
+        try:
+            await manager().async_mark_mail_sent(call.data["order"])
+        except (KeyError, ValueError) as err:
+            raise ServiceValidationError(str(err).strip("'\"")) from err
+
     async def show_lexware_invoice(call: ServiceCall) -> dict:
         """Zeigt, was Lexware zur Rechnung einer Bestellung liefert (Rechnung und Kunde), zum Prüfen und Fehlersuchen."""
         try:
@@ -155,6 +163,7 @@ def _register_services(hass: HomeAssistant) -> None:
         return {"orders": handled}
 
     hass.services.async_register(DOMAIN, SERVICE_SEND_MAIL, send_invoice_mail, schema=SERVICE_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_MARK_MAIL, mark_mail_sent, schema=SERVICE_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_SHOW_INVOICE, show_lexware_invoice, schema=SERVICE_SCHEMA, supports_response=SupportsResponse.ONLY)
     hass.services.async_register(DOMAIN, SERVICE_CONFIRM_PAYMENT, confirm_payment, schema=SERVICE_SCHEMA)

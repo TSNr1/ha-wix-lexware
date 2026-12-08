@@ -1024,3 +1024,57 @@ async def test_waiting_mails_sensor_counts_mails_waiting_for_approval(hass, aioc
     state = _state(hass, entry, "waiting_mails")
     assert state.state == "1" and state.attributes["orders"] == ["events:A-1"]
     assert _state(hass, entry, "pending_orders").state == "0"
+
+
+async def test_selection_marks_or_sends_a_single_waiting_mail(hass, aioclient_mock, hass_storage, tmp_path):
+    from homeassistant.exceptions import HomeAssistantError
+
+    _invoice_with_pdf(hass_storage, tmp_path)
+    hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["mail_state"] = "waiting"
+    entry = _mail_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    select = _entity_id(hass, entry, "waiting_mail", "select")
+    mark = _entity_id(hass, entry, "mark_selected_mail", "button")
+    send = _entity_id(hass, entry, "send_selected_mail", "button")
+    option = "Max Muster, RE0001"
+    assert hass.states.get(select).attributes["options"] == [option]
+
+    with pytest.raises(HomeAssistantError):  # nichts gewählt
+        await hass.services.async_call("button", "press", {"entity_id": mark}, blocking=True)
+
+    await hass.services.async_call("select", "select_option", {"entity_id": select, "option": option}, blocking=True)
+    attachments = []
+    with patch("custom_components.wix_lexware.manager.smtplib.SMTP", _attachments_of(attachments)):
+        await hass.services.async_call("button", "press", {"entity_id": mark}, blocking=True)
+    assert attachments == []  # markiert, nichts verschickt
+    stored = _stored_entry(hass_storage)
+    assert (stored["mail_state"], stored["mail_to"]) == ("sent", "von Hand verschickt")
+    assert hass.states.get(select).attributes["options"] == []
+
+
+async def test_selection_can_send_just_the_chosen_mail(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["mail_state"] = "waiting"
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
+    entry = _mail_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    select = _entity_id(hass, entry, "waiting_mail", "select")
+    send = _entity_id(hass, entry, "send_selected_mail", "button")
+    await hass.services.async_call("select", "select_option", {"entity_id": select, "option": "Max Muster, RE0001"}, blocking=True)
+    attachments = []
+    with patch("custom_components.wix_lexware.manager.smtplib.SMTP", _attachments_of(attachments)):
+        await hass.services.async_call("button", "press", {"entity_id": send}, blocking=True)
+    assert attachments == [PDF]
+    assert _stored_entry(hass_storage)["mail_state"] == "sent"
+
+
+async def test_mark_mail_sent_service(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["mail_state"] = "waiting"
+    entry = _mail_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.services.async_call(DOMAIN, "mark_mail_sent", {"order": "events:A-1"}, blocking=True)
+    assert _stored_entry(hass_storage)["mail_state"] == "sent"
