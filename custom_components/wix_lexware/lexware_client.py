@@ -87,11 +87,36 @@ class LexwareClient:
         if not content:
             return None
         found = content[0]
-        price = found.get("price") or {}
-        amount = price.get("grossPrice") if price.get("grossPrice") is not None else price.get("netPrice")
-        return ArticleRef(
-            id=str(found["id"]), type=str(found.get("type") or "").upper(), title=str(found.get("title") or "").strip(),
-            description=str(found.get("description") or "").strip(), price=float(amount) if amount is not None else None)
+        return _article_ref(found)
+
+    async def list_articles(self) -> list[ArticleRef]:
+        """Alle Artikel in Lexware (für die Auswahl in den Einstellungen), nach Titel sortiert."""
+        found: list[dict] = []
+        for page in range(20):
+            data = await self._json("GET", "/articles", params=[("page", str(page)), ("size", "250")])
+            found.extend(a for a in data.get("content", []) if isinstance(a, dict) and a.get("id"))
+            if page + 1 >= int(data.get("totalPages") or 1):
+                break
+        refs = [_article_ref(a) for a in found]
+        return sorted(refs, key=lambda r: r.title.casefold())
+
+    async def get_article(self, article_id: str) -> ArticleRef:
+        return _article_ref(await self._json("GET", f"/articles/{article_id}"))
+
+    async def create_quotation(self, payload: dict, finalize: bool) -> dict:
+        """Angebot anlegen. Ohne finalize entsteht ein Entwurf."""
+        params = {"finalize": "true"} if finalize else None
+        return await self._json("POST", "/quotations", json=payload, params=params)
+
+    async def get_quotation(self, quotation_id: str) -> dict:
+        return await self._json("GET", f"/quotations/{quotation_id}")
+
+    async def get_quotation_pdf(self, quotation_id: str) -> bytes:
+        """PDF eines fertigen Angebots. Bei Angeboten muss das Dokument erst erzeugt werden (document-file)."""
+        data = await self._request("GET", f"/quotations/{quotation_id}/file", accept="application/pdf")
+        if not data.startswith(b"%PDF"):
+            raise LexwareError("Lexware hat kein PDF geliefert")
+        return data
 
     async def update_article_price(self, article_id: str, amount: float, vatfree: bool) -> None:
         """Setzt den Verkaufspreis eines Artikels. Lexware verlangt dafür den ganzen Artikel samt Versionsstand."""
@@ -176,3 +201,15 @@ class LexwareClient:
                 raise LexwareError(f"Lexware meldet Fehler {status}: {body[:300].decode('utf-8', 'replace')}", status)
             return body
         raise LexwareError("Lexware ist überlastet (zu viele Anfragen)", 429)
+
+
+def _article_ref(found: dict) -> ArticleRef:
+    price = found.get("price") or {}
+    amount = price.get("grossPrice") if price.get("grossPrice") is not None else price.get("netPrice")
+    net = price.get("netPrice")
+    rate = price.get("taxRate")
+    return ArticleRef(
+        id=str(found["id"]), type=str(found.get("type") or "").upper(), title=str(found.get("title") or "").strip(),
+        description=str(found.get("description") or "").strip(), price=float(amount) if amount is not None else None,
+        net=float(net) if net is not None else None, tax_rate=float(rate) if rate is not None else None,
+        unit=str(found.get("unitName") or "").strip())

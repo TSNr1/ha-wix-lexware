@@ -17,7 +17,7 @@ from .manager import WixLexwareManager
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     async_add_entities([TestModeSwitch(entry.runtime_data, entry), AutoFetchSwitch(entry.runtime_data, entry),
-                        AutoMailSwitch(entry.runtime_data, entry)])
+                        AutoMailSwitch(entry.runtime_data, entry), QuoteTestModeSwitch(entry.runtime_data, entry)])
 
 
 class TestModeSwitch(SwitchEntity):
@@ -89,3 +89,23 @@ class AutoMailSwitch(TestModeSwitch):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._manager.async_set_mail_auto(False)
+
+
+class QuoteTestModeSwitch(TestModeSwitch):
+    """Testmodus der Angebote: nur Entwürfe in Lexware und keine Mail an Kunden. Unabhängig vom Testmodus der Rechnungen."""
+    __test__ = False
+    _attr_translation_key = "quote_test_mode"
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        super().__init__(manager, entry)
+        self._attr_unique_id = f"{entry.entry_id}_quote_test_mode"
+
+    @property
+    def is_on(self) -> bool:
+        return self._manager.quote_test_mode
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._manager.async_set_quote_test_mode(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._manager.async_set_quote_test_mode(False)

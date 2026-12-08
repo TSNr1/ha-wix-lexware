@@ -1,0 +1,395 @@
+"""Angebote zu Inhouse-Anfragen: annehmen, rechnen, in Lexware anlegen, per Mail verschicken.
+
+Läuft getrennt vom Ablaufprotokoll der Rechnungen (eigene Liste, eigene Zustände), nutzt aber dieselben Muster:
+Testmodus legt nur Entwürfe an, bei Auffälligkeiten entsteht nur ein Entwurf, Fehler landen im Protokoll.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import asdict, dataclass, field, fields
+from datetime import date, datetime, timezone
+from email.message import EmailMessage
+from email.utils import formatdate
+from typing import Any, Awaitable, Callable, Mapping, Protocol
+
+from .articles import ArticleRef
+from .contacts import emails_of, norm as norm_text, new_contact
+from .inhouse import ARTICLE_ROLES, Calculation, InhouseSettings, Inquiry, build_quotation, calculate, parse_inquiry
+from .mail import fill
+from .models import Customer
+
+_LOGGER = logging.getLogger(__name__)
+
+RECEIVED, PENDING, WORKING = "received", "pending", "working"
+CREATED, DRAFT, ERROR, REJECTED, SKIPPED = "created", "draft", "error", "rejected", "skipped"
+MODE_OFF, MODE_APPROVE, MODE_AUTO = "off", "approve", "auto"
+MODES = (MODE_OFF, MODE_APPROVE, MODE_AUTO)
+MAIL_WAITING, MAIL_SENT, MAIL_FAILED = "waiting", "sent", "failed"
+
+DEFAULT_SUBJECT = "Ihr Angebot {number} für eine Inhouse-Schulung"
+DEFAULT_BODY = ("Guten Tag {name},\n\nvielen Dank für Ihre Anfrage. Im Anhang finden Sie unser Angebot {number} "
+                "für „{topics}“.\n\nUm einen Termin abzustimmen, tragen Sie sich bitte hier ein: {doodle}\n\n"
+                "Das Angebot ist gültig bis {valid_until}. Bei Fragen antworten Sie einfach auf diese Mail.\n\n{signature}")
+STATE_LABELS = {RECEIVED: "Eingegangen", PENDING: "Wartet auf Freigabe", WORKING: "In Arbeit", CREATED: "Angebot fertig",
+                DRAFT: "Entwurf in Lexware", ERROR: "Fehler", REJECTED: "Abgelehnt", SKIPPED: "Übersprungen"}
+MAIL_LABELS = {MAIL_WAITING: "Wartet auf Bestätigung", MAIL_SENT: "Verschickt", MAIL_FAILED: "Fehler"}
+
+
+@dataclass
+class Quote:
+    key: str
+    inquiry: dict = field(default_factory=dict)
+    state: str = RECEIVED
+    received_at: str = ""
+    test: bool = False
+    draft_only: bool = False
+    quotation_id: str = ""
+    contact_id: str = ""
+    number: str = ""
+    pdf_path: str = ""
+    valid_until: str = ""
+    review: str = ""
+    error: str = ""
+    mail_state: str = ""
+    mail_error: str = ""
+    mail_to: str = ""
+    mail_sent_at: str = ""
+
+    def set(self, state: str, error: str = "") -> None:
+        self.state, self.error = state, error
+
+    @property
+    def who(self) -> str:
+        return str(self.inquiry.get("practice") or " ".join(
+            p for p in (self.inquiry.get("first_name"), self.inquiry.get("last_name")) if p) or self.key)
+
+
+class QuoteBook:
+    """Alle Angebote, gespeichert im Speicher der Integration."""
+
+    def __init__(self, stored: Mapping[str, Any] | None = None) -> None:
+        known = {f.name for f in fields(Quote)}
+        self.items: dict[str, Quote] = {}
+        for key, raw in (stored or {}).items():
+            if isinstance(raw, Mapping):
+                self.items[key] = Quote(**{k: v for k, v in raw.items() if k in known})
+
+    def dump(self) -> dict[str, dict]:
+        return {key: asdict(quote) for key, quote in self.items.items()}
+
+    def in_state(self, state: str) -> list[Quote]:
+        return [q for q in self.items.values() if q.state == state]
+
+    def forget_test(self) -> list[str]:
+        gone = [k for k, q in self.items.items() if q.test]
+        for key in gone:
+            del self.items[key]
+        return gone
+
+
+class QuoteClient(Protocol):
+    async def create_quotation(self, payload: dict, finalize: bool) -> dict: ...
+    async def get_quotation(self, quotation_id: str) -> dict: ...
+    async def get_quotation_pdf(self, quotation_id: str) -> bytes: ...
+    async def get_article(self, article_id: str) -> ArticleRef: ...
+    async def find_customers(self, *, email: str = "", name: str = "") -> list[dict]: ...
+    async def get_contact(self, contact_id: str) -> dict: ...
+    async def create_contact(self, payload: dict) -> str: ...
+
+
+@dataclass(frozen=True)
+class QuoteConfig:
+    mode: str = MODE_OFF
+    mail_mode: str = MODE_OFF
+    article_ids: Mapping[str, str] = field(default_factory=dict)  # Rolle -> Lexware-Artikel-ID
+    field_map: Mapping[str, str] = field(default_factory=dict)
+    start_date: date | None = None
+    test_from: date | None = None
+    test_to: date | None = None
+    subject: str = DEFAULT_SUBJECT
+    body: str = DEFAULT_BODY
+    doodle: str = ""
+    sender: str = ""
+    bcc: str = ""
+    company: Mapping[str, str] = field(default_factory=dict)
+
+
+class QuoteProcessor:
+    def __init__(
+        self, book: QuoteBook, client: QuoteClient, config: QuoteConfig, settings: InhouseSettings,
+        distance: Callable[[Inquiry], Awaitable[tuple[float | None, str]]],
+        persist: Callable[[], Awaitable[None]], save_pdf: Callable[[str, bytes], Awaitable[str]],
+        notify: Callable[[str, str], Awaitable[None]],
+        send: Callable[[EmailMessage, list[str]], Awaitable[None]],
+        test_mode: bool = True,
+    ) -> None:
+        self.book, self.client, self.config, self.settings = book, client, config, settings
+        self.test_mode = test_mode
+        self._distance, self._persist, self._save_pdf = distance, persist, save_pdf
+        self._notify, self._send = notify, send
+        self._lock = asyncio.Lock()
+
+    # --- Annehmen ----------------------------------------------------------------------------------------
+
+    async def receive(self, submission: Mapping[str, Any]) -> tuple[Quote | None, bool]:
+        """Nimmt eine Einsendung an. Bekannte werden nicht noch einmal verarbeitet (neu = False)."""
+        inquiry = parse_inquiry(submission, self.config.field_map)
+        key = inquiry.key
+        if key in self.book.items:
+            return self.book.items[key], False
+        quote = Quote(key=key, received_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                      inquiry={**asdict_inquiry(inquiry)}, test=self.test_mode)
+        self.book.items[key] = quote
+        day = _day(inquiry.created, self.settings.timezone)
+        if self.test_mode:
+            if day and ((self.config.test_from and day < self.config.test_from) or (self.config.test_to and day > self.config.test_to)):
+                quote.inquiry = {}
+                quote.set(SKIPPED, f"Anfrage vom {day.isoformat()} liegt außerhalb des Testzeitraums")
+        elif day and self.config.start_date and day < self.config.start_date:
+            quote.inquiry = {}
+            quote.set(SKIPPED, f"Anfrage vom {day.isoformat()} liegt vor dem Startdatum")
+        elif self.config.mode == MODE_APPROVE:
+            quote.set(PENDING)
+            await self._notify("Neue Angebotsanfrage wartet auf Freigabe",
+                               f"{quote.who}: {', '.join(inquiry.topics) or 'kein Thema'}. Freigeben mit wix_lexware.approve_quote.")
+        await self._persist()
+        return quote, True
+
+    # --- Verarbeiten -------------------------------------------------------------------------------------
+
+    async def process(self, key: str) -> Quote:
+        async with self._lock:
+            quote = self._get(key)
+            if quote.state in (CREATED, DRAFT, REJECTED, SKIPPED):
+                return quote
+            quote.set(WORKING)
+            await self._persist()
+            try:
+                inquiry = Inquiry(**{**asdict_inquiry(Inquiry("x", "")), **quote.inquiry,
+                                     "topics": tuple(quote.inquiry.get("topics") or ())})
+                if not quote.quotation_id:
+                    await self._create(quote, inquiry)
+                finalize = not (quote.test or quote.draft_only)
+                if finalize and not quote.number:
+                    data = await self.client.get_quotation(quote.quotation_id)
+                    quote.number = str(data.get("voucherNumber") or "")
+                    quote.valid_until = str(data.get("expirationDate") or "")[:10]
+                    await self._persist()
+                if finalize and not quote.pdf_path:
+                    pdf = await self.client.get_quotation_pdf(quote.quotation_id)
+                    quote.pdf_path = await self._save_pdf(quote.number or quote.quotation_id, pdf)
+                quote.set(CREATED if finalize else DRAFT)
+            except Exception as err:  # noqa: BLE001 - jeder Fehler gehört ins Protokoll
+                _LOGGER.warning("Angebot %s konnte nicht erstellt werden: %s", key, err)
+                quote.set(ERROR, str(err))
+                await self._persist()
+                await self._notify("Angebot fehlgeschlagen", f"{key}: {err}")
+                return quote
+            await self._persist()
+            if quote.state == CREATED:
+                await self._after_created(quote)
+            elif quote.review:
+                await self._notify("Angebotsentwurf bitte prüfen",
+                                   f"{quote.who}: {quote.review}. In Lexware liegt ein Entwurf, den du prüfst und selbst fertigstellst.")
+            return quote
+
+    async def _create(self, quote: Quote, inquiry: Inquiry) -> None:
+        km, problem = await self._distance(inquiry)
+        calc = calculate(inquiry, self.settings, km, problem)
+        articles: dict[str, ArticleRef] = {}
+        for role in ARTICLE_ROLES:
+            article_id = self.config.article_ids.get(role)
+            if not article_id:
+                if role in calc.quantities() or role == "hours":
+                    calc.review.append(f"Für „{role}“ ist kein Lexware-Artikel gewählt")
+                continue
+            try:
+                articles[role] = await self.client.get_article(article_id)
+            except Exception as err:  # noqa: BLE001
+                calc.review.append(f"Artikel „{role}“ fehlt in Lexware ({err})")
+        contact_id = ""
+        if "hours" not in articles:
+            quote.review = "; ".join(dict.fromkeys(calc.review))
+            raise RuntimeError(quote.review or "Der Stundensatz-Artikel fehlt")
+        contact_id, why = await self._contact(inquiry, create=not (quote.test or calc.review))
+        if why:
+            calc.review.append(why)
+        quote.contact_id = contact_id
+        quote.review = "; ".join(dict.fromkeys(calc.review))
+        quote.draft_only = bool(quote.review)
+        payload = build_quotation(inquiry, calc, articles, self.settings, contact_id)
+        created = await self.client.create_quotation(payload, finalize=not (quote.test or quote.draft_only))
+        quote.quotation_id = str(created["id"])
+        await self._persist()
+
+    async def _contact(self, inquiry: Inquiry, *, create: bool) -> tuple[str, str]:
+        """Kunde in Lexware: (Kontakt-ID, Hinweis). Neue Kunden entstehen nur bei unauffälliger Anfrage."""
+        matches = []
+        if "@" in inquiry.email:
+            wanted = norm_text(inquiry.email)
+            for found in await self.client.find_customers(email=inquiry.email):
+                emails = emails_of(found) or emails_of(await self.client.get_contact(str(found["id"])))
+                if wanted in emails:
+                    matches.append(found)
+        if len(matches) == 1:
+            return str(matches[0]["id"]), ""
+        if len(matches) > 1:
+            return "", f"In Lexware gibt es mehrere Kunden zu {inquiry.email}"
+        if not create:
+            return "", ""
+        customer = Customer(name=inquiry.contact_name or inquiry.practice, email=inquiry.email, company=inquiry.practice,
+                            street=inquiry.street, zip=inquiry.zip, city=inquiry.city)
+        return await self.client.create_contact(new_contact(customer)), ""
+
+    # --- Freigabe ----------------------------------------------------------------------------------------
+
+    async def approve(self, key: str) -> Quote:
+        quote = self._get(key)
+        if quote.state != PENDING:
+            raise ValueError(f"Anfrage {key} wartet nicht auf Freigabe (Zustand: {quote.state})")
+        return await self.process(key)
+
+    async def reject(self, key: str) -> Quote:
+        quote = self._get(key)
+        if quote.state != PENDING:
+            raise ValueError(f"Anfrage {key} wartet nicht auf Freigabe (Zustand: {quote.state})")
+        quote.set(REJECTED)
+        await self._persist()
+        return quote
+
+    async def retry(self, key: str) -> Quote:
+        quote = self._get(key)
+        if quote.state != ERROR:
+            raise ValueError(f"Anfrage {key} ist nicht fehlgeschlagen (Zustand: {quote.state})")
+        return await self.process(key)
+
+    # --- Mail --------------------------------------------------------------------------------------------
+
+    async def _after_created(self, quote: Quote) -> None:
+        if self.config.mail_mode not in (MODE_APPROVE, MODE_AUTO) or quote.mail_state or quote.test:
+            return
+        address = str(quote.inquiry.get("email") or "")
+        if "@" not in address:
+            await self._mail_failed(quote, "Es ist keine E-Mail-Adresse des Kunden bekannt")
+        elif self.config.mail_mode == MODE_AUTO:
+            await self.send_mail(quote.key)
+        else:
+            quote.mail_state = MAIL_WAITING
+            await self._persist()
+            await self._notify("Angebot versandbereit",
+                               f"{quote.who}, {quote.number or quote.key}: Das Angebot kann an {address} gehen. "
+                               "Verschicken mit dem Button *Angebotsmails verschicken*.")
+
+    def mail_values(self, quote: Quote) -> dict[str, str]:
+        inq = quote.inquiry
+        until = quote.valid_until
+        try:
+            until = datetime.fromisoformat(until[:10]).strftime("%d.%m.%Y")
+        except ValueError:
+            pass
+        company = {k: str(v or "") for k, v in self.config.company.items()}
+        signature = company.get("signature") or "Mit freundlichen Grüßen\n{company}"
+        values = {
+            "number": quote.number or quote.key, "name": str(inq.get("last_name") or inq.get("practice") or ""),
+            "first_name": str(inq.get("first_name") or ""), "last_name": str(inq.get("last_name") or ""),
+            "practice": str(inq.get("practice") or ""), "topics": ", ".join(inq.get("topics") or ()),
+            "participants": str(inq.get("participants") or ""), "valid_until": until, "doodle": self.config.doodle,
+            "today": datetime.now().strftime("%d.%m.%Y"), **{k: v for k, v in company.items() if k != "signature"}}
+        values["signature"] = fill(signature, **values).strip()
+        return values
+
+    async def send_mail(self, key: str) -> Quote:
+        quote = self._get(key)
+        address = str(quote.inquiry.get("email") or "")
+        if quote.test:
+            raise ValueError("Testanfragen werden nie verschickt")
+        if quote.state != CREATED or not quote.pdf_path:
+            raise ValueError(f"Anfrage {key}: Das Angebot ist noch nicht fertig")
+        if "@" not in address:
+            raise ValueError(f"Anfrage {key}: Es ist keine E-Mail-Adresse bekannt")
+        try:
+            values = self.mail_values(quote)
+            try:
+                pdf = await self.client.get_quotation_pdf(quote.quotation_id)  # frisch, falls von Hand geändert
+            except Exception:  # noqa: BLE001
+                pdf = await self._read(quote.pdf_path)
+            message = EmailMessage()
+            message["From"], message["To"], message["Date"] = self.config.sender, address, formatdate(localtime=True)
+            message["Subject"] = " ".join(fill(self.config.subject, **values).split())
+            message.set_content(fill(self.config.body, **values))
+            message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{quote.number or key}.pdf")
+            await self._send(message, [address, *([self.config.bcc] if self.config.bcc else [])])
+        except Exception as err:  # noqa: BLE001
+            await self._mail_failed(quote, f"{type(err).__name__}: {err}")
+            return quote
+        quote.mail_state, quote.mail_error, quote.mail_to = MAIL_SENT, "", address
+        quote.mail_sent_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        await self._persist()
+        return quote
+
+    async def send_pending(self) -> dict[str, list[str]]:
+        result: dict[str, list[str]] = {"sent": [], "failed": [], "skipped": []}
+        for quote in sorted(self.book.items.values(), key=lambda q: q.received_at):
+            if quote.mail_state not in (MAIL_WAITING, MAIL_FAILED):
+                continue
+            try:
+                done = await self.send_mail(quote.key)
+            except ValueError:
+                result["skipped"].append(quote.key)
+                continue
+            result["sent" if done.mail_state == MAIL_SENT else "failed"].append(quote.key)
+        return result
+
+    async def _mail_failed(self, quote: Quote, error: str) -> None:
+        quote.mail_state, quote.mail_error = MAIL_FAILED, error
+        await self._persist()
+        await self._notify("Angebot nicht per Mail verschickt", f"{quote.who}, {quote.number or quote.key}: {error}")
+
+    async def _read(self, path: str) -> bytes:
+        return await asyncio.get_running_loop().run_in_executor(None, lambda: open(path, "rb").read())
+
+    async def set_test_mode(self, on: bool) -> list[str]:
+        self.test_mode = on
+        forgotten = [] if on else self.book.forget_test()
+        await self._persist()
+        return forgotten
+
+    def _get(self, key: str) -> Quote:
+        quote = self.book.items.get(key)
+        if quote is None:
+            raise KeyError(f"Unbekannte Anfrage: {key}")
+        return quote
+
+
+def asdict_inquiry(inquiry: Inquiry) -> dict:
+    data = asdict(inquiry)
+    data["topics"] = list(inquiry.topics)
+    return data
+
+
+def _day(created: str, timezone_name: str) -> date | None:
+    from zoneinfo import ZoneInfo
+    try:
+        moment = datetime.fromisoformat(created.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(ZoneInfo(timezone_name)).date()
+
+
+def overview_rows(book: QuoteBook, limit: int = 50) -> list[dict]:
+    """Zeilen für die Übersicht (gleiche Schlüssel wie bei den Rechnungen)."""
+    rows = []
+    for quote in sorted(book.items.values(), key=lambda q: q.received_at, reverse=True)[:limit]:
+        row = {"key": quote.key, "quelle": "Angebot", "eingang": quote.received_at[:16].replace("T", " "),
+               "kunde": quote.who, "status": STATE_LABELS.get(quote.state, quote.state), "rechnung": quote.number,
+               "bezahlt": "", "mail": MAIL_LABELS.get(quote.mail_state, "")}
+        if quote.test:
+            row["test"] = True
+        problems = [t for t in (quote.error, quote.mail_error, quote.review if quote.state == DRAFT else "") if t]
+        if problems:
+            row["fehler"] = "; ".join(problems)
+        rows.append(row)
+    return rows

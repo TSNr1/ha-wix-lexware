@@ -278,7 +278,64 @@
           "notify": "Notifications and dashboard",
           "test": "Test mode (period)",
           "cleanup": "Cleanup (PDF copies)",
-          "finish": "Done – save settings"
+          "finish": "Done – save settings",
+          "quotes": "Inhouse quotes (form, articles, texts)",
+          "quote_rules": "Inhouse quotes: rules (days, overnight stays, kilometres)"
+        }
+      },
+      "quotes": {
+        "title": "Inhouse quotes",
+        "description": "Requests from the Wix form become quotes in Lexware. First check with the action “Show Wix form” which field keys and booking services Wix delivers. Both test switches are on at first: only drafts are created and no mails are sent.",
+        "data": {
+          "quote_mode": "Create quote",
+          "quote_mail_mode": "Send quote mail",
+          "quote_start_date": "Start date for quotes",
+          "quote_form_id": "Form",
+          "quote_fields": "Form fields",
+          "quote_topics": "Topics and booking services",
+          "quote_nights": "Overnight stays per topic",
+          "quote_article_hours": "Article hourly rate (UE)",
+          "quote_article_handout": "Article handout",
+          "quote_article_km": "Article kilometres",
+          "quote_article_overnight": "Article allowance per overnight stay",
+          "quote_validity_days": "Quote validity (days)",
+          "quote_doodle_url": "Doodle link for scheduling",
+          "quote_mail_subject": "Quote mail subject",
+          "quote_mail_body": "Quote mail text"
+        },
+        "data_description": {
+          "quote_mode": "Off: no quotes. Approve first: every request waits in Home Assistant. Automatic: the quote is finalized right away. For anything unusual (no distance, unknown topic, no participant count) only a draft is created.",
+          "quote_mail_mode": "Off, confirm first or automatic. Only the finished quote is sent, never a draft and never in test mode.",
+          "quote_start_date": "Requests before this day are skipped.",
+          "quote_form_id": "The request form from Wix Forms.",
+          "quote_fields": "One line per field: role, equals sign, key of the form field. Roles: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics.",
+          "quote_topics": "One line per topic: text in the form, equals sign, name of the booking service in Wix. The UE come from the service duration. Optionally the UE directly as third part.",
+          "quote_nights": "One line per topic: text in the form, equals sign, number of overnight stays. Without a line the number of days applies.",
+          "quote_article_hours": "Price, unit and tax note come from the article. Its tax rate applies to all line items.",
+          "quote_validity_days": "That many days from the quote date.",
+          "quote_doodle_url": "Appears in the mail where the placeholder doodle is.",
+          "quote_mail_body": "Placeholders: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature and the company data."
+        }
+      },
+      "quote_rules": {
+        "title": "Inhouse quotes: rules",
+        "description": "How UE become days and when an overnight stay applies. Distances are one way. 0 means never.",
+        "data": {
+          "quote_ue_per_day": "UE per day",
+          "quote_minutes_per_ue": "Minutes per UE in the service duration",
+          "quote_overnight_single_km": "Single day: overnight stay from (km)",
+          "quote_overnight_multi_km": "Multi-day: overnight stay from (km)",
+          "quote_extra_day_km": "Extra allowance day from (km)",
+          "quote_max_km": "Implausible from (km)",
+          "quote_travel_entry": "Travel time integration",
+          "quote_origin": "Origin (address)"
+        },
+        "data_description": {
+          "quote_ue_per_day": "More UE than this means several days.",
+          "quote_minutes_per_ue": "If Wix delivers the duration in minutes, use 60 when one hour is one UE. The action “Show Wix form” shows what Wix delivers.",
+          "quote_max_km": "A distance above this (or 0 km) turns the quote into a draft.",
+          "quote_travel_entry": "Google Travel Time or Waze Travel Time; the distance is that of the shortest route.",
+          "quote_origin": "For example your business address."
         }
       }
     },
@@ -321,6 +378,13 @@
         "starttls": "STARTTLS (usually port 587)",
         "ssl": "SSL/TLS (usually port 465)"
       }
+    },
+    "quote_mode": {
+      "options": {
+        "off": "Off",
+        "approve": "Approve in Home Assistant first",
+        "auto": "Automatic"
+      }
     }
   },
   "entity": {
@@ -349,13 +413,16 @@
     },
     "switch": {
       "test_mode": {
-        "name": "Test mode"
+        "name": "Test mode invoices"
       },
       "auto_fetch": {
         "name": "Fetch automatically"
       },
       "auto_mail": {
         "name": "Send invoice mails automatically"
+      },
+      "quote_test_mode": {
+        "name": "Test mode quotes"
       }
     },
     "button": {
@@ -382,6 +449,12 @@
       },
       "confirm_all_payments": {
         "name": "Report all payments to Wix"
+      },
+      "fetch_quotes": {
+        "name": "Fetch requests"
+      },
+      "send_quote_mails": {
+        "name": "Send quote mails"
       }
     },
     "select": {
@@ -464,7 +537,7 @@
         },
         "source": {
           "name": "Source",
-          "description": "Which orders: all, tickets only (events) or shop only (shop)."
+          "description": "Which orders: all, tickets only (events), shop only (shop) or requests only (quotes)."
         }
       }
     },
@@ -509,6 +582,50 @@
         "order": {
           "name": "Order",
           "description": "Key of the order, for example events:3181-D3B5-K51."
+        }
+      }
+    },
+    "approve_quote": {
+      "name": "Approve request",
+      "description": "Approves a waiting request. The quote is then created in Lexware.",
+      "fields": {
+        "order": {
+          "name": "Request",
+          "description": "Key of the request, for example inhouse:abc."
+        }
+      }
+    },
+    "reject_quote": {
+      "name": "Reject request",
+      "description": "Rejects a waiting request. No quote is created.",
+      "fields": {
+        "order": {
+          "name": "Request",
+          "description": "Key of the request, for example inhouse:abc."
+        }
+      }
+    },
+    "retry_quote": {
+      "name": "Retry failed request",
+      "description": "Continues a failed request where it stopped.",
+      "fields": {
+        "order": {
+          "name": "Request",
+          "description": "Key of the request, for example inhouse:abc."
+        }
+      }
+    },
+    "send_quote_mails": {
+      "name": "Send quote mails",
+      "description": "Sends all quote mails that wait for confirmation or have failed."
+    },
+    "show_wix_form": {
+      "name": "Show Wix form",
+      "description": "Shows what Wix delivers for forms, booking services and the latest submissions. For setting up quotes; contains submission data.",
+      "fields": {
+        "form": {
+          "name": "Form",
+          "description": "Form id. Empty: the configured one."
         }
       }
     }

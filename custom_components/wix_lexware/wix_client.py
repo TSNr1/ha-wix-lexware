@@ -23,6 +23,7 @@ MAX_PAGES = 50  # Obergrenze, damit eine kaputte Antwort nie zur Endlosschleife 
 APP_STORES = "215238eb-22a5-4c36-9e7b-e7c08025e04e"
 APP_BOOKINGS = "13d21c63-b5ec-5912-8397-c3a5ddb27a97"
 APP_EVENTS = "140603ad-af8d-84a5-2c80-a0f60cb47351"
+FORMS_NAMESPACE = "wix.form_app.form"
 OPEN_PAYMENT = ("PENDING", "PENDING_MERCHANT", "UNDEFINED", "")  # Zahlungsstatus in Wix, der noch auf Geld wartet
 APP_SOURCES = {APP_STORES: "shop", APP_BOOKINGS: "booking", APP_EVENTS: "events"}
 
@@ -180,6 +181,46 @@ class WixClient:
         except WixError as err:
             _LOGGER.warning("Veranstaltung %s nicht lesbar: %s", event_id, err)
             return None
+
+    async def list_forms(self) -> list[dict]:
+        """Formulare der Website (Wix Forms), für die Zuordnung in den Einstellungen."""
+        body = {"query": {"cursorPaging": {"limit": PAGE_SIZE}}, "namespace": FORMS_NAMESPACE}
+        data = await self._json("POST", "/form-schema-service/v4/forms/query", json=body)
+        return [f for f in data.get("forms", []) if isinstance(f, dict)]
+
+    async def list_submissions(self, form_id: str, since: datetime | None = None, *, limit: int | None = None) -> list[dict]:
+        """Einsendungen eines Formulars, neueste zuerst. Mit `since` nur Einsendungen ab diesem Zeitpunkt."""
+        conditions: dict[str, Any] = {"namespace": {"$eq": FORMS_NAMESPACE}, "formId": {"$eq": form_id}}
+        if since is not None:
+            conditions["createdDate"] = {"$gte": _utc(since)}
+        body: dict[str, Any] = {"query": {"filter": conditions, "sort": [{"fieldName": "createdDate", "order": "DESC"}],
+                                          "cursorPaging": {"limit": min(PAGE_SIZE, limit) if limit else PAGE_SIZE}}}
+        found: list[dict] = []
+        for _ in range(MAX_PAGES):
+            data = await self._json("POST", "/form-submission-service/v4/submissions/namespace/query", json=body)
+            found.extend(s for s in data.get("submissions", []) if isinstance(s, dict))
+            if limit and len(found) >= limit:
+                return found[:limit]
+            meta = data.get("pagingMetadata") or data.get("metadata") or {}
+            cursor = (meta.get("cursors") or {}).get("next")
+            if not meta.get("hasNext") or not cursor:
+                return found
+            body = {"query": {"cursorPaging": {"limit": PAGE_SIZE, "cursor": cursor}}}
+        raise WixError("Zu viele Seiten bei der Abfrage der Formulareinsendungen")
+
+    async def list_services(self) -> list[dict]:
+        """Buchungsdienste (Wix Bookings) mit Name und Dauer, für die Zuordnung der Themen."""
+        found: list[dict] = []
+        body: dict[str, Any] = {"query": {"cursorPaging": {"limit": PAGE_SIZE}}}
+        for _ in range(MAX_PAGES):
+            data = await self._json("POST", "/bookings/v2/services/query", json=body)
+            found.extend(s for s in data.get("services", []) if isinstance(s, dict))
+            meta = data.get("pagingMetadata") or {}
+            cursor = (meta.get("cursors") or {}).get("next")
+            if not meta.get("hasNext") or not cursor:
+                break
+            body = {"query": {"cursorPaging": {"limit": PAGE_SIZE, "cursor": cursor}}}
+        return found
 
     async def _json(self, method: str, path: str, *, site: bool = True, **kwargs: Any) -> dict:
         headers = {"Authorization": self._api_key, "Accept": "application/json"}

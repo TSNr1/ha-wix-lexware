@@ -1278,7 +1278,7 @@ async def _options_menu(hass, **extra):
 
 async def test_options_are_a_menu_and_save_only_on_done(hass, aioclient_mock):
     entry, result = await _options_menu(hass)
-    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "test", "cleanup", "finish"]
+    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "quotes", "quote_rules", "test", "cleanup", "finish"]
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "invoice"})
     assert result["step_id"] == "invoice"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"payment_term_days": 21})
@@ -1364,3 +1364,49 @@ async def test_options_keep_the_old_tax_notes_of_existing_installations(hass, ai
     assert entry.data.get("tax_note_shop") is None
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
     assert "§ 19 UStG" in result["data"]["tax_note_shop"] and "§ 4 Nr. 21" in result["data"]["tax_note_booking"]
+
+
+async def test_inhouse_request_becomes_a_draft_quote_in_test_mode(hass, aioclient_mock):
+    from homeassistant.core import SupportsResponse
+
+    async def travel(call):
+        return {"routes": [{"distance_meters": 55007, "duration": 3000}]}
+
+    hass.services.async_register("google_travel_time", "get_travel_times", travel, supports_response=SupportsResponse.ONLY)
+    travel_entry = MockConfigEntry(domain="google_travel_time", title="Fahrt")
+    travel_entry.add_to_hass(hass)
+    submission = {"id": "sub-1", "createdDate": "2026-12-08T10:00:00Z", "submissions": {
+        "nachname": "Muster", "vorname": "Max", "mail": "max@praxis.de", "praxis": "Praxis X",
+        "strasse": "Weg 1", "plz": "30159", "ort": "Hannover", "anzahl": "8", "thema": ["Zertifikat KGG"]}}
+    fields = "\n".join(f"{role} = {key}" for role, key in (
+        ("last_name", "nachname"), ("first_name", "vorname"), ("email", "mail"), ("practice", "praxis"), ("street", "strasse"),
+        ("zip", "plz"), ("city", "ort"), ("participants", "anzahl"), ("topics", "thema")))
+    aioclient_mock.post(f"{WIX}/bookings/v2/services/query", json={"services": [], "pagingMetadata": {"hasNext": False}})
+    entry = await _setup_with_wix(
+        hass, aioclient_mock, quote_mode="auto", quote_mail_mode="auto", quote_form_id="form-1", quote_fields=fields,
+        quote_topics="Zertifikat KGG = KGG-Zertifikat", quote_ue_per_day=10, quote_overnight_multi_km=100,
+        quote_article_hours="art-h", quote_travel_entry=travel_entry.entry_id, quote_origin="Emmerthal")
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{WIX}/form-submission-service/v4/submissions/namespace/query", json={
+        "submissions": [submission], "pagingMetadata": {"hasNext": False}})
+    aioclient_mock.post(f"{WIX}/bookings/v2/services/query", json={
+        "services": [{"name": "KGG-Zertifikat", "schedule": {"availabilityConstraints": {"sessionDurations": [2400]}}}],
+        "pagingMetadata": {"hasNext": False}})
+    aioclient_mock.get(f"{API}/articles/art-h", json={
+        "id": "art-h", "type": "SERVICE", "title": "Schulung", "unitName": "UE",
+        "price": {"netPrice": 100, "grossPrice": 100, "taxRate": 0}})
+    aioclient_mock.get(f"{API}/contacts", json={"content": [], "last": True})
+    aioclient_mock.post(f"{API}/quotations", json={"id": "q-1"})
+
+    await hass.services.async_call(DOMAIN, "import_wix_orders", {"since": "2026-12-01", "source": "quotes"},
+                                   blocking=True, return_response=True)
+    await hass.async_block_till_done()
+
+    quote = entry.runtime_data.quote_book.items["inhouse:sub-1"]
+    assert quote.test and quote.state == "draft" and quote.quotation_id == "q-1"
+    created = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/quotations")]
+    assert len(created) == 1 and "finalize" not in str(created[0][1])
+    lines = created[0][2]["lineItems"]
+    assert lines[0]["quantity"] == 40.0 and lines[0]["id"] == "art-h"
+    assert not [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/contacts") and c[0] == "POST"]  # Testmodus legt keine Kunden an
+    assert _state(hass, entry, "quote_test_mode", "switch").state == "on"

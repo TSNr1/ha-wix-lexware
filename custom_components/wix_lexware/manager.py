@@ -8,6 +8,7 @@ import re
 import smtplib
 import ssl
 from email.message import EmailMessage
+import dataclasses
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,9 @@ from .const import (
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST,
     CONF_SMTP_PASSWORD, CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SSL, SMTP_STARTTLS,
     TAX_NOTES,
+    CONF_QUOTE_MODE, CONF_QUOTE_MAIL_MODE, CONF_QUOTE_START, CONF_QUOTE_FORM, CONF_QUOTE_FIELDS, CONF_QUOTE_TOPICS, CONF_QUOTE_NIGHTS,
+    CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE, CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS,
+    CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
 )
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
@@ -41,6 +45,10 @@ from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
 from .core.wix_shop import convert as convert_shop_order
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
+from .core.inhouse import InhouseSettings, InquiryError, field_map_from, km_from_response, nights_from, service_minutes, topics_from
+from .core.quotes import (
+    DEFAULT_BODY as QUOTE_DEFAULT_BODY, DEFAULT_SUBJECT as QUOTE_DEFAULT_SUBJECT, MODE_OFF as QUOTE_OFF, PENDING as QUOTE_PENDING,
+    RECEIVED as QUOTE_RECEIVED, QuoteBook, QuoteConfig, QuoteProcessor, overview_rows)
 from .lexware_client import LexwareClient, LexwareError
 from .wix_client import APP_STORES, WixAuthError, WixClient, WixError
 
@@ -64,6 +72,8 @@ class WixLexwareManager:
         self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self.ledger = Ledger()
         self.processor: Processor | None = None
+        self.quote_book = QuoteBook()
+        self.quotes: QuoteProcessor | None = None
         self.wix: WixClient | None = None
         self.payments: PaymentSync | None = None
         self.mailer: Mailer | None = None
@@ -116,6 +126,80 @@ class WixLexwareManager:
     def paid_sync_mode(self) -> str:
         return str(self._config.get(CONF_PAID_SYNC, PAID_APPROVE))
 
+    @property
+    def quote_test_mode(self) -> bool:
+        """Testmodus der Angebote (eigener Schalter): nur Entwürfe, keine Mail. Ohne gespeicherten Wert an."""
+        return self.quotes.test_mode if self.quotes else True
+
+    @property
+    def quote_mode(self) -> str:
+        return str(self._config.get(CONF_QUOTE_MODE, QUOTE_OFF))
+
+    def _quote_config(self) -> QuoteConfig:
+        c = self._config
+        user = str(c.get(CONF_SMTP_USER) or "")
+        return QuoteConfig(
+            mode=self.quote_mode, mail_mode=str(c.get(CONF_QUOTE_MAIL_MODE, QUOTE_OFF)),
+            article_ids={role: str(c[key]) for role, key in QUOTE_ARTICLE_KEYS.items() if c.get(key)},
+            field_map=field_map_from(str(c.get(CONF_QUOTE_FIELDS) or "")),
+            start_date=date.fromisoformat(c[CONF_QUOTE_START]) if c.get(CONF_QUOTE_START) else None,
+            test_from=date.fromisoformat(c[CONF_TEST_FROM]) if c.get(CONF_TEST_FROM) else None,
+            test_to=date.fromisoformat(c[CONF_TEST_TO]) if c.get(CONF_TEST_TO) else None,
+            subject=str(c.get(CONF_QUOTE_SUBJECT) or QUOTE_DEFAULT_SUBJECT), body=str(c.get(CONF_QUOTE_BODY) or QUOTE_DEFAULT_BODY),
+            doodle=str(c.get(CONF_QUOTE_DOODLE) or ""), sender=str(c.get(CONF_MAIL_FROM) or user), bcc=str(c.get(CONF_MAIL_BCC) or ""),
+            company={name: str(c.get(key) or "") for name, key in COMPANY_FIELDS.items()})
+
+    def _inhouse_settings(self, topic_ue: dict | None = None) -> InhouseSettings:
+        c = self._config
+        return InhouseSettings(
+            ue_per_day=int(c.get(CONF_QUOTE_UE_DAY, 8)), overnight_single_km=int(c.get(CONF_QUOTE_KM_A, 0)),
+            overnight_multi_km=int(c.get(CONF_QUOTE_KM_B, 0)), extra_day_km=int(c.get(CONF_QUOTE_KM_C, 0)),
+            max_km=int(c.get(CONF_QUOTE_KM_MAX, 600)), validity_days=int(c.get(CONF_QUOTE_VALID_DAYS, 30)),
+            topic_ue=topic_ue or {}, topic_nights=nights_from(str(c.get(CONF_QUOTE_NIGHTS) or "")),
+            vatfree_when_zero=bool(c.get(CONF_VATFREE, False)), timezone=self.hass.config.time_zone)
+
+    async def _refresh_topics(self) -> list[str]:
+        """Ordnet die Themen aus dem Formular den Buchungsdiensten in Wix zu (UE aus der Dauer). Gibt Hinweise zurück."""
+        assert self.quotes is not None
+        services: dict[str, dict] = {}
+        if self.wix is not None:
+            try:
+                services = {str(s.get("name") or ""): s for s in await self.wix.list_services() if s.get("name")}
+            except WixError as err:
+                _LOGGER.warning("Buchungsdienste nicht lesbar: %s", err)
+        ue, _, notes = topics_from(str(self._config.get(CONF_QUOTE_TOPICS) or ""), services,
+                                   int(self._config.get(CONF_QUOTE_MINUTES_UE, 60)))
+        self.quotes.settings = dataclasses.replace(self.quotes.settings, topic_ue=ue)
+        return notes
+
+    async def _resume_quotes(self) -> None:
+        """Nach einem Neustart: Angebote weiterbearbeiten, die mittendrin stehen geblieben sind."""
+        assert self.quotes is not None
+        await self._refresh_topics()
+        for quote in [*self.quote_book.in_state(QUOTE_RECEIVED), *self.quote_book.in_state("working")]:
+            self.entry.async_create_background_task(self.hass, self.quotes.process(quote.key), f"{DOMAIN}_quote_{quote.key}")
+
+    async def _distance(self, inquiry) -> tuple[float | None, str]:
+        """Entfernung zum Kunden in km über die gewählte Reisezeit-Integration (kürzeste Route)."""
+        c = self._config
+        entry_id, origin = str(c.get(CONF_QUOTE_TRAVEL) or ""), str(c.get(CONF_QUOTE_ORIGIN) or "").strip()
+        if not entry_id or not origin:
+            return None, "Reisezeit-Integration oder Startort sind nicht eingestellt"
+        if not (inquiry.street and inquiry.city):
+            return None, "Die Adresse der Anfrage ist unvollständig"
+        travel = self.hass.config_entries.async_get_entry(entry_id)
+        if travel is None:
+            return None, "Die gewählte Reisezeit-Integration gibt es nicht mehr"
+        try:
+            response = await self.hass.services.async_call(
+                travel.domain, "get_travel_times",
+                {"config_entry_id": entry_id, "origin": origin, "destination": inquiry.address_line, "mode": "driving", "units": "metric"},
+                blocking=True, return_response=True)
+        except Exception as err:  # noqa: BLE001 - ohne Entfernung bleibt es beim Entwurf
+            return None, f"Entfernung nicht berechenbar: {err}"
+        km = km_from_response(response or {})
+        return km, "" if km is not None else "Die Reisezeit-Integration lieferte keine Entfernung"
+
     async def async_setup(self) -> None:
         config = self._config
         stored = await self._store.async_load()
@@ -158,6 +242,11 @@ class WixLexwareManager:
             test_to=date.fromisoformat(config[CONF_TEST_TO]) if config.get(CONF_TEST_TO) else None)
         self.payments = PaymentSync(
             self.ledger, client, self.wix, self.paid_sync_mode, persist=self._persist, notify=self._notify)
+        self.quote_book = QuoteBook((stored or {}).get("quotes"))
+        self.quotes = QuoteProcessor(
+            self.quote_book, client, self._quote_config(), self._inhouse_settings(), self._distance,
+            persist=self._persist, save_pdf=self._save_pdf, notify=self._notify, send=self._smtp_send,
+            test_mode=bool((stored or {}).get("quote_test_mode", True)))
         await self._reconsider_skipped((stored or {}).get("start_date_applied"))
         webhook.async_register(
             self.hass, DOMAIN, "Wix → Lexware", self.webhook_id, self._handle_webhook, allowed_methods=["POST"])
@@ -169,6 +258,8 @@ class WixLexwareManager:
         # Nach einem Neustart weitermachen, was mittendrin stehen geblieben ist (auch bereits freigegebene Bestellungen).
         for entry in [*self.ledger.in_state(RECEIVED), *self.ledger.in_state(WORKING)]:
             self._schedule(entry.key)
+        if self.quote_mode != QUOTE_OFF:
+            self.entry.async_create_background_task(self.hass, self._resume_quotes(), f"{DOMAIN}_quotes_resume")
         if self.auto_fetch and self.wix is not None:
             self._start_polling()
         self._unsub_cleanup = async_track_time_interval(self.hass, self.async_cleanup_pdfs, timedelta(hours=24))
@@ -318,7 +409,7 @@ class WixLexwareManager:
         await self._store.async_save({
             **self.ledger.dump(), "test_mode": self.test_mode, "auto_fetch": self.auto_fetch,
             "mail_auto": self.mail_auto, "mail_auto_base": self._mail_auto_base,
-            "last_fetch": self.last_fetch,
+            "last_fetch": self.last_fetch, "quotes": self.quote_book.dump(), "quote_test_mode": self.quote_test_mode,
             "start_date_applied": self.processor.start_date.isoformat() if self.processor and self.processor.start_date else None,
             "last_fetch_at": self.last_fetch_at.isoformat() if self.last_fetch_at else None})
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
@@ -557,6 +648,85 @@ class WixLexwareManager:
             report.append({"order": number, "result": "angenommen" if new else "schon bekannt", "review": order.review})
         return report
 
+    async def async_import_quotes(self, since: datetime, until: datetime | None = None) -> list[dict]:
+        """Holt Einsendungen des Anfrageformulars aus Wix und gibt sie an die Angebots-Verarbeitung."""
+        assert self.quotes is not None and self.wix is not None
+        form_id = str(self._config.get(CONF_QUOTE_FORM) or "")
+        if not form_id or self.quote_mode == QUOTE_OFF:
+            return []
+        self.quotes.config = self._quote_config()
+        self.quotes.settings = dataclasses.replace(self._inhouse_settings(), topic_ue=self.quotes.settings.topic_ue)
+        await self._refresh_topics()
+        report = []
+        for raw in reversed(await self.wix.list_submissions(form_id, since)):  # älteste zuerst
+            try:
+                quote, new = await self.quotes.receive(raw)
+            except InquiryError as err:
+                report.append({"order": str(raw.get("id")), "result": f"abgewiesen: {err}"})
+                continue
+            if new and quote.state == QUOTE_RECEIVED:
+                self.entry.async_create_background_task(
+                    self.hass, self.quotes.process(quote.key), f"{DOMAIN}_quote_{quote.key}")
+            report.append({"order": quote.key, "result": "angenommen" if new else "schon bekannt"})
+        return report
+
+    def quote_window(self) -> tuple[datetime, datetime | None]:
+        """Zeitraum für den Abruf der Anfragen: im Testmodus der Testzeitraum, sonst ab dem letzten Abruf (mindestens ab Startdatum)."""
+        zone = dt_util.get_default_time_zone()
+        today = dt_util.now().date()
+        config = self._quote_config()
+        if self.quote_test_mode:
+            since_day = config.test_from or config.start_date or today - timedelta(days=30)
+        else:
+            last = self.last_fetch.get("quotes")
+            since_day = date.fromisoformat(last) - timedelta(days=FETCH_OVERLAP_DAYS) if last else today - timedelta(days=7)
+            if config.start_date and since_day < config.start_date:
+                since_day = config.start_date
+        return datetime.combine(since_day, time.min, tzinfo=zone), None
+
+    async def async_set_quote_test_mode(self, on: bool) -> None:
+        assert self.quotes is not None
+        forgotten = await self.quotes.set_test_mode(on)
+        if not on:
+            extra = f" {len(forgotten)} Testanfrage(n) wurden vergessen; die Entwürfe in Lexware kannst du löschen." if forgotten else ""
+            await self._notify("Testmodus Angebote aus", f"Ab jetzt entstehen echte Angebote.{extra}")
+
+    async def async_approve_quote(self, action: str, key: str) -> None:
+        assert self.quotes is not None
+        await self._refresh_topics()
+        await getattr(self.quotes, action)(key)
+
+    async def async_send_quote_mails(self) -> dict[str, list[str]]:
+        assert self.quotes is not None
+        return await self.quotes.send_pending()
+
+    async def async_describe_wix_form(self, form_id: str = "") -> dict:
+        """Zeigt, was Wix zu Formularen, Buchungsdiensten und den letzten zwei Einsendungen liefert (nur zum Prüfen, enthält Daten der Einsendungen)."""
+        if self.wix is None:
+            raise HomeAssistantError("Es ist kein Wix-Schlüssel eingetragen (Einstellungen der Integration)")
+        try:
+            forms = await self.wix.list_forms()
+            services = await self.wix.list_services()
+            target = form_id or str(self._config.get(CONF_QUOTE_FORM) or "")
+            subs = await self.wix.list_submissions(target, limit=2) if target else []
+        except WixError as err:
+            raise HomeAssistantError(str(err)) from err
+
+        def shape(value: Any, depth: int = 0) -> Any:
+            if isinstance(value, dict):
+                return {k: shape(v, depth + 1) for k, v in value.items()} if depth < 4 else "{…}"
+            if isinstance(value, list):
+                return [shape(v, depth + 1) for v in value[:3]]
+            return type(value).__name__
+        return {
+            "forms": [{"id": f.get("id"), "name": f.get("name"), "fields": f.get("fields") or f.get("formFields")} for f in forms],
+            "services": [{"name": svc.get("name"), "type": svc.get("type"),
+                          "minutes": service_minutes(svc),
+                          "raw_keys": shape(svc)} for svc in services[:20]],
+            "submission_structure": [shape(sub) for sub in subs],
+            "submission_values": [(sub.get("submissions") or {}) for sub in subs],
+        }
+
     # --- Abruf aus Wix: auf Knopfdruck oder automatisch -------------------------------------------------------
 
     @property
@@ -587,15 +757,16 @@ class WixLexwareManager:
         return since, until_dt
 
     async def async_fetch(self, source: str = "all") -> list[dict]:
-        """Holt Bestellungen aus Wix (source: events, shop oder all) und verarbeitet sie. Läuft nie doppelt gleichzeitig."""
+        """Holt Bestellungen aus Wix (source: events, shop, quotes oder all) und verarbeitet sie. Läuft nie doppelt gleichzeitig."""
         if self.wix is None:
             raise HomeAssistantError("Es ist kein Wix-Schlüssel eingetragen (Einstellungen der Integration)")
         report: list[dict] = []
         async with self._fetch_lock:
-            for name, importer in (("events", self.async_import_wix_events), ("shop", self.async_import_wix_shop)):
+            for name, importer in (("events", self.async_import_wix_events), ("shop", self.async_import_wix_shop),
+                                   ("quotes", self.async_import_quotes)):
                 if source not in ("all", name):
                     continue
-                since, until = self.fetch_window(name)
+                since, until = self.quote_window() if name == "quotes" else self.fetch_window(name)
                 try:
                     report += await importer(since, until)
                 except WixError as err:

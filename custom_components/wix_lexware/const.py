@@ -48,6 +48,32 @@ SMTP_SSL = "ssl"
 SMTP_STARTTLS = "starttls"
 SMTP_SECURITIES = (SMTP_STARTTLS, SMTP_SSL)
 CONF_CLOSING_TEXT = "closing_text"  # Dankessatz am Ende des Schlusstextes, für alle Quellen gleich
+# Inhouse-Angebote
+CONF_QUOTE_MODE = "quote_mode"              # Angebot anlegen: off, approve, auto
+CONF_QUOTE_MAIL_MODE = "quote_mail_mode"    # Angebotsmail: off, approve, auto
+CONF_QUOTE_START = "quote_start_date"
+CONF_QUOTE_FORM = "quote_form_id"
+CONF_QUOTE_FIELDS = "quote_fields"          # Zeilen: rolle = Schlüssel des Formularfelds
+CONF_QUOTE_TOPICS = "quote_topics"          # Zeilen: Formulartext = Buchungsdienst [= UE]
+CONF_QUOTE_NIGHTS = "quote_nights"          # Zeilen: Formulartext = Übernachtungen
+CONF_QUOTE_ART_HOURS = "quote_article_hours"
+CONF_QUOTE_ART_HANDOUT = "quote_article_handout"
+CONF_QUOTE_ART_KM = "quote_article_km"
+CONF_QUOTE_ART_NIGHT = "quote_article_overnight"
+CONF_QUOTE_UE_DAY = "quote_ue_per_day"
+CONF_QUOTE_MINUTES_UE = "quote_minutes_per_ue"
+CONF_QUOTE_KM_A = "quote_overnight_single_km"
+CONF_QUOTE_KM_B = "quote_overnight_multi_km"
+CONF_QUOTE_KM_C = "quote_extra_day_km"
+CONF_QUOTE_KM_MAX = "quote_max_km"
+CONF_QUOTE_VALID_DAYS = "quote_validity_days"
+CONF_QUOTE_TRAVEL = "quote_travel_entry"    # Config-Eintrag von google_travel_time oder waze_travel_time
+CONF_QUOTE_ORIGIN = "quote_origin"
+CONF_QUOTE_SUBJECT = "quote_mail_subject"
+CONF_QUOTE_BODY = "quote_mail_body"
+CONF_QUOTE_DOODLE = "quote_doodle_url"
+QUOTE_ARTICLE_KEYS = {"hours": CONF_QUOTE_ART_HOURS, "handout": CONF_QUOTE_ART_HANDOUT,
+                      "km": CONF_QUOTE_ART_KM, "overnight": CONF_QUOTE_ART_NIGHT}
 CONF_WEBHOOK_ID = "webhook_id"
 CONF_SECRET = "secret"
 

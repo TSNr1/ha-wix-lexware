@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN, SIGNAL_UPDATE
 from .core.ledger import ERROR, MAIL_WAITING, PENDING
 from .core.overview import overview
+from .core.quotes import overview_rows
 from .manager import WixLexwareManager
 
 
@@ -52,7 +53,7 @@ SENSORS = (
     WixLexwareSensorDescription(
         key="orders_overview", translation_key="orders_overview", state_class=SensorStateClass.MEASUREMENT,
         value=lambda m: len(m.ledger.entries),
-        attrs=lambda m: {"orders": overview(list(m.ledger.entries.values()))}),
+        attrs=lambda m: {"orders": [*overview(list(m.ledger.entries.values())), *overview_rows(m.quote_book)]}),
     WixLexwareSensorDescription(
         key="last_fetch", translation_key="last_fetch", device_class=SensorDeviceClass.TIMESTAMP,
         value=lambda m: m.last_fetch_at),

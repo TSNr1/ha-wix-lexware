@@ -19,18 +19,25 @@ from .const import (
     CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_PAID_SYNC,
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST, CONF_SMTP_PASSWORD,
     CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SECURITIES, SMTP_SSL, SMTP_STARTTLS, CONF_NOTIFY, CONF_DASHBOARD_URL, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
+    CONF_QUOTE_MODE, CONF_QUOTE_MAIL_MODE, CONF_QUOTE_START, CONF_QUOTE_FORM, CONF_QUOTE_FIELDS, CONF_QUOTE_TOPICS, CONF_QUOTE_NIGHTS,
+    CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE, CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS,
+    CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
     CONF_PDF_KEEP_DAYS, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
 from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MAIL_MODES, MAIL_OFF
 from .core.paid import PAID_APPROVE, PAID_MODES
 from .core.processor import MODE_APPROVE, MODES
+from .core.quotes import DEFAULT_BODY as QUOTE_BODY, DEFAULT_SUBJECT as QUOTE_SUBJECT, MODES as QUOTE_MODES
 from .lexware_client import LexwareAuthError, LexwareClient, LexwareError
 from .smtp_check import check_smtp
 from .wix_client import WixAuthError, WixClient, WixError
 
 CONF_SMTP_CHECK = "smtp_check"  # nur im Dialog: Mailkonto beim Speichern prüfen, wird nicht gespeichert
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-_NUMBERS = (CONF_PAYMENT_DAYS, CONF_SMTP_PORT, CONF_POLL_MINUTES, CONF_PDF_KEEP_DAYS)
+_NUMBERS = (CONF_PAYMENT_DAYS, CONF_SMTP_PORT, CONF_POLL_MINUTES, CONF_PDF_KEEP_DAYS, CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE,
+            CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS)
+_MULTILINE = (CONF_MAIL_BODY, CONF_COMPANY_SIGNATURE, CONF_CLOSING_TEXT, CONF_COMPANY_ADDRESS, CONF_COMPANY_BANK,
+              CONF_QUOTE_FIELDS, CONF_QUOTE_TOPICS, CONF_QUOTE_NIGHTS, CONF_QUOTE_BODY)
 _NOT_OPTIONS = (CONF_API_KEY, CONF_WEBHOOK_ID, CONF_SECRET)  # liegen in den Daten, nicht in den Einstellungen
 
 
@@ -58,7 +65,20 @@ def _choice(options, key: str) -> selector.SelectSelector:
 
 
 # Bereiche der Einrichtung und der Einstellungen. Jeder liefert seine Felder; die Texte stehen in den Übersetzungen.
-def _fields(step: str, hass: HomeAssistant) -> dict[Any, Any]:
+def _pick(options: list[tuple[str, str]]) -> selector.SelectSelector:
+    """Auswahl mit Beschriftung; eigene Eingabe bleibt möglich, falls die Liste nicht geladen werden konnte."""
+    return selector.SelectSelector(selector.SelectSelectorConfig(
+        options=[selector.SelectOptionDict(value=v, label=label) for v, label in options], custom_value=True,
+        mode=selector.SelectSelectorMode.DROPDOWN))
+
+
+def _travel_entries(hass: HomeAssistant) -> list[tuple[str, str]]:
+    return [(e.entry_id, f"{e.domain}: {e.title}") for domain in ("google_travel_time", "waze_travel_time")
+            for e in hass.config_entries.async_entries(domain)]
+
+
+def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str]]] | None = None) -> dict[Any, Any]:
+    extra = extra or {}
     f: dict[Any, Any] = {}
     if step in ("user", "connections"):
         f[vol.Required(CONF_API_KEY)] = _text(password=True)
@@ -105,11 +125,36 @@ def _fields(step: str, hass: HomeAssistant) -> dict[Any, Any]:
         f[vol.Optional(CONF_TEST_TO)] = selector.DateSelector()
     elif step == "cleanup":
         f[vol.Required(CONF_PDF_KEEP_DAYS, default=DEFAULT_PDF_KEEP_DAYS)] = _number(0, 365, 1, "d")
+    elif step == "quotes":
+        f[vol.Required(CONF_QUOTE_MODE, default="off")] = _choice(QUOTE_MODES, "quote_mode")
+        f[vol.Required(CONF_QUOTE_MAIL_MODE, default="off")] = _choice(QUOTE_MODES, "quote_mode")
+        f[vol.Optional(CONF_QUOTE_START)] = selector.DateSelector()
+        f[vol.Optional(CONF_QUOTE_FORM)] = _pick(extra.get("forms", []))
+        f[vol.Optional(CONF_QUOTE_FIELDS)] = _text(multiline=True)
+        f[vol.Optional(CONF_QUOTE_TOPICS)] = _text(multiline=True)
+        f[vol.Optional(CONF_QUOTE_NIGHTS)] = _text(multiline=True)
+        for key in QUOTE_ARTICLE_KEYS.values():
+            f[vol.Optional(key)] = _pick(extra.get("articles", []))
+        f[vol.Required(CONF_QUOTE_VALID_DAYS, default=30)] = _number(1, 365, 1, "d")
+        f[vol.Optional(CONF_QUOTE_DOODLE)] = _text()
+        f[vol.Optional(CONF_QUOTE_SUBJECT, default=QUOTE_SUBJECT)] = _text()
+        f[vol.Optional(CONF_QUOTE_BODY, default=QUOTE_BODY)] = _text(multiline=True)
+    elif step == "quote_rules":
+        f[vol.Required(CONF_QUOTE_UE_DAY, default=8)] = _number(1, 24)
+        f[vol.Required(CONF_QUOTE_MINUTES_UE, default=60)] = _number(1, 600, 1, "min")
+        f[vol.Required(CONF_QUOTE_KM_A, default=0)] = _number(0, 2000, 1, "km")
+        f[vol.Required(CONF_QUOTE_KM_B, default=0)] = _number(0, 2000, 1, "km")
+        f[vol.Required(CONF_QUOTE_KM_C, default=0)] = _number(0, 2000, 1, "km")
+        f[vol.Required(CONF_QUOTE_KM_MAX, default=600)] = _number(1, 5000, 1, "km")
+        travel = _travel_entries(hass)
+        if travel:
+            f[vol.Optional(CONF_QUOTE_TRAVEL)] = _pick(travel)
+        f[vol.Optional(CONF_QUOTE_ORIGIN)] = _text()
     return f
 
 
-def _schema(hass: HomeAssistant, step: str) -> vol.Schema:
-    return vol.Schema(_fields(step, hass))
+def _schema(hass: HomeAssistant, step: str, extra: dict[str, list[tuple[str, str]]] | None = None) -> vol.Schema:
+    return vol.Schema(_fields(step, hass, extra))
 
 
 async def _check_wix(hass: HomeAssistant, data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
@@ -160,8 +205,7 @@ def _clean(step: str, user_input: dict[str, Any]) -> dict[str, Any]:
     for key, value in user_input.items():
         if key in _NUMBERS and value not in (None, ""):
             value = int(value)
-        elif isinstance(value, str) and key not in (CONF_MAIL_BODY, CONF_COMPANY_SIGNATURE, CONF_CLOSING_TEXT,
-                                                     CONF_COMPANY_ADDRESS, CONF_COMPANY_BANK):
+        elif isinstance(value, str) and key not in _MULTILINE:
             value = value.strip()
         if value not in (None, ""):
             out[key] = value
@@ -287,6 +331,7 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
     def __init__(self) -> None:
         self._values: dict[str, Any] | None = None
         self._new_key: str | None = None  # neuer Lexware-Schlüssel, gespeichert erst mit *Fertig*
+        self._extra: dict[str, list[tuple[str, str]]] = {}  # Listen aus Lexware und Wix für die Auswahl
 
     @property
     def _api_key(self) -> str:
@@ -312,11 +357,11 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
         menu.append("company")
         if _fields("notify", self.hass):
             menu.append("notify")
-        menu += ["test", "cleanup", "finish"]
+        menu += ["quotes", "quote_rules", "test", "cleanup", "finish"]
         return self.async_show_menu(step_id="init", menu_options=menu)
 
     async def _edit(self, step: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
-        names = {str(key) for key in _fields(step, self.hass)}
+        names = {str(key) for key in _fields(step, self.hass, self._extra)}
         if user_input is not None:
             data, errors, placeholders = await self._validate(
                 step, user_input, str(self.values.get(CONF_MAIL_MODE, MAIL_APPROVE)))
@@ -331,10 +376,10 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
                 return await self.async_step_init()
             return self.async_show_form(
                 step_id=step, data_schema=self.add_suggested_values_to_schema(
-                    _schema(self.hass, step), {**self.values, **user_input}),
+                    _schema(self.hass, step, self._extra), {**self.values, **user_input}),
                 errors=errors, description_placeholders=placeholders)
         return self.async_show_form(
-            step_id=step, data_schema=self.add_suggested_values_to_schema(_schema(self.hass, step), self.values),
+            step_id=step, data_schema=self.add_suggested_values_to_schema(_schema(self.hass, step, self._extra), self.values),
             description_placeholders={"detail": ""})
 
     async def async_step_connections(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -381,6 +426,30 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
 
     async def async_step_notify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._edit("notify", user_input)
+
+    async def async_step_quotes(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is None:
+            await self._load_lists()
+        return await self._edit("quotes", user_input)
+
+    async def async_step_quote_rules(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._edit("quote_rules", user_input)
+
+    async def _load_lists(self) -> None:
+        """Artikel aus Lexware und Formulare aus Wix für die Auswahl. Fehler sind kein Drama: eigene Eingabe geht immer."""
+        session = async_get_clientsession(self.hass)
+        try:
+            articles = await LexwareClient(session, self._api_key).list_articles()
+            self._extra["articles"] = [(a.id, f"{a.title} ({a.unit or 'Stück'})") for a in articles]
+        except Exception:  # noqa: BLE001
+            self._extra.setdefault("articles", [])
+        key = str(self.values.get(CONF_WIX_API_KEY) or "")
+        if key:
+            try:
+                forms = await WixClient(session, key, str(self.values.get(CONF_WIX_SITE_ID) or "")).list_forms()
+                self._extra["forms"] = [(str(f["id"]), str(f.get("name") or f["id"])) for f in forms if f.get("id")]
+            except Exception:  # noqa: BLE001
+                self._extra.setdefault("forms", [])
 
     async def async_step_test(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._edit("test", user_input)
