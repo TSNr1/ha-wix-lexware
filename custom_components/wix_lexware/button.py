@@ -16,7 +16,7 @@ BUTTONS = (("fetch_events", "events", "Tickets"), ("fetch_shop", "shop", "Shop")
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     manager: WixLexwareManager = entry.runtime_data
-    async_add_entities([*(FetchButton(manager, entry, *button) for button in BUTTONS), SyncPaymentsButton(manager, entry)])
+    async_add_entities([*(FetchButton(manager, entry, *button) for button in BUTTONS), SyncPaymentsButton(manager, entry), SendMailsButton(manager, entry)])
 
 
 class FetchButton(ButtonEntity):
@@ -57,3 +57,28 @@ class SyncPaymentsButton(ButtonEntity):
         text = f"{len(handled)} bezahlte Rechnung(en) gefunden" if handled else "Keine neu bezahlten Rechnungen"
         persistent_notification.async_create(
             self.hass, text, title="Zahlungen abgleichen", notification_id=f"{DOMAIN}_sync_payments")
+
+
+class SendMailsButton(ButtonEntity):
+    """Schickt alle Rechnungsmails, die auf Bestätigung warten oder gescheitert sind."""
+    _attr_has_entity_name = True
+    _attr_translation_key = "send_mails"
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        self._manager = manager
+        self._attr_unique_id = f"{entry.entry_id}_send_mails"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    async def async_press(self) -> None:
+        result = await self._manager.async_send_pending_mails()
+        if not any(result.values()):
+            text = "Keine Rechnungsmails, die auf den Versand warten."
+        else:
+            text = f"{len(result['sent'])} verschickt"
+            if result["failed"]:
+                text += f", {len(result['failed'])} fehlgeschlagen (Einzelheiten in den Meldungen)"
+            if result["skipped"]:
+                text += f", {len(result['skipped'])} übersprungen (zum Beispiel ohne Adresse)"
+        persistent_notification.async_create(
+            self.hass, text, title="Rechnungsmails verschicken", notification_id=f"{DOMAIN}_send_mails")

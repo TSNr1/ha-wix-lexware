@@ -202,6 +202,9 @@
       },
       "sync_payments": {
         "name": "Zahlungen abgleichen"
+      },
+      "send_mails": {
+        "name": "Rechnungsmails verschicken"
       }
     }
   },

@@ -2,6 +2,16 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.9.3] - 2026-12-08
+
+Wartende Rechnungsmails verschickst du jetzt mit einem Button, ohne das Aktionen-Werkzeug.
+
+### Neu
+- **Button *Rechnungsmails verschicken*** am Gerät *Wix → Lexware*: Er schickt alle Rechnungsmails, die auf deine Bestätigung warten, und versucht auch Mails noch einmal, die zuvor gescheitert sind. Nicht Verschickbares, zum Beispiel eine Bestellung ohne Kundenadresse, wird übersprungen. Das Ergebnis erscheint als Meldung in Home Assistant, Fehler wie bisher mit Grund.
+
+### Geändert
+- Die Meldungen *Rechnung versandbereit* und *Rechnung nicht per Mail verschickt* verweisen jetzt auf den Button. Der Dienst `wix_lexware.send_invoice_mail` bleibt für einzelne Bestellungen und für Automationen erhalten.
+
 ## [0.9.2] - 2026-12-08
 
 Neuer Prüfdienst, mit dem du sehen kannst, was Lexware zu einer Rechnung liefert.
