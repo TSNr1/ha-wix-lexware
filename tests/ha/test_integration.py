@@ -833,11 +833,16 @@ async def test_invoice_mail_refuses_test_orders_and_unknown_orders(hass, aioclie
 async def test_invoice_mail_uses_the_address_of_the_lexware_customer(hass, aioclient_mock, hass_storage, tmp_path):
     _invoice_with_pdf(hass_storage, tmp_path)
     hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["contact_id"] = "c-1"
-    aioclient_mock.get(f"{API}/contacts/c-1", json={"emailAddresses": {"business": ["rechnung@kunde.example"]}})
-    entry = _entry("auto", mail_mode="approve", smtp_host="smtp.example.org", smtp_user="info@fieom.de")
+    aioclient_mock.get(f"{API}/contacts/c-1", json={"emailAddresses": {"business": ["rechnung@kunde.example"]},
+                                                    "person": {"firstName": "Maryna", "lastName": "Kravets"}})
+    aioclient_mock.get(f"{API}/invoices/inv-1", json={
+        "voucherDate": "2026-11-27T00:00:00.000+01:00", "dueDate": "2026-12-11T00:00:00.000+01:00",
+        "totalPrice": {"totalGrossAmount": 460}, "paymentConditions": {"paymentTermLabel": "Zahlbar bis 11.12.2026."}})
+    entry = _entry("auto", mail_mode="approve", smtp_host="smtp.example.org", smtp_user="info@fieom.de",
+                   mail_subject="Rechnung {number} über {total}", mail_body="Hallo {first_name} {last_name}, fällig am {due_date}. {paid}")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    recipients = []
+    recipients, texts = [], []
 
     class FakeSMTP:
         def __init__(self, *args, **kwargs):
@@ -857,9 +862,11 @@ async def test_invoice_mail_uses_the_address_of_the_lexware_customer(hass, aiocl
 
         def send_message(self, message, to_addrs=None):
             recipients.append((message["To"], to_addrs))
+            texts.append((message["Subject"], message.get_body().get_content().strip()))
 
     with patch("custom_components.wix_lexware.manager.smtplib.SMTP", FakeSMTP):
         await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
+    assert texts == [("Rechnung RE0001 über 460,00 €", "Hallo Maryna Kravets, fällig am 11.12.2026. Zahlbar bis 11.12.2026.")]
     assert recipients == [("rechnung@kunde.example", ["rechnung@kunde.example"])]
     assert _stored_entry(hass_storage)["mail_to"] == "rechnung@kunde.example"
 

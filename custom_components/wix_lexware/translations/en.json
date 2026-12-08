@@ -54,8 +54,8 @@
           "smtp_password": "Some providers need a separate app password, not the normal password.",
           "mail_from": "Leave empty to use the mail account.",
           "mail_bcc": "Every sent invoice also goes here as a blind copy so you can see it. Sending by SMTP does not store a copy in the Sent folder.",
-          "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number) and name (customer).",
-          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number) and name (customer)."
+          "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
+          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note)."
         }
       },
       "webhook": {
@@ -126,8 +126,8 @@
           "smtp_password": "Some providers need a separate app password, not the normal password.",
           "mail_from": "Leave empty to use the mail account.",
           "mail_bcc": "Every sent invoice also goes here as a blind copy so you can see it. Sending by SMTP does not store a copy in the Sent folder.",
-          "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number) and name (customer).",
-          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number) and name (customer)."
+          "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
+          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note)."
         }
       }
     },

@@ -5,7 +5,7 @@ import corepath  # noqa: F401
 
 from core.ledger import DRAFT, INVOICED, MAIL_FAILED, MAIL_SENT, MAIL_WAITING, Entry, Ledger
 from core.contacts import primary_email
-from core.mail import MAIL_APPROVE, MAIL_AUTO, MAIL_OFF, MailSettings, Mailer, build_message, fill, why_not
+from core.mail import Details, PLACEHOLDERS, MAIL_APPROVE, MAIL_AUTO, MAIL_OFF, MailSettings, Mailer, build_message, fill, placeholders, why_not
 
 
 def run(coro):
@@ -143,10 +143,62 @@ class Pending(unittest.TestCase):
         self.assertEqual(run(mailer.send_pending()), {"sent": [], "failed": ["events:A-1"], "skipped": []})
 
 
+def shop_entry(**extra):
+    order = {"source": "shop", "order_id": "10001", "created": "2026-12-01T10:00:00+01:00",
+             "payment": {"method": "paypal", "status": "paid"},
+             "customer": {"name": "Max Muster", "company": "", "email": "max@example.org"},
+             "items": [{"name": "Zubehör", "quantity": 1, "unit_gross": 20, "tax_rate": 0},
+                       {"name": "Ticket", "quantity": 2, "unit_gross": 230, "tax_rate": 0,
+                        "article_title": "KGG Augsburg 03/2027 – Early Bird"}],
+             "service_from": "2027-03-11", "service_to": "2027-03-14"}
+    return Entry(key="shop:10001", state=INVOICED, pdf_path="/x/RE1.pdf", invoice_number="RE0001", order=order, **extra)
+
+
+class Values(unittest.TestCase):
+    def test_all_documented_placeholders_exist(self):
+        self.assertEqual(set(placeholders(shop_entry())), set(PLACEHOLDERS))
+
+    def test_values_from_lexware(self):
+        details = Details(date="2026-11-27T00:00:00.000+01:00", due_date="2026-12-11T00:00:00.000+01:00", total=460.0,
+                          pay_text="Zahlbar bis 11.12.2026.", first_name="Maryna", last_name="Kravets")
+        v = placeholders(shop_entry(), details)
+        self.assertEqual((v["date"], v["due_date"], v["total"]), ("27.11.2026", "11.12.2026", "460,00 €"))
+        self.assertEqual((v["first_name"], v["last_name"], v["paid"]), ("Maryna", "Kravets", "Zahlbar bis 11.12.2026."))
+
+    def test_values_from_the_order_when_lexware_is_silent(self):
+        v = placeholders(shop_entry())
+        self.assertEqual(v["total"], "480,00 €")
+        self.assertEqual((v["date"], v["due_date"]), ("siehe Rechnung", "siehe Rechnung"))
+        self.assertEqual((v["first_name"], v["last_name"]), ("Max", "Muster"))
+        self.assertEqual((v["order_id"], v["number"], v["name"]), ("10001", "RE0001", "Max Muster"))
+        self.assertEqual(v["item"], "KGG Augsburg 03/2027 – Early Bird")
+        self.assertEqual(v["service_date"], "11.03.2027 – 14.03.2027")
+        self.assertIn("beglichen", v["paid"])
+
+    def test_unpaid_and_one_day_event(self):
+        e = shop_entry()
+        e.order["payment"] = {"method": "prepayment", "status": "unpaid"}
+        e.order["service_to"] = ""
+        v = placeholders(e)
+        self.assertIn("überweisen", v["paid"])
+        self.assertEqual(v["service_date"], "11.03.2027")
+
+    def test_broken_order_still_gives_values(self):
+        e = entry()
+        v = placeholders(e)
+        self.assertEqual((v["number"], v["item"], v["service_date"], v["total"]), ("RE2026000114", "", "", "siehe Rechnung"))
+
+    def test_message_uses_the_new_placeholders(self):
+        message = build_message(shop_entry(), MailSettings(sender="a@b.de", subject="{item}", body="{total} bis {due_date}; {paid}"),
+                                b"x", "max@example.org", placeholders(shop_entry(), Details(total=480.0, due_date="2026-12-11")))
+        self.assertEqual(message["Subject"], "KGG Augsburg 03/2027 – Early Bird")
+        self.assertIn("480,00 € bis 11.12.2026", message.get_body().get_content())
+
+
 class Address(unittest.TestCase):
     def test_lexware_address_wins_over_the_wix_address(self):
         async def lookup(e):
-            return "buchhaltung@imjo.example"
+            return Details(address="buchhaltung@imjo.example")
         e = entry()
         mailer, sent, _ = build(MAIL_AUTO, [e], lookup=lookup)
         run(mailer.after_invoice(e))
@@ -156,7 +208,7 @@ class Address(unittest.TestCase):
 
     def test_falls_back_to_wix_when_lexware_has_none_or_fails(self):
         async def none(e):
-            return ""
+            return Details()
 
         async def broken(e):
             raise OSError("Lexware nicht erreichbar")
@@ -168,7 +220,7 @@ class Address(unittest.TestCase):
 
     def test_confirmation_message_names_the_address(self):
         async def lookup(e):
-            return "buchhaltung@imjo.example"
+            return Details(address="buchhaltung@imjo.example")
         e = entry()
         mailer, _, notes = build(MAIL_APPROVE, [e], lookup=lookup)
         run(mailer.after_invoice(e))

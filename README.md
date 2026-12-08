@@ -66,7 +66,7 @@ Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb 
 - **Nur echte, fertige Rechnungen:** nie Entwürfe, nie Testbestellungen, nur mit gültiger Kundenadresse. Neu fertiggestellte Rechnungen werden einmal behandelt; ältere schickst du bei Bedarf mit dem Dienst.
 - **Einstellung *Rechnung per Mail an den Kunden schicken*:** *Aus*, *Erst in Home Assistant bestätigen* (Vorgabe) oder *Automatisch*. Bei der Bestätigung bekommst du eine Meldung und schickst mit dem Button *Rechnungsmails verschicken* (am Gerät *Wix → Lexware*). Der Button versucht auch gescheiterte Mails noch einmal. Für eine einzelne Bestellung gibt es den Dienst `wix_lexware.send_invoice_mail` (Bestellschlüssel).
 - **E-Rechnung:** Bei Firmenkunden ist das Lexware-PDF eine ZUGFeRD-E-Rechnung. Sie geht unverändert als Anhang raus.
-- **Mailkonto:** Server, Port, Verschlüsselung, Benutzer, Passwort, Absender, Blindkopie, Betreff und Text stehen in den Einstellungen. Platzhalter: `{number}` und `{name}`. Per SMTP landet keine Kopie in *Gesendet*, nutze dafür die Blindkopie.
+- **Mailkonto:** Server, Port, Verschlüsselung, Benutzer, Passwort, Absender, Blindkopie, Betreff und Text stehen in den Einstellungen. Platzhalter: `{number}` Rechnungsnummer, `{name}` Kunde, `{first_name}`, `{last_name}`, `{total}` Betrag, `{date}` Rechnungsdatum, `{due_date}` Fälligkeit, `{order_id}` Bestellnummer in Wix, `{item}` Hauptleistung, `{service_date}` Leistungsdatum, `{paid}` Zahlungshinweis der Rechnung. Per SMTP landet keine Kopie in *Gesendet*, nutze dafür die Blindkopie.
 - **Stand:** Zeitpunkt, Empfänger und Fehler stehen pro Bestellung in Home Assistant. Lexware erfährt den Versand nicht.
 
 ## Bestellübersicht
