@@ -14,6 +14,7 @@ Jedes Thema eines Angebots bekommt seinen eigenen Lexware-Artikel, und die Zuord
 ### Neu
 - **Vorschläge aus der Notiz (intern) der Lexware-Artikel:** Die Zeilen `Formular: …` und `Buchungsservice: …` verbinden einen Artikel mit einer Option des Formulars und einem Buchungsservice in Wix. Beim Öffnen der Zuordnung liest die Integration die Notizen und schlägt beides vor. Jeder Vorschlag lässt sich ändern oder leeren, gespeicherte Werte werden nie überschrieben, ohne passende Notiz bleibt das Feld leer. Mehrdeutige Notizen ergeben keinen Vorschlag.
 - **Rollen über die Notiz:** Mit `Rolle: Handout`, `Rolle: Kilometer` oder `Rolle: Spesen` wird der Artikel für diese festen Positionen vorgeschlagen.
+- **Wünsche im Freitextfeld:** Mit der Zeile `notes = Feldschlüssel` bei den Formularfeldern (neutral wählbar) entsteht bei einer Anfrage mit Text in diesem Feld nur ein Entwurf, auch im Automatik-Modus. Du bekommst eine Meldung aufs Handy mit dem Text (gekürzt auf 300 Zeichen), der Grund steht auch in der Übersicht. Es geht keine Mail raus, bevor du das Angebot geprüft hast. Ohne die Zeile ändert sich nichts.
 - **Verständliche Meldung statt Fehler bei fehlender Zuordnung:** Hat nur ein Thema keinen Artikel, entsteht ein Entwurf mit dem Grund. Hat keins einen, steht die Anfrage als Fehler in der Übersicht und lässt sich nach der Zuordnung wiederholen.
 
 ### Behoben

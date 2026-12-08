@@ -47,6 +47,15 @@ class CalcTest(unittest.TestCase):
         self.assertTrue(calculate(inquiry(), SETTINGS, 0).review)
         self.assertTrue(calculate(inquiry(), SETTINGS, 5000).review)
 
+    def test_customer_wishes_need_a_look(self):
+        wish = Inquiry(**{**inquiry().__dict__, "notes": "Bitte  nur\nnachmittags " + "x" * 400})
+        review = calculate(wish, SETTINGS, 55).review
+        self.assertEqual(len(review), 1)
+        self.assertTrue(review[0].startswith("Kunde hat Wünsche eingetragen: „Bitte nur nachmittags x"))
+        self.assertTrue(review[0].endswith("…“"))
+        self.assertLess(len(review[0]), 360)
+        self.assertEqual(calculate(inquiry(), SETTINGS, 55).review, [])
+
     def test_km_response(self):
         self.assertEqual(km_from_response({"routes": [{"distance_meters": 55007}]}), 55.0)
         self.assertIsNone(km_from_response({"routes": []}))
@@ -61,6 +70,15 @@ class ParseTest(unittest.TestCase):
         i = parse_inquiry(sub, m)
         self.assertEqual((i.last_name, i.participants, i.topics, i.street, i.zip, i.city),
                          ("Muster", 12, ("A", "B"), "Weg 1", "31860", "Emmerthal"))
+
+
+class NotesFieldTest(unittest.TestCase):
+    SUB = {"id": "x", "createdDate": "2026-12-01T10:00:00Z", "submissions": {"w": "  Wunsch  ", "leer": "  "}}
+
+    def test_neutral_field_role(self):
+        self.assertEqual(parse_inquiry(self.SUB, {"notes": "w"}).notes, "Wunsch")
+        self.assertEqual(parse_inquiry(self.SUB, {"notes": "leer"}).notes, "")
+        self.assertEqual(parse_inquiry(self.SUB, {}).notes, "")  # ohne Zeile wird nichts geprüft
 
 
 class QuoteTest(unittest.TestCase):

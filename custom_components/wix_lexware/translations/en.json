@@ -307,7 +307,7 @@
           "quote_mail_mode": "Off, confirm first or automatic. Only the finished quote is sent, never a draft and never in test mode.",
           "quote_start_date": "Requests before this day are skipped.",
           "quote_form_id": "The request form from Wix Forms.",
-          "quote_fields": "One line per field: role, equals sign, key of the form field. Roles: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics.",
+          "quote_fields": "One line per field: role, equals sign, key of the form field. Roles: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics, notes (free text from the customer: then only a draft is created and you get a notification).",
           "quote_nights": "One line per topic: text in the form, equals sign, number of overnight stays. Without a line the number of days applies.",
           "quote_validity_days": "That many days from the quote date.",
           "quote_doodle_url": "Appears in the mail where the placeholder doodle is.",

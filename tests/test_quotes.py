@@ -47,9 +47,9 @@ class Client:
         return "c1"
 
 
-def sub(i="s1", topics=("KGG",), km_ok=True, participants="8", created="2026-12-08T10:00:00Z"):
+def sub(i="s1", topics=("KGG",), km_ok=True, participants="8", created="2026-12-08T10:00:00Z", wishes=""):
     return {"id": i, "createdDate": created, "submissions": {
-        "n": "Muster", "v": "Max", "m": "a@b.de", "p": "Praxis", "t": list(topics), "z": participants}}
+        "n": "Muster", "v": "Max", "m": "a@b.de", "p": "Praxis", "t": list(topics), "z": participants, "w": wishes}}
 
 
 def make(mode=MODE_AUTO, mail=MODE_AUTO, test=False, km=55.0, start=None, topic_articles=None):
@@ -57,7 +57,7 @@ def make(mode=MODE_AUTO, mail=MODE_AUTO, test=False, km=55.0, start=None, topic_
     cfg = QuoteConfig(mode=mode, mail_mode=mail, article_ids={"handout": "d", "km": "k", "overnight": "o"},
                       topic_articles={norm("KGG"): "h", norm("Screening"): "s"} if topic_articles is None else topic_articles,
                       field_map={"last_name": "n", "first_name": "v", "email": "m", "practice": "p", "topics": "t",
-                                 "participants": "z"}, start_date=start, doodle="https://doodle.example/x", sender="me@x.de")
+                                 "participants": "z", "notes": "w"}, start_date=start, doodle="https://doodle.example/x", sender="me@x.de")
     settings = InhouseSettings(ue_per_day=10, overnight_multi_km=100, topic_ue={norm("KGG"): Decimal(40), norm("Screening"): Decimal(10)})
 
     async def distance(inq):
@@ -145,6 +145,23 @@ class FlowTest(unittest.TestCase):
         quote = run(proc.process(quote.key))
         self.assertEqual(quote.state, DRAFT)
         self.assertIn("unterschiedliche Steuersätze", quote.review)
+
+    def test_wishes_give_draft_push_and_no_mail(self):
+        proc, client, sent, notes = make()
+        quote, _ = run(proc.receive(sub(wishes="Bitte nur nachmittags")))
+        quote = run(proc.process(quote.key))
+        self.assertEqual(quote.state, DRAFT)
+        self.assertFalse(client.created[0][1])  # nicht fertiggestellt
+        self.assertEqual((sent, client.contacts), ([], []))
+        self.assertIn("Bitte nur nachmittags", quote.review)
+        self.assertEqual(notes[-1][0], "Angebotsentwurf bitte prüfen")
+        self.assertIn("Bitte nur nachmittags", notes[-1][1])
+        self.assertIn("Bitte nur nachmittags", overview_rows(proc.book)[0]["fehler"])
+
+    def test_empty_wishes_change_nothing(self):
+        proc, client, sent, _ = make()
+        quote, _ = run(proc.receive(sub(wishes="")))
+        self.assertEqual(run(proc.process(quote.key)).state, CREATED)
 
     def test_approve_mode(self):
         proc, client, *_ = make(mode=MODE_APPROVE, mail="approve")

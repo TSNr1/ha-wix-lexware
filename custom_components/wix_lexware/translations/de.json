@@ -307,7 +307,7 @@
           "quote_mail_mode": "Aus, erst bestätigen oder automatisch. Verschickt wird nur das fertige Angebot, nie ein Entwurf und nie im Testmodus.",
           "quote_start_date": "Anfragen vor diesem Tag werden ausgelassen.",
           "quote_form_id": "Das Anfrageformular aus Wix Forms.",
-          "quote_fields": "Eine Zeile je Feld: Rolle, Gleichheitszeichen, Schlüssel des Formularfelds. Rollen: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics.",
+          "quote_fields": "Eine Zeile je Feld: Rolle, Gleichheitszeichen, Schlüssel des Formularfelds. Rollen: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics, notes (Freitext des Kunden: dann entsteht nur ein Entwurf und du bekommst eine Meldung).",
           "quote_nights": "Eine Zeile je Thema: Text im Formular, Gleichheitszeichen, Anzahl Übernachtungen. Ohne Zeile gilt die Anzahl der Tage.",
           "quote_validity_days": "So viele Tage ab dem Angebotsdatum.",
           "quote_doodle_url": "Steht in der Mail an der Stelle des Platzhalters doodle.",

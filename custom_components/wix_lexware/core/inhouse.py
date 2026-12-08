@@ -18,8 +18,9 @@ from .lexware import _stamp
 
 # Rollen der Formularfelder und der Artikel. Die Einstellungen ordnen jeder Rolle ein Feld bzw. einen Artikel zu.
 FIELD_ROLES = ("last_name", "first_name", "full_name", "email", "phone", "practice", "address", "street", "zip", "city",
-               "participants", "topics")
+               "participants", "topics", "notes")
 ARTICLE_ROLES = ("handout", "km", "overnight")  # Handout, Kilometer, Spesen je Übernachtung (die Themen haben je einen eigenen Artikel)
+NOTES_SHOWN = 300  # so viel vom Wunschtext steht in Meldung und Übersicht
 CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
 
@@ -48,6 +49,7 @@ class Inquiry:
     city: str = ""
     participants: int = 0
     topics: tuple[str, ...] = ()
+    notes: str = ""  # Freitext des Kunden (Wünsche): dann prüft ein Mensch das Angebot
 
     @property
     def key(self) -> str:
@@ -162,7 +164,7 @@ def parse_inquiry(submission: Mapping[str, Any], field_map: Mapping[str, str]) -
     return Inquiry(
         submission_id=sub_id, created=created, first_name=first, last_name=last, email=_text(get("email")),
         phone=_text(get("phone")), practice=_text(get("practice")), street=street, zip=zip_code, city=city,
-        participants=participants, topics=tuple(_values(get("topics"))))
+        participants=participants, topics=tuple(_values(get("topics"))), notes=_text(get("notes")))
 
 
 @dataclass
@@ -201,6 +203,9 @@ def calculate(inquiry: Inquiry, settings: InhouseSettings, km_one_way: float | N
     calc.days = sum(days for _, days in days_per_topic)
     if inquiry.participants <= 0:
         calc.review.append("Die Teilnehmerzahl fehlt oder ist 0")
+    if inquiry.notes:
+        text = " ".join(inquiry.notes.split())
+        calc.review.append(f"Kunde hat Wünsche eingetragen: „{text[:NOTES_SHOWN]}{'…' if len(text) > NOTES_SHOWN else ''}“")
     if km_one_way is None:
         calc.review.append(distance_problem or "Die Entfernung konnte nicht berechnet werden")
     elif km_one_way <= 0 or (settings.max_km and km_one_way > settings.max_km):
