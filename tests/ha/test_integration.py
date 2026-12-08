@@ -775,6 +775,7 @@ def _invoice_with_pdf(hass_storage, tmp_path, key="events:A-1", test=False):
 
 
 async def test_invoice_mail_is_sent_through_the_configured_server(hass, aioclient_mock, hass_storage, tmp_path):
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
     _invoice_with_pdf(hass_storage, tmp_path)
     entry = _entry("auto", mail_mode="approve", smtp_host="smtp.example.org", smtp_port=587, smtp_security="starttls",
                    smtp_user="info@fieom.de", smtp_password="geheim", mail_bcc="info@fieom.de")
@@ -832,6 +833,7 @@ async def test_invoice_mail_refuses_test_orders_and_unknown_orders(hass, aioclie
 
 
 async def test_invoice_mail_uses_the_address_of_the_lexware_customer(hass, aioclient_mock, hass_storage, tmp_path):
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
     _invoice_with_pdf(hass_storage, tmp_path)
     hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["contact_id"] = "c-1"
     aioclient_mock.get(f"{API}/contacts/c-1", json={"emailAddresses": {"business": ["rechnung@kunde.example"]},
@@ -888,6 +890,7 @@ async def test_show_lexware_invoice_returns_invoice_and_contact(hass, aioclient_
 
 
 async def test_send_mails_button_sends_waiting_invoices(hass, aioclient_mock, hass_storage, tmp_path):
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
     _invoice_with_pdf(hass_storage, tmp_path)
     hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["mail_state"] = "waiting"
     entry = _entry("auto", mail_mode="approve", smtp_host="smtp.example.org", smtp_user="info@fieom.de")
@@ -919,3 +922,57 @@ async def test_send_mails_button_sends_waiting_invoices(hass, aioclient_mock, ha
         await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
     assert sent == ["max@example.org"]
     assert _stored_entry(hass_storage)["mail_state"] == "sent"
+
+
+def _attachments_of(sent_messages):
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=None, context=None):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def starttls(self, context=None):
+            pass
+
+        def login(self, user, password):
+            pass
+
+        def send_message(self, message, to_addrs=None):
+            sent_messages.append(next(message.iter_attachments()).get_payload(decode=True))
+
+    return FakeSMTP
+
+
+def _mail_entry():
+    return _entry("auto", mail_mode="approve", smtp_host="smtp.example.org", smtp_port=587, smtp_security="starttls",
+                  smtp_user="info@fieom.de", smtp_password="geheim")
+
+
+async def test_mail_attachment_is_fetched_fresh_from_lexware(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    fresh = b"%PDF-1.7 von Hand geaendert"
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=fresh)
+    entry = _mail_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    attachments = []
+    with patch("custom_components.wix_lexware.manager.smtplib.SMTP", _attachments_of(attachments)):
+        await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
+    assert attachments == [fresh]
+    assert Path(_stored_entry(hass_storage)["pdf_path"]).read_bytes() == fresh
+
+
+async def test_mail_uses_the_saved_pdf_when_lexware_cannot_deliver(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", status=500, text="kaputt")
+    entry = _mail_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    attachments = []
+    with patch("custom_components.wix_lexware.manager.smtplib.SMTP", _attachments_of(attachments)):
+        await hass.services.async_call(DOMAIN, "send_invoice_mail", {"order": "events:A-1"}, blocking=True)
+    assert attachments == [PDF]

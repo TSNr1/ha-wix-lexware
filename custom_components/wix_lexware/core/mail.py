@@ -186,7 +186,7 @@ class Mailer:
     def __init__(
         self, ledger: Ledger, settings: MailSettings, mode: str,
         send: Callable[[EmailMessage, list[str]], Awaitable[None]],
-        read_pdf: Callable[[str], Awaitable[bytes]],
+        read_pdf: Callable[[Entry], Awaitable[bytes]],
         persist: Callable[[], Awaitable[None]],
         notify: Callable[[str, str], Awaitable[None]],
         lookup: Callable[[Entry], Awaitable[Details]] | None = None,
@@ -258,7 +258,7 @@ class Mailer:
 
     async def _deliver(self, entry: Entry, address: str, values: dict[str, str]) -> None:
         try:
-            pdf = await self._read_pdf(entry.pdf_path)
+            pdf = await self._read_pdf(entry)
             message = build_message(entry, self.settings, pdf, address, values)
             bcc = [self.settings.bcc] if self.settings.bcc else []
             await self._send(message, [address, *bcc])

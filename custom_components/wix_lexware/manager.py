@@ -119,7 +119,7 @@ class WixLexwareManager:
                 sender=str(config.get(CONF_MAIL_FROM) or user), bcc=str(config.get(CONF_MAIL_BCC) or ""),
                 subject=str(config.get(CONF_MAIL_SUBJECT) or DEFAULT_SUBJECT), body=str(config.get(CONF_MAIL_BODY) or DEFAULT_BODY),
                 company={name: str(config.get(key) or "") for name, key in COMPANY_FIELDS.items()}),
-            self.mail_mode, send=self._smtp_send, read_pdf=self._read_pdf, persist=self._persist, notify=self._notify,
+            self.mail_mode, send=self._smtp_send, read_pdf=lambda entry: self._fresh_pdf(client, entry), persist=self._persist, notify=self._notify,
             lookup=lambda entry: self._lexware_details(client, entry))
         self.processor = Processor(
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
@@ -300,6 +300,17 @@ class WixLexwareManager:
 
     async def _read_pdf(self, path: str) -> bytes:
         return await self.hass.async_add_executor_job(Path(path).read_bytes)
+
+    async def _fresh_pdf(self, client: LexwareClient, entry: Entry) -> bytes:
+        """Die Rechnung für den Mailanhang: frisch aus Lexware, damit Änderungen von Hand (Datum, Text) mitkommen.
+        Die gespeicherte Kopie wird aufgefrischt. Ist Lexware nicht erreichbar, gilt die Kopie vom Anlegen."""
+        try:
+            pdf = await client.get_invoice_pdf(entry.invoice_id)
+        except LexwareError as err:
+            _LOGGER.warning("PDF zu %s bei Lexware nicht abrufbar, es gilt die gespeicherte Kopie: %s", entry.key, err)
+            return await self._read_pdf(entry.pdf_path)
+        entry.pdf_path = await self._save_pdf(entry.invoice_number or entry.invoice_id, pdf)
+        return pdf
 
     async def _smtp_send(self, message: EmailMessage, recipients: list[str]) -> None:
         """Schickt die Mail über das eingetragene Postfach. Läuft im Hintergrund, damit Home Assistant nicht wartet."""

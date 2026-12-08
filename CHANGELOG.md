@@ -2,6 +2,13 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.13.2] - 2026-12-08
+
+Der Anhang der Rechnungsmail ist jetzt immer die aktuelle Rechnung aus Lexware.
+
+### Behoben
+- **Aktuelles PDF im Mailanhang:** Bisher hing an der Mail die PDF, die beim Anlegen der Rechnung gespeichert wurde. Hast du die Rechnung danach in Lexware von Hand geändert (Datum, Adresse, Text), zeigte der Anhang noch den alten Stand, während der Mailtext schon die neuen Werte nannte. Jetzt lädt die Integration die PDF unmittelbar vor dem Versand frisch aus Lexware und frischt die gespeicherte Kopie auf. Ist Lexware in dem Moment nicht erreichbar, wird die gespeicherte Kopie verwendet und eine Warnung ins Protokoll geschrieben.
+
 ## [0.13.1] - 2026-12-08
 
 Eine Überschrift im Feld für die abweichende Rechnungsadresse wird jetzt nicht mehr als Empfänger gezählt.
