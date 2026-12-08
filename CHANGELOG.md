@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.14.2] - 2026-12-08
+
+Rechnungen tragen jetzt das Datum, an dem sie entstehen, nicht mehr das Bestelldatum aus Wix.
+
+### Geändert
+- **Rechnungsdatum und Fälligkeit:** Das Belegdatum ist der Tag, an dem die Integration die Rechnung in Lexware anlegt (Zeitzone aus den Einstellungen). Die Fälligkeit folgt daraus mit dem eingestellten Zahlungsziel. Bisher stand das Bestelldatum aus Wix auf der Rechnung. Das fiel auf, wenn eine Bestellung erst später verarbeitet wird, etwa nach einer Freigabe, nach dem Knopf *Abrufen* oder beim Nachholen älterer Bestellungen. Die Rechnung war dann schon bei der Erstellung fällig.
+- **Leistungsdatum unverändert:** Bei Tickets bleibt es der erste Tag der Veranstaltung, sonst der Tag der Bestellung.
+
 ## [0.14.1] - 2026-12-08
 
 Im mitgelieferten Dashboard fehlte bei der Auswahl *Wartende Zahlung* das Symbol.
