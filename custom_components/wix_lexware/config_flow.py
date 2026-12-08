@@ -18,7 +18,7 @@ from .const import (
     CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_PAID_SYNC,
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST, CONF_SMTP_PASSWORD,
     CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SECURITIES, SMTP_STARTTLS, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
-    CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
+    CONF_POLL_MINUTES, CONF_PDF_KEEP_DAYS, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
 from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MAIL_MODES
 from .core.paid import PAID_APPROVE, PAID_MODES
@@ -85,6 +85,8 @@ def _settings_schema(hass: HomeAssistant, with_key: bool) -> vol.Schema:
     fields[vol.Required(CONF_SYNC_PRICES, default=False)] = selector.BooleanSelector()
     fields[vol.Required(CONF_POLL_MINUTES, default=DEFAULT_POLL_MINUTES)] = selector.NumberSelector(
         selector.NumberSelectorConfig(min=5, max=1440, step=5, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX))
+    fields[vol.Required(CONF_PDF_KEEP_DAYS, default=DEFAULT_PDF_KEEP_DAYS)] = selector.NumberSelector(
+        selector.NumberSelectorConfig(min=0, max=365, step=1, unit_of_measurement="d", mode=selector.NumberSelectorMode.BOX))
     for key, default in TAX_NOTES.values():
         fields[vol.Optional(key, default=default)] = selector.TextSelector()
     fields[vol.Optional(CONF_CLOSING_TEXT, default="")] = selector.TextSelector(selector.TextSelectorConfig(multiline=True))

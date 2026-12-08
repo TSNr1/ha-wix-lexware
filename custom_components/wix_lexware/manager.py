@@ -26,7 +26,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import (
     CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
-    CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
+    CONF_PDF_KEEP_DAYS, CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     CONF_CLOSING_TEXT, CONF_PAID_SYNC, LEXWARE_PAYMENT_EVENT,
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST,
     CONF_SMTP_PASSWORD, CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SSL, SMTP_STARTTLS,
@@ -66,6 +66,7 @@ class WixLexwareManager:
         self.last_fetch_at: datetime | None = None  # Zeitpunkt des letzten erfolgreichen Abrufs
         self._fetch_lock = asyncio.Lock()
         self._unsub_poll: CALLBACK_TYPE | None = None
+        self._unsub_cleanup: CALLBACK_TYPE | None = None
         self._poll_error = ""
 
     @property
@@ -159,6 +160,8 @@ class WixLexwareManager:
             self._schedule(entry.key)
         if self.auto_fetch and self.wix is not None:
             self._start_polling()
+        self._unsub_cleanup = async_track_time_interval(self.hass, self.async_cleanup_pdfs, timedelta(hours=24))
+        self.entry.async_create_background_task(self.hass, self.async_cleanup_pdfs(), f"{DOMAIN}_pdf_cleanup")
 
     async def _reconsider_skipped(self, applied: str | None) -> None:
         """Wird das Startdatum nach vorn verschoben, werden Bestellungen wieder geprüft, die wegen des alten
@@ -181,6 +184,9 @@ class WixLexwareManager:
 
     def async_unload(self) -> None:
         self._stop_polling()
+        if self._unsub_cleanup is not None:
+            self._unsub_cleanup()
+            self._unsub_cleanup = None
         webhook.async_unregister(self.hass, self.webhook_id)
         webhook.async_unregister(self.hass, self.lexware_webhook_id)
 
@@ -321,14 +327,52 @@ class WixLexwareManager:
 
     async def _fresh_pdf(self, client: LexwareClient, entry: Entry) -> bytes:
         """Die Rechnung für den Mailanhang: frisch aus Lexware, damit Änderungen von Hand (Datum, Text) mitkommen.
-        Die gespeicherte Kopie wird aufgefrischt. Ist Lexware nicht erreichbar, gilt die Kopie vom Anlegen."""
+        Eine noch vorhandene Kopie wird aufgefrischt, eine aufgeräumte nicht neu angelegt. Ist Lexware nicht erreichbar,
+        gilt die Kopie vom Anlegen."""
         try:
             pdf = await client.get_invoice_pdf(entry.invoice_id)
         except LexwareError as err:
             _LOGGER.warning("PDF zu %s bei Lexware nicht abrufbar, es gilt die gespeicherte Kopie: %s", entry.key, err)
             return await self._read_pdf(entry.pdf_path)
-        entry.pdf_path = await self._save_pdf(entry.invoice_number or entry.invoice_id, pdf)
+        if entry.pdf_path and await self.hass.async_add_executor_job(Path(entry.pdf_path).exists):
+            entry.pdf_path = await self._save_pdf(entry.invoice_number or entry.invoice_id, pdf)
         return pdf
+
+    @property
+    def pdf_keep_days(self) -> int:
+        return max(0, int(self._config.get(CONF_PDF_KEEP_DAYS, DEFAULT_PDF_KEEP_DAYS)))
+
+    async def async_cleanup_pdfs(self, _now: datetime | None = None) -> list[str]:
+        """Löscht gespeicherte PDF-Kopien, die älter sind als eingestellt. Nur Kopien, deren Mail erledigt ist
+        (verschickt, von Hand verschickt oder kein Mailversand); wartende und gescheiterte Mails behalten ihre Kopie.
+        Die Rechnung selbst bleibt in Lexware, bei einem Versand wird die PDF dort frisch geholt."""
+        days = self.pdf_keep_days
+        if days == 0:
+            return []
+        mail_off = self.mail_mode == MAIL_OFF
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).timestamp()
+        paths = sorted({e.pdf_path for e in self.ledger.entries.values()
+                        if e.pdf_path and (e.mail_state == "sent" or (not e.mail_state and mail_off))})
+        blocked = {e.pdf_path for e in self.ledger.entries.values() if e.pdf_path and e.mail_state in ("waiting", "failed")}
+
+        def clean() -> list[str]:
+            removed = []
+            for name in paths:
+                path = Path(name)
+                try:
+                    if name not in blocked and path.stat().st_mtime < cutoff:
+                        path.unlink()
+                        removed.append(path.name)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    _LOGGER.warning("PDF-Kopie %s nicht gelöscht: %s", path.name, err)
+            return removed
+
+        removed = await self.hass.async_add_executor_job(clean)
+        if removed:
+            _LOGGER.info("%d alte PDF-Kopie(n) gelöscht", len(removed))
+        return removed
 
     async def _smtp_send(self, message: EmailMessage, recipients: list[str]) -> None:
         """Schickt die Mail über das eingetragene Postfach. Läuft im Hintergrund, damit Home Assistant nicht wartet."""
