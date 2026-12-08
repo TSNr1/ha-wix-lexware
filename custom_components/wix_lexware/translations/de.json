@@ -2,86 +2,116 @@
   "config": {
     "step": {
       "user": {
-        "title": "Wix → Lexware",
-        "description": "Neue Bestellungen aus Wix werden zu Rechnungen in Lexware Office. Den API-Schlüssel legst du in Lexware Office unter *Weitere Apps → Öffentliche API* an.",
+        "title": "Verbindungen",
+        "description": "Neue Bestellungen aus Wix werden zu Rechnungen in Lexware Office. Den API-Schlüssel legst du in Lexware Office unter *Weitere Apps → Öffentliche API* an. Den Wix-Schlüssel brauchst du nur, wenn die Integration Bestellungen selbst abholen soll. Alles Weitere stellst du auf den nächsten Seiten ein und kannst es später ändern.\n\nSchlüssel anlegen: [Lexware Öffentliche API]({lexware_url}) und [Wix API-Schlüssel]({wix_url}).",
         "data": {
           "api_key": "API-Schlüssel von Lexware Office",
-          "start_date": "Startdatum",
+          "wix_api_key": "Wix-API-Schlüssel",
+          "wix_site_id": "Wix-Website-ID",
+          "start_date": "Startdatum"
+        },
+        "data_description": {
+          "wix_api_key": "Du legst ihn in Wix an: [API-Schlüssel öffnen]({wix_url}). Leer lassen, um nur den Webhook zu nutzen.",
+          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
+          "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
+          "api_key": "Du legst ihn in Lexware Office an: [Öffentliche API öffnen]({lexware_url})."
+        }
+      },
+      "workflow": {
+        "title": "Ablauf",
+        "description": "Wie sollen Bestellungen, Zahlungen und Rechnungsmails behandelt werden? Du kannst alles später in den Einstellungen ändern.",
+        "data": {
           "mode": "Ablauf",
+          "paid_sync": "Bezahlte Rechnungen an Wix melden",
+          "mail_mode": "Rechnung per Mail an den Kunden schicken",
+          "poll_minutes": "Abstand des automatischen Abrufs (Minuten, Vorgabe 300 = 5 Stunden)"
+        },
+        "data_description": {
+          "mode": "Bei der Freigabe in Home Assistant prüfst du jede Bestellung, bevor die Rechnung entsteht. Ein Lexware-Entwurf kann nur in Lexware selbst fertiggestellt werden.",
+          "paid_sync": "Wenn du eine Rechnung in Lexware als bezahlt markierst (zum Beispiel bei Vorkasse oder bei von Hand gebuchten Bestellungen), kann die Bestellung in Wix ebenfalls als bezahlt markiert werden. Dazu muss Lexware Home Assistant über eine öffentliche https-Adresse erreichen können. Lexware wird dabei nur gelesen.",
+          "mail_mode": "Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb das PDF der fertigen Rechnung selbst an eine Mail an die Kundenadresse aus der Bestellung. Bei Firmenkunden ist das PDF die E-Rechnung (ZUGFeRD) und wird unverändert verschickt. Es gehen nur fertige Rechnungen raus, nie Entwürfe. Lexware erfährt nicht, dass die Rechnung verschickt wurde.",
+          "poll_minutes": "So oft holt die Integration neue Bestellungen aus Wix, wenn der Schalter „Automatisch abrufen“ an ist. Mindestens 5 Minuten."
+        }
+      },
+      "invoice": {
+        "title": "Rechnung",
+        "description": "Zahlungsziel, Steuer und Texte auf der Rechnung.",
+        "data": {
           "payment_term_days": "Zahlungsziel bei Vorkasse (Tage)",
           "vatfree_when_zero": "Rechnungen ohne Umsatzsteuer ausstellen, wenn die Hauptleistung 0 % hat",
-          "notify_service": "Benachrichtigung aufs Handy",
-          "dashboard_url": "Dashboard-Adresse für die Handy-Meldung (z. B. /dashboard-wix/uebersicht)",
+          "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
           "tax_note_booking": "Steuerhinweis für Buchungen",
           "tax_note_events": "Steuerhinweis für Events",
           "tax_note_shop": "Steuerhinweis für Shop-Käufe",
-          "closing_text": "Dankestext am Ende der Rechnung",
-          "test_from": "Testzeitraum ab",
-          "test_to": "Testzeitraum bis",
-          "wix_api_key": "Wix-API-Schlüssel",
-          "wix_site_id": "Wix-Website-ID",
-          "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
-          "poll_minutes": "Abstand des automatischen Abrufs (Minuten, Vorgabe 300 = 5 Stunden)",
-          "pdf_keep_days": "PDF-Kopien aufbewahren (Tage, 0 = nie löschen)",
-          "paid_sync": "Bezahlte Rechnungen an Wix melden",
-          "mail_mode": "Rechnung per Mail an den Kunden schicken",
+          "closing_text": "Dankestext am Ende der Rechnung"
+        },
+        "data_description": {
+          "vatfree_when_zero": "Frage vorher deinen Steuerberater, welche Leistungen steuerfrei sind.",
+          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix.",
+          "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "closing_text": "Steht ganz unten im Schlusstext, nach Bestellnummer und Steuerhinweis, zum Beispiel „Vielen Dank für Ihre Bestellung“. Lexware übernimmt den Standardtext der Vorlage nicht, wenn die Integration den Schlusstext setzt. Leer lassen für keinen Text."
+        }
+      },
+      "mail": {
+        "title": "Rechnungsmail",
+        "description": "Die Rechnung geht als PDF-Anhang an den Kunden. Betreff und Text dürfen Platzhalter enthalten, jeweils in geschweiften Klammern. Rechnung: number (Rechnungsnummer), date (Rechnungsdatum), due_date (Fälligkeit), total (Betrag), paid (Zahlungshinweis), item (Hauptleistung), items (alle Positionen), quantity (Anzahl), service_date (Leistungsdatum), participants (Teilnehmer). Bestellung: order_id (Bestellnummer in Wix), order_date (Bestelldatum), source (Ticket, Shop oder Buchung), payment_method (Zahlart), note (Anmerkung), today (heutiges Datum). Kunde: name (Firma oder Name), first_name, last_name, customer_email, customer_address, street, zip, city, country. Eigene Firma: company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature. Steht der Versand auf *Aus*, erscheint diese Seite nicht.",
+        "data": {
           "smtp_host": "Mailserver (SMTP)",
-          "smtp_port": "Port des Mailservers",
           "smtp_security": "Verschlüsselung",
+          "smtp_port": "Port des Mailservers",
           "smtp_user": "Mailkonto (Benutzername)",
           "smtp_password": "Passwort des Mailkontos",
           "mail_from": "Absenderadresse",
           "mail_bcc": "Blindkopie an",
           "mail_subject": "Betreff der Mail",
           "mail_body": "Text der Mail",
-          "company_name": "Firmenname",
-          "company_owner": "Inhaber",
-          "company_address": "Firmenanschrift",
-          "company_phone": "Telefon der Firma",
-          "company_email": "Mailadresse der Firma",
-          "company_web": "Website der Firma",
-          "company_tax_id": "Steuernummer oder USt-IdNr.",
-          "company_bank": "Bankverbindung",
-          "company_signature": "Signatur"
+          "smtp_check": "Mailkonto beim Speichern prüfen"
         },
         "data_description": {
-          "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
-          "mode": "Bei der Freigabe in Home Assistant prüfst du jede Bestellung, bevor die Rechnung entsteht. Ein Lexware-Entwurf kann nur in Lexware selbst fertiggestellt werden.",
-          "vatfree_when_zero": "Frage vorher deinen Steuerberater, welche Leistungen steuerfrei sind.",
-          "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
-          "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
-          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
-          "closing_text": "Steht ganz unten im Schlusstext, nach Bestellnummer und Steuerhinweis, zum Beispiel „Vielen Dank für Ihre Bestellung“. Lexware übernimmt den Standardtext der Vorlage nicht, wenn die Integration den Schlusstext setzt. Leer lassen für keinen Text.",
-          "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
-          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
-          "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
-          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
-          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix.",
-          "poll_minutes": "So oft holt die Integration neue Bestellungen aus Wix, wenn der Schalter „Automatisch abrufen“ an ist. Mindestens 5 Minuten.",
-          "pdf_keep_days": "Nach so vielen Tagen löscht die Integration die gespeicherten PDF-Kopien der Rechnungen im Ordner wix_lexware/rechnungen, sobald die Mail dazu erledigt ist. Kopien mit wartender oder gescheiterter Mail bleiben. Die Rechnung bleibt in Lexware, für den Mailversand wird die PDF dort frisch geholt. Vorgabe 3, 0 löscht nie.",
-          "paid_sync": "Wenn du eine Rechnung in Lexware als bezahlt markierst (zum Beispiel bei Vorkasse oder bei von Hand gebuchten Bestellungen), kann die Bestellung in Wix ebenfalls als bezahlt markiert werden. Dazu muss Lexware Home Assistant über eine öffentliche https-Adresse erreichen können. Lexware wird dabei nur gelesen.",
-          "mail_mode": "Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb das PDF der fertigen Rechnung selbst an eine Mail an die Kundenadresse aus der Bestellung. Bei Firmenkunden ist das PDF die E-Rechnung (ZUGFeRD) und wird unverändert verschickt. Es gehen nur fertige Rechnungen raus, nie Entwürfe. Lexware erfährt nicht, dass die Rechnung verschickt wurde.",
           "smtp_host": "Server für den Mailversand deines Mailkontos, zum Beispiel smtp.example.org. Das steht bei deinem Mailanbieter.",
+          "smtp_security": "STARTTLS gehört meist zu Port 587, SSL/TLS zu Port 465.",
+          "smtp_port": "Meist 587 (STARTTLS) oder 465 (SSL/TLS).",
           "smtp_user": "Meist die Mailadresse selbst.",
           "smtp_password": "Bei manchen Anbietern ein eigenes App-Passwort, nicht das normale Passwort.",
           "mail_from": "Leer lassen, um das Mailkonto zu verwenden.",
           "mail_bcc": "Jede verschickte Rechnung geht zusätzlich als Blindkopie hierhin, damit du sie siehst. Ein Versand per SMTP legt keine Kopie im Ordner Gesendet ab.",
-          "mail_subject": "Leer lassen für den Vorgabetext. Platzhalter in geschweiften Klammern. Rechnung: number (Rechnungsnummer), date (Rechnungsdatum), due_date (Fälligkeit), total (Betrag), paid (Zahlungshinweis), item (Hauptleistung), items (alle Positionen), quantity (Anzahl), service_date (Leistungsdatum), participants (Teilnehmer). Bestellung: order_id (Bestellnummer in Wix), order_date (Bestelldatum), source (Ticket, Shop oder Buchung), payment_method (Zahlart), note (Anmerkung), today (heutiges Datum). Kunde: name (Firma oder Name), first_name, last_name, customer_email, customer_address, street, zip, city, country. Eigene Firma: company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature.",
-          "mail_body": "Leer lassen für den Vorgabetext. Platzhalter in geschweiften Klammern. Rechnung: number (Rechnungsnummer), date (Rechnungsdatum), due_date (Fälligkeit), total (Betrag), paid (Zahlungshinweis), item (Hauptleistung), items (alle Positionen), quantity (Anzahl), service_date (Leistungsdatum), participants (Teilnehmer). Bestellung: order_id (Bestellnummer in Wix), order_date (Bestelldatum), source (Ticket, Shop oder Buchung), payment_method (Zahlart), note (Anmerkung), today (heutiges Datum). Kunde: name (Firma oder Name), first_name, last_name, customer_email, customer_address, street, zip, city, country. Eigene Firma: company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature.",
-          "company_name": "Eigene Firmendaten für die Mail. Sie stehen dort, wo du den Platzhalter einsetzt, und ändern nichts an der Rechnung bei Lexware. Platzhalter: company.",
-          "company_owner": "Platzhalter: owner.",
-          "company_address": "Platzhalter: company_address. Mehrere Zeilen sind möglich.",
-          "company_phone": "Platzhalter: company_phone.",
-          "company_email": "Platzhalter: company_email.",
-          "company_web": "Platzhalter: company_web.",
-          "company_tax_id": "Platzhalter: company_tax_id.",
-          "company_bank": "Platzhalter: company_bank, zum Beispiel IBAN und Bank.",
-          "company_signature": "Ein Block, den du einmal schreibst und im Text mit dem Platzhalter signature einfügst. Er darf selbst Platzhalter wie company oder company_phone enthalten (in geschweiften Klammern)."
+          "mail_subject": "Leer lassen für den Vorgabetext. Platzhalter siehe oben.",
+          "mail_body": "Leer lassen für den Vorgabetext. Platzhalter siehe oben.",
+          "smtp_check": "Meldet sich einmal beim Mailserver an, ohne etwas zu verschicken. Ausschalten, wenn der Server gerade nicht erreichbar ist."
         }
       },
-      "webhook": {
-        "title": "In Wix eintragen",
-        "description": "Wix schickt neue Bestellungen an diese Adresse (Methode POST). Das Geheimnis gehört im Header `X-Webhook-Secret` mit.\n\nAdresse: `{url}`\n\nGeheimnis: `{secret}`\n\nDu findest beides später unter *Optionen* wieder."
+      "company": {
+        "title": "Firmendaten",
+        "description": "Diese Angaben stehen als Platzhalter für Mailtext und Signatur bereit (company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature). An der Rechnung bei Lexware ändern sie nichts. Alle Felder sind freiwillig.",
+        "data": {
+          "company_name": "Firmenname",
+          "company_owner": "Inhaber",
+          "company_phone": "Telefon der Firma",
+          "company_email": "Mailadresse der Firma",
+          "company_web": "Website der Firma",
+          "company_tax_id": "Steuernummer oder USt-IdNr.",
+          "company_address": "Firmenanschrift",
+          "company_bank": "Bankverbindung",
+          "company_signature": "Signatur"
+        },
+        "data_description": {
+          "company_address": "Mehrere Zeilen sind möglich.",
+          "company_bank": "Zum Beispiel IBAN und Bank, mehrere Zeilen sind möglich.",
+          "company_signature": "Ein Block, den du einmal schreibst und im Text mit dem Platzhalter signature einfügst. Er darf selbst Platzhalter wie company oder company_phone enthalten."
+        }
+      },
+      "notify": {
+        "title": "Meldungen und Dashboard",
+        "description": "Meldungen der Integration erscheinen in Home Assistant. Hier wählst du zusätzlich dein Handy mit der Companion-App und, wohin das Antippen einer Meldung führt.",
+        "data": {
+          "notify_service": "Benachrichtigung aufs Handy",
+          "dashboard_url": "Dashboard-Adresse für die Handy-Meldung (z. B. /dashboard-wix/uebersicht)"
+        },
+        "data_description": {
+          "dashboard_url": "Seite, die das Antippen einer Meldung in der Companion-App öffnet, zum Beispiel /dashboard-wix/uebersicht. Leer lassen für keinen Link."
+        }
       }
     },
     "error": {
@@ -89,7 +119,12 @@
       "cannot_connect": "Lexware ist nicht erreichbar.",
       "invalid_wix_auth": "Wix lehnt den Schlüssel ab oder er hat zu wenige Rechte.",
       "wix_site_unknown": "Das Konto hat mehrere Websites. Bitte die Website-ID eintragen.",
-      "cannot_connect_wix": "Wix ist nicht erreichbar."
+      "cannot_connect_wix": "Wix ist nicht erreichbar.",
+      "required_for_mail": "Für den Mailversand nötig.",
+      "invalid_email": "Das ist keine gültige Mailadresse.",
+      "port_mismatch": "Port 465 gehört zu SSL/TLS, Port 587 zu STARTTLS. Wähle zusammenpassende Werte.",
+      "smtp_auth": "Das Mailkonto lehnt die Anmeldung ab ({detail}). Prüfe Benutzer und Passwort, bei Google ist ein App-Passwort nötig.",
+      "smtp_connect": "Der Mailserver ist nicht erreichbar oder lehnt die Verbindung ab: {detail}"
     },
     "abort": {
       "single_instance_allowed": "Die Integration ist schon eingerichtet."
@@ -97,79 +132,153 @@
   },
   "options": {
     "step": {
-      "init": {
-        "title": "Wix → Lexware",
-        "description": "Wix schickt neue Bestellungen per POST an `{url}` mit dem Header `X-Webhook-Secret: {secret}`.",
+      "connections": {
+        "title": "Verbindungen",
+        "description": "Hier legst du die Schlüssel an: [Lexware Öffentliche API]({lexware_url}) und [Wix API-Schlüssel]({wix_url}). Ein geänderter Lexware-Schlüssel wird beim Speichern geprüft und gilt nach *Fertig*.",
         "data": {
-          "start_date": "Startdatum",
+          "api_key": "API-Schlüssel von Lexware Office",
+          "wix_api_key": "Wix-API-Schlüssel",
+          "wix_site_id": "Wix-Website-ID",
+          "start_date": "Startdatum"
+        },
+        "data_description": {
+          "wix_api_key": "Du legst ihn in Wix an: [API-Schlüssel öffnen]({wix_url}). Leer lassen, um nur den Webhook zu nutzen.",
+          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
+          "start_date": "Erster Tag, für den Rechnungen entstehen. Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert und bekommen keine Rechnung. Wähle den ersten Tag, den du noch nicht von Hand in Lexware erledigt hast. Im Testmodus gilt stattdessen der Testzeitraum.",
+          "api_key": "Du legst ihn in Lexware Office an: [Öffentliche API öffnen]({lexware_url})."
+        }
+      },
+      "workflow": {
+        "title": "Ablauf",
+        "description": "Wie sollen Bestellungen, Zahlungen und Rechnungsmails behandelt werden? Du kannst alles später in den Einstellungen ändern.",
+        "data": {
           "mode": "Ablauf",
+          "paid_sync": "Bezahlte Rechnungen an Wix melden",
+          "mail_mode": "Rechnung per Mail an den Kunden schicken",
+          "poll_minutes": "Abstand des automatischen Abrufs (Minuten, Vorgabe 300 = 5 Stunden)"
+        },
+        "data_description": {
+          "mode": "Bei der Freigabe in Home Assistant prüfst du jede Bestellung, bevor die Rechnung entsteht. Ein Lexware-Entwurf kann nur in Lexware selbst fertiggestellt werden.",
+          "paid_sync": "Wenn du eine Rechnung in Lexware als bezahlt markierst (zum Beispiel bei Vorkasse oder bei von Hand gebuchten Bestellungen), kann die Bestellung in Wix ebenfalls als bezahlt markiert werden. Dazu muss Lexware Home Assistant über eine öffentliche https-Adresse erreichen können. Lexware wird dabei nur gelesen.",
+          "mail_mode": "Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb das PDF der fertigen Rechnung selbst an eine Mail an die Kundenadresse aus der Bestellung. Bei Firmenkunden ist das PDF die E-Rechnung (ZUGFeRD) und wird unverändert verschickt. Es gehen nur fertige Rechnungen raus, nie Entwürfe. Lexware erfährt nicht, dass die Rechnung verschickt wurde.",
+          "poll_minutes": "So oft holt die Integration neue Bestellungen aus Wix, wenn der Schalter „Automatisch abrufen“ an ist. Mindestens 5 Minuten."
+        }
+      },
+      "invoice": {
+        "title": "Rechnung",
+        "description": "Zahlungsziel, Steuer und Texte auf der Rechnung.",
+        "data": {
           "payment_term_days": "Zahlungsziel bei Vorkasse (Tage)",
           "vatfree_when_zero": "Rechnungen ohne Umsatzsteuer ausstellen, wenn die Hauptleistung 0 % hat",
-          "notify_service": "Benachrichtigung aufs Handy",
-          "dashboard_url": "Dashboard-Adresse für die Handy-Meldung (z. B. /dashboard-wix/uebersicht)",
+          "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
           "tax_note_booking": "Steuerhinweis für Buchungen",
           "tax_note_events": "Steuerhinweis für Events",
           "tax_note_shop": "Steuerhinweis für Shop-Käufe",
-          "closing_text": "Dankestext am Ende der Rechnung",
-          "test_from": "Testzeitraum ab",
-          "test_to": "Testzeitraum bis",
-          "wix_api_key": "Wix-API-Schlüssel",
-          "wix_site_id": "Wix-Website-ID",
-          "sync_prices": "Artikelpreise in Lexware an Wix anpassen",
-          "poll_minutes": "Abstand des automatischen Abrufs (Minuten, Vorgabe 300 = 5 Stunden)",
-          "pdf_keep_days": "PDF-Kopien aufbewahren (Tage, 0 = nie löschen)",
-          "paid_sync": "Bezahlte Rechnungen an Wix melden",
-          "mail_mode": "Rechnung per Mail an den Kunden schicken",
+          "closing_text": "Dankestext am Ende der Rechnung"
+        },
+        "data_description": {
+          "vatfree_when_zero": "Frage vorher deinen Steuerberater, welche Leistungen steuerfrei sind.",
+          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix.",
+          "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
+          "closing_text": "Steht ganz unten im Schlusstext, nach Bestellnummer und Steuerhinweis, zum Beispiel „Vielen Dank für Ihre Bestellung“. Lexware übernimmt den Standardtext der Vorlage nicht, wenn die Integration den Schlusstext setzt. Leer lassen für keinen Text."
+        }
+      },
+      "mail": {
+        "title": "Rechnungsmail",
+        "description": "Die Rechnung geht als PDF-Anhang an den Kunden. Betreff und Text dürfen Platzhalter enthalten, jeweils in geschweiften Klammern. Rechnung: number (Rechnungsnummer), date (Rechnungsdatum), due_date (Fälligkeit), total (Betrag), paid (Zahlungshinweis), item (Hauptleistung), items (alle Positionen), quantity (Anzahl), service_date (Leistungsdatum), participants (Teilnehmer). Bestellung: order_id (Bestellnummer in Wix), order_date (Bestelldatum), source (Ticket, Shop oder Buchung), payment_method (Zahlart), note (Anmerkung), today (heutiges Datum). Kunde: name (Firma oder Name), first_name, last_name, customer_email, customer_address, street, zip, city, country. Eigene Firma: company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature. Steht der Versand auf *Aus*, erscheint diese Seite nicht.",
+        "data": {
           "smtp_host": "Mailserver (SMTP)",
-          "smtp_port": "Port des Mailservers",
           "smtp_security": "Verschlüsselung",
+          "smtp_port": "Port des Mailservers",
           "smtp_user": "Mailkonto (Benutzername)",
           "smtp_password": "Passwort des Mailkontos",
           "mail_from": "Absenderadresse",
           "mail_bcc": "Blindkopie an",
           "mail_subject": "Betreff der Mail",
           "mail_body": "Text der Mail",
-          "company_name": "Firmenname",
-          "company_owner": "Inhaber",
-          "company_address": "Firmenanschrift",
-          "company_phone": "Telefon der Firma",
-          "company_email": "Mailadresse der Firma",
-          "company_web": "Website der Firma",
-          "company_tax_id": "Steuernummer oder USt-IdNr.",
-          "company_bank": "Bankverbindung",
-          "company_signature": "Signatur"
+          "smtp_check": "Mailkonto beim Speichern prüfen"
         },
         "data_description": {
-          "start_date": "Bestellungen, die vor diesem Tag aufgegeben wurden, werden ignoriert. Schon ignorierte Bestellungen bleiben es auch nach einer Änderung des Datums. Im Testmodus gilt stattdessen der Testzeitraum.",
-          "tax_note_booking": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
-          "tax_note_events": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
-          "tax_note_shop": "Steht als Schlusstext auf der Rechnung. Leer lassen für keinen Hinweis. Prüfe die Formulierung mit deinem Steuerberater.",
-          "closing_text": "Steht ganz unten im Schlusstext, nach Bestellnummer und Steuerhinweis, zum Beispiel „Vielen Dank für Ihre Bestellung“. Lexware übernimmt den Standardtext der Vorlage nicht, wenn die Integration den Schlusstext setzt. Leer lassen für keinen Text.",
-          "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
-          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze.",
-          "wix_api_key": "Damit holt die Integration Bestellungen aus Wix ab (nur lesend). Leer lassen, um nur den Webhook zu nutzen.",
-          "wix_site_id": "Nur nötig, wenn dein Wix-Konto mehrere Websites hat. Sonst wird sie automatisch gefunden.",
-          "sync_prices": "Weicht der Preis aus Wix vom Preis eines vorhandenen Artikels in Lexware ab, wird der Artikel angepasst. Betrifft nur echte Rechnungen, nicht den Testmodus. Auf der Rechnung steht immer der Preis aus Wix.",
-          "poll_minutes": "So oft holt die Integration neue Bestellungen aus Wix, wenn der Schalter „Automatisch abrufen“ an ist. Mindestens 5 Minuten.",
-          "pdf_keep_days": "Nach so vielen Tagen löscht die Integration die gespeicherten PDF-Kopien der Rechnungen im Ordner wix_lexware/rechnungen, sobald die Mail dazu erledigt ist. Kopien mit wartender oder gescheiterter Mail bleiben. Die Rechnung bleibt in Lexware, für den Mailversand wird die PDF dort frisch geholt. Vorgabe 3, 0 löscht nie.",
-          "paid_sync": "Wenn du eine Rechnung in Lexware als bezahlt markierst (zum Beispiel bei Vorkasse oder bei von Hand gebuchten Bestellungen), kann die Bestellung in Wix ebenfalls als bezahlt markiert werden. Dazu muss Lexware Home Assistant über eine öffentliche https-Adresse erreichen können. Lexware wird dabei nur gelesen.",
-          "mail_mode": "Die Lexware-API kann keine Rechnung verschicken. Die Integration hängt deshalb das PDF der fertigen Rechnung selbst an eine Mail an die Kundenadresse aus der Bestellung. Bei Firmenkunden ist das PDF die E-Rechnung (ZUGFeRD) und wird unverändert verschickt. Es gehen nur fertige Rechnungen raus, nie Entwürfe. Lexware erfährt nicht, dass die Rechnung verschickt wurde.",
           "smtp_host": "Server für den Mailversand deines Mailkontos, zum Beispiel smtp.example.org. Das steht bei deinem Mailanbieter.",
+          "smtp_security": "STARTTLS gehört meist zu Port 587, SSL/TLS zu Port 465.",
+          "smtp_port": "Meist 587 (STARTTLS) oder 465 (SSL/TLS).",
           "smtp_user": "Meist die Mailadresse selbst.",
           "smtp_password": "Bei manchen Anbietern ein eigenes App-Passwort, nicht das normale Passwort.",
           "mail_from": "Leer lassen, um das Mailkonto zu verwenden.",
           "mail_bcc": "Jede verschickte Rechnung geht zusätzlich als Blindkopie hierhin, damit du sie siehst. Ein Versand per SMTP legt keine Kopie im Ordner Gesendet ab.",
-          "mail_subject": "Leer lassen für den Vorgabetext. Platzhalter in geschweiften Klammern. Rechnung: number (Rechnungsnummer), date (Rechnungsdatum), due_date (Fälligkeit), total (Betrag), paid (Zahlungshinweis), item (Hauptleistung), items (alle Positionen), quantity (Anzahl), service_date (Leistungsdatum), participants (Teilnehmer). Bestellung: order_id (Bestellnummer in Wix), order_date (Bestelldatum), source (Ticket, Shop oder Buchung), payment_method (Zahlart), note (Anmerkung), today (heutiges Datum). Kunde: name (Firma oder Name), first_name, last_name, customer_email, customer_address, street, zip, city, country. Eigene Firma: company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature.",
-          "mail_body": "Leer lassen für den Vorgabetext. Platzhalter in geschweiften Klammern. Rechnung: number (Rechnungsnummer), date (Rechnungsdatum), due_date (Fälligkeit), total (Betrag), paid (Zahlungshinweis), item (Hauptleistung), items (alle Positionen), quantity (Anzahl), service_date (Leistungsdatum), participants (Teilnehmer). Bestellung: order_id (Bestellnummer in Wix), order_date (Bestelldatum), source (Ticket, Shop oder Buchung), payment_method (Zahlart), note (Anmerkung), today (heutiges Datum). Kunde: name (Firma oder Name), first_name, last_name, customer_email, customer_address, street, zip, city, country. Eigene Firma: company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature.",
-          "company_name": "Eigene Firmendaten für die Mail. Sie stehen dort, wo du den Platzhalter einsetzt, und ändern nichts an der Rechnung bei Lexware. Platzhalter: company.",
-          "company_owner": "Platzhalter: owner.",
-          "company_address": "Platzhalter: company_address. Mehrere Zeilen sind möglich.",
-          "company_phone": "Platzhalter: company_phone.",
-          "company_email": "Platzhalter: company_email.",
-          "company_web": "Platzhalter: company_web.",
-          "company_tax_id": "Platzhalter: company_tax_id.",
-          "company_bank": "Platzhalter: company_bank, zum Beispiel IBAN und Bank.",
-          "company_signature": "Ein Block, den du einmal schreibst und im Text mit dem Platzhalter signature einfügst. Er darf selbst Platzhalter wie company oder company_phone enthalten (in geschweiften Klammern)."
+          "mail_subject": "Leer lassen für den Vorgabetext. Platzhalter siehe oben.",
+          "mail_body": "Leer lassen für den Vorgabetext. Platzhalter siehe oben.",
+          "smtp_check": "Meldet sich einmal beim Mailserver an, ohne etwas zu verschicken. Ausschalten, wenn der Server gerade nicht erreichbar ist."
+        }
+      },
+      "company": {
+        "title": "Firmendaten",
+        "description": "Diese Angaben stehen als Platzhalter für Mailtext und Signatur bereit (company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature). An der Rechnung bei Lexware ändern sie nichts. Alle Felder sind freiwillig.",
+        "data": {
+          "company_name": "Firmenname",
+          "company_owner": "Inhaber",
+          "company_phone": "Telefon der Firma",
+          "company_email": "Mailadresse der Firma",
+          "company_web": "Website der Firma",
+          "company_tax_id": "Steuernummer oder USt-IdNr.",
+          "company_address": "Firmenanschrift",
+          "company_bank": "Bankverbindung",
+          "company_signature": "Signatur"
+        },
+        "data_description": {
+          "company_address": "Mehrere Zeilen sind möglich.",
+          "company_bank": "Zum Beispiel IBAN und Bank, mehrere Zeilen sind möglich.",
+          "company_signature": "Ein Block, den du einmal schreibst und im Text mit dem Platzhalter signature einfügst. Er darf selbst Platzhalter wie company oder company_phone enthalten."
+        }
+      },
+      "notify": {
+        "title": "Meldungen und Dashboard",
+        "description": "Meldungen der Integration erscheinen in Home Assistant. Hier wählst du zusätzlich dein Handy mit der Companion-App und, wohin das Antippen einer Meldung führt.",
+        "data": {
+          "notify_service": "Benachrichtigung aufs Handy",
+          "dashboard_url": "Dashboard-Adresse für die Handy-Meldung (z. B. /dashboard-wix/uebersicht)"
+        },
+        "data_description": {
+          "dashboard_url": "Seite, die das Antippen einer Meldung in der Companion-App öffnet, zum Beispiel /dashboard-wix/uebersicht. Leer lassen für keinen Link."
+        }
+      },
+      "test": {
+        "title": "Testmodus",
+        "description": "Gilt nur, solange der Testmodus an ist. Im Testmodus entstehen nur Entwürfe, keine echten Rechnungen.",
+        "data": {
+          "test_from": "Testzeitraum ab",
+          "test_to": "Testzeitraum bis"
+        },
+        "data_description": {
+          "test_from": "Nur im Testmodus: Bestellungen ab diesem Tag werden als Entwurf angelegt. Leer lassen für keine Untergrenze.",
+          "test_to": "Nur im Testmodus: Bestellungen bis einschließlich diesem Tag. Leer lassen für keine Obergrenze."
+        }
+      },
+      "cleanup": {
+        "title": "Aufräumen",
+        "description": "Die Integration räumt gespeicherte PDF-Kopien der Rechnungen auf.",
+        "data": {
+          "pdf_keep_days": "PDF-Kopien aufbewahren (Tage, 0 = nie löschen)"
+        },
+        "data_description": {
+          "pdf_keep_days": "Nach so vielen Tagen löscht die Integration die gespeicherten PDF-Kopien der Rechnungen im Ordner wix_lexware/rechnungen, sobald die Mail dazu erledigt ist. Kopien mit wartender oder gescheiterter Mail bleiben. Die Rechnung bleibt in Lexware, für den Mailversand wird die PDF dort frisch geholt. Vorgabe 3, 0 löscht nie."
+        }
+      },
+      "init": {
+        "title": "Einstellungen",
+        "description": "Wähle einen Bereich. Gespeichert wird erst, wenn du unten **Fertig** wählst. Schließt du den Dialog vorher, gehen die Änderungen verloren.",
+        "menu_options": {
+          "connections": "Verbindungen (Lexware, Wix, Startdatum)",
+          "workflow": "Abläufe (Freigabe, Zahlung, Mail, Abruf)",
+          "invoice": "Rechnung (Zahlungsziel, Steuer, Texte)",
+          "mail": "Rechnungsmail (Konto, Betreff, Text)",
+          "company": "Firmendaten und Signatur",
+          "notify": "Meldungen und Dashboard",
+          "test": "Testmodus (Zeitraum)",
+          "cleanup": "Aufräumen (PDF-Kopien)",
+          "finish": "Fertig – Einstellungen speichern"
         }
       }
     },
@@ -178,7 +287,12 @@
       "cannot_connect": "Lexware ist nicht erreichbar.",
       "invalid_wix_auth": "Wix lehnt den Schlüssel ab oder er hat zu wenige Rechte.",
       "wix_site_unknown": "Das Konto hat mehrere Websites. Bitte die Website-ID eintragen.",
-      "cannot_connect_wix": "Wix ist nicht erreichbar."
+      "cannot_connect_wix": "Wix ist nicht erreichbar.",
+      "required_for_mail": "Für den Mailversand nötig.",
+      "invalid_email": "Das ist keine gültige Mailadresse.",
+      "port_mismatch": "Port 465 gehört zu SSL/TLS, Port 587 zu STARTTLS. Wähle zusammenpassende Werte.",
+      "smtp_auth": "Das Mailkonto lehnt die Anmeldung ab ({detail}). Prüfe Benutzer und Passwort, bei Google ist ein App-Passwort nötig.",
+      "smtp_connect": "Der Mailserver ist nicht erreichbar oder lehnt die Verbindung ab: {detail}"
     }
   },
   "selector": {

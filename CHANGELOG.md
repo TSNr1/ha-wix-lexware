@@ -2,6 +2,28 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.15.0] - 2026-12-09
+
+Einrichtung und Einstellungen sind jetzt übersichtlich in Bereiche geteilt, statt einer Seite mit rund 40 Feldern.
+
+### Neu
+- **Assistent bei der Einrichtung:** Verbindungen, Ablauf, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard. Die Mailseite erscheint nur, wenn die Rechnungsmail nicht auf *Aus* steht, die Seite für das Handy nur, wenn die Companion-App ein Handy meldet. Jede Seite hat Vorgaben und lässt sich einfach bestätigen.
+- **Einstellungen als Menü:** *Optionen* zeigt eine Liste mit den Bereichen Verbindungen, Abläufe, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard, Testmodus und Aufräumen. Du öffnest einen Bereich, änderst etwas und kommst zurück ins Menü. Gespeichert wird erst mit *Fertig – Einstellungen speichern*; wer den Dialog vorher schließt, verwirft die Änderungen. Die Seite *Rechnungsmail* fehlt im Menü, solange die Rechnungsmail auf *Aus* steht.
+- **Webhook-Seite entfällt:** Wix schickt Bestellungen nicht im Format der Integration und kann den nötigen Header nicht setzen, die Seite war deshalb nicht nutzbar. Bestellungen kommen über den Abruf mit dem Wix-API-Schlüssel. Die Webhook-Adresse für Zahlungen aus Lexware richtet die Integration weiterhin selbst ein.
+- **Mailkonto wird geprüft:** Beim Speichern der Seite *Rechnungsmail* meldet sich die Integration einmal beim Mailserver an, ohne etwas zu verschicken. Scheitert das, steht der Grund da (zum Beispiel *Anmeldung abgelehnt*, bei Google ein App-Passwort nötig). Mit dem Schalter *Mailkonto beim Speichern prüfen* lässt sich das abschalten.
+- **Eingaben werden geprüft:** Für den Mailversand sind Server, Benutzer und Passwort nötig. Absender und Blindkopie müssen Mailadressen sein. Port 465 mit STARTTLS oder Port 587 mit SSL/TLS wird gemeldet, bevor es beim Versand scheitert.
+
+- **Lexware-Schlüssel änderbar:** Im Bereich *Verbindungen* steht das Feld für den Lexware-Schlüssel. Ein geänderter Schlüssel wird beim Speichern der Seite bei Lexware geprüft und gilt mit *Fertig – Einstellungen speichern*. Bestellungen und Einstellungen bleiben erhalten.
+- **Direkte Links:** Bei den Schlüsselfeldern führen Links zur Lexware-Seite *Öffentliche API* und zu den *API-Schlüsseln* von Wix.
+
+### Geändert
+- **Hilfetexte aufgeräumt:** Die lange Platzhalter-Liste steht einmal oben auf der Seite *Rechnungsmail* statt doppelt unter Betreff und Text. Bei den Firmendaten steht ein Hinweis statt sieben ähnlicher Zeilen.
+- **Der Testzeitraum** liegt im eigenen Bereich *Testmodus*, der Aufbewahrungszeitraum der PDF-Kopien im Bereich *Aufräumen*.
+- **Leere Felder bleiben leer:** Ein Feld, das du in den Einstellungen leerst (zum Beispiel den Wix-Schlüssel), ersetzt jetzt auch den Wert aus der Einrichtung. Bisher kam der alte Wert zurück.
+
+### Hinweise
+- Alle bisherigen Einstellungen bleiben unverändert erhalten, du musst nichts neu einrichten. Entitäten, Dashboard und Dienste ändern sich nicht.
+
 ## [0.14.2] - 2026-12-08
 
 Rechnungen tragen jetzt das Datum, an dem sie entstehen, nicht mehr das Bestelldatum aus Wix.

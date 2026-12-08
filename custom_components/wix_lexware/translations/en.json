@@ -2,86 +2,116 @@
   "config": {
     "step": {
       "user": {
-        "title": "Wix → Lexware",
-        "description": "New orders from Wix become invoices in Lexware Office. Create the API key in Lexware Office under *More apps → Public API*.",
+        "title": "Connections",
+        "description": "New orders from Wix become invoices in Lexware Office. Create the API key in Lexware Office under *More apps → Public API*. You only need the Wix key if the integration should fetch orders itself. The next pages cover the rest, and you can change it later.\n\nCreate keys: [Lexware Public API]({lexware_url}) and [Wix API keys]({wix_url}).",
         "data": {
           "api_key": "Lexware Office API key",
-          "start_date": "Start date",
+          "wix_api_key": "Wix API key",
+          "wix_site_id": "Wix site ID",
+          "start_date": "Start date"
+        },
+        "data_description": {
+          "wix_api_key": "Create it in Wix: [open API keys]({wix_url}). Leave empty to use only the webhook.",
+          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
+          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
+          "api_key": "Create it in Lexware Office: [open Public API]({lexware_url})."
+        }
+      },
+      "workflow": {
+        "title": "Workflow",
+        "description": "How should orders, payments and invoice emails be handled? You can change all of it later in the settings.",
+        "data": {
           "mode": "Workflow",
+          "paid_sync": "Report paid invoices to Wix",
+          "mail_mode": "Email the invoice to the customer",
+          "poll_minutes": "Interval of the automatic fetch (minutes)"
+        },
+        "data_description": {
+          "mode": "With approval in Home Assistant you check each order before the invoice is created. A Lexware draft can only be finalized in Lexware itself.",
+          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read.",
+          "mail_mode": "The Lexware API cannot send invoices. The integration attaches the PDF of the finished invoice to a mail to the customer's address from the order itself. For business customers the PDF is the e-invoice (ZUGFeRD) and is sent unchanged. Only finished invoices are sent, never drafts. Lexware is not told that the invoice was sent.",
+          "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes."
+        }
+      },
+      "invoice": {
+        "title": "Invoice",
+        "description": "Payment term, tax and texts on the invoice.",
+        "data": {
           "payment_term_days": "Payment term for prepayment (days)",
           "vatfree_when_zero": "Issue invoices without VAT when the main item is at 0 %",
-          "notify_service": "Phone notification",
-          "dashboard_url": "Dashboard path opened from the phone notification (e.g. /dashboard-wix/overview)",
+          "sync_prices": "Update article prices in Lexware from Wix",
           "tax_note_booking": "Tax note for bookings",
           "tax_note_events": "Tax note for events",
           "tax_note_shop": "Tax note for shop purchases",
-          "closing_text": "Thank-you text at the end of the invoice",
-          "test_from": "Test period from",
-          "test_to": "Test period until",
-          "wix_api_key": "Wix API key",
-          "wix_site_id": "Wix site ID",
-          "sync_prices": "Update article prices in Lexware from Wix",
-          "poll_minutes": "Interval of the automatic fetch (minutes)",
-          "pdf_keep_days": "Keep PDF copies (days, 0 = never delete)",
-          "paid_sync": "Report paid invoices to Wix",
-          "mail_mode": "Email the invoice to the customer",
+          "closing_text": "Thank-you text at the end of the invoice"
+        },
+        "data_description": {
+          "vatfree_when_zero": "Ask your tax advisor first which services are VAT-exempt.",
+          "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price.",
+          "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "closing_text": "Appears at the very end of the closing text, after the order number and tax note, for example “Thank you for your order”. Lexware does not apply the default text of the template when the integration sets the closing text. Leave empty for no text."
+        }
+      },
+      "mail": {
+        "title": "Invoice email",
+        "description": "The invoice goes to the customer as a PDF attachment. Subject and text may contain placeholders in curly braces. Invoice: number, date, due_date, total, paid, item, items, quantity, service_date, participants. Order: order_id, order_date, source, payment_method, note, today. Customer: name, first_name, last_name, customer_email, customer_address, street, zip, city, country. Your company: company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature. This page does not appear if invoice email is set to *Off*.",
+        "data": {
           "smtp_host": "Mail server (SMTP)",
-          "smtp_port": "Mail server port",
           "smtp_security": "Encryption",
+          "smtp_port": "Mail server port",
           "smtp_user": "Mail account (user name)",
           "smtp_password": "Mail account password",
           "mail_from": "Sender address",
           "mail_bcc": "Blind copy to",
           "mail_subject": "Mail subject",
           "mail_body": "Mail text",
-          "company_name": "Company name",
-          "company_owner": "Owner",
-          "company_address": "Company address",
-          "company_phone": "Company phone",
-          "company_email": "Company email",
-          "company_web": "Company website",
-          "company_tax_id": "Tax number or VAT ID",
-          "company_bank": "Bank details",
-          "company_signature": "Signature"
+          "smtp_check": "Check mail account when saving"
         },
         "data_description": {
-          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
-          "mode": "With approval in Home Assistant you check each order before the invoice is created. A Lexware draft can only be finalized in Lexware itself.",
-          "vatfree_when_zero": "Ask your tax advisor first which services are VAT-exempt.",
-          "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
-          "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
-          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
-          "closing_text": "Appears at the very end of the closing text, after the order number and tax note, for example “Thank you for your order”. Lexware does not apply the default text of the template when the integration sets the closing text. Leave empty for no text.",
-          "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
-          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit.",
-          "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
-          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
-          "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price.",
-          "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes.",
-          "pdf_keep_days": "After this many days the integration deletes the saved PDF copies of the invoices in the folder wix_lexware/rechnungen once their mail is done. Copies with a waiting or failed mail stay. The invoice stays in Lexware, the PDF is fetched fresh from there when mailing. Default 3, 0 never deletes.",
-          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read.",
-          "mail_mode": "The Lexware API cannot send invoices. The integration attaches the PDF of the finished invoice to a mail to the customer's address from the order itself. For business customers the PDF is the e-invoice (ZUGFeRD) and is sent unchanged. Only finished invoices are sent, never drafts. Lexware is not told that the invoice was sent.",
           "smtp_host": "Outgoing mail server of your mail account, for example smtp.example.org. Your mail provider lists it.",
+          "smtp_security": "STARTTLS usually goes with port 587, SSL/TLS with port 465.",
+          "smtp_port": "Usually 587 (STARTTLS) or 465 (SSL/TLS).",
           "smtp_user": "Usually the mail address itself.",
           "smtp_password": "Some providers need a separate app password, not the normal password.",
           "mail_from": "Leave empty to use the mail account.",
           "mail_bcc": "Every sent invoice also goes here as a blind copy so you can see it. Sending by SMTP does not store a copy in the Sent folder.",
-          "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
-          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
-          "company_name": "Your own company data for the mail. It appears where you use the placeholder and does not change the invoice in Lexware. Placeholder: company.",
-          "company_owner": "Placeholder: owner.",
-          "company_address": "Placeholder: company_address. Several lines are allowed.",
-          "company_phone": "Placeholder: company_phone.",
-          "company_email": "Placeholder: company_email.",
-          "company_web": "Placeholder: company_web.",
-          "company_tax_id": "Placeholder: company_tax_id.",
-          "company_bank": "Placeholder: company_bank, for example IBAN and bank.",
-          "company_signature": "A block you write once and insert with the placeholder signature. It may itself contain placeholders such as company or company_phone (in curly braces)."
+          "mail_subject": "Leave empty for the default text. Placeholders are listed above.",
+          "mail_body": "Leave empty for the default text. Placeholders are listed above.",
+          "smtp_check": "Logs in to the mail server once without sending anything. Turn off if the server is unreachable right now."
         }
       },
-      "webhook": {
-        "title": "Enter this in Wix",
-        "description": "Wix sends new orders to this address (method POST). The secret goes in the `X-Webhook-Secret` header.\n\nAddress: `{url}`\n\nSecret: `{secret}`\n\nYou can find both again under *Options*."
+      "company": {
+        "title": "Company details",
+        "description": "These details are available as placeholders for the email text and signature (company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature). They change nothing on the invoice in Lexware. All fields are optional.",
+        "data": {
+          "company_name": "Company name",
+          "company_owner": "Owner",
+          "company_phone": "Company phone",
+          "company_email": "Company email",
+          "company_web": "Company website",
+          "company_tax_id": "Tax number or VAT ID",
+          "company_address": "Company address",
+          "company_bank": "Bank details",
+          "company_signature": "Signature"
+        },
+        "data_description": {
+          "company_address": "Several lines are possible.",
+          "company_bank": "For example IBAN and bank, several lines are possible.",
+          "company_signature": "A block you write once and insert into the text with the placeholder signature. It may itself contain placeholders such as company or company_phone."
+        }
+      },
+      "notify": {
+        "title": "Notifications and dashboard",
+        "description": "Notifications from the integration appear in Home Assistant. Here you also pick your phone with the companion app and where tapping a notification leads.",
+        "data": {
+          "notify_service": "Phone notification",
+          "dashboard_url": "Dashboard path opened from the phone notification (e.g. /dashboard-wix/overview)"
+        },
+        "data_description": {
+          "dashboard_url": "Page opened when you tap a notification in the companion app, for example /dashboard-wix/overview. Leave empty for no link."
+        }
       }
     },
     "error": {
@@ -89,7 +119,12 @@
       "cannot_connect": "Lexware cannot be reached.",
       "invalid_wix_auth": "Wix rejects the key or it lacks permissions.",
       "wix_site_unknown": "The account has several sites. Please enter the site ID.",
-      "cannot_connect_wix": "Wix cannot be reached."
+      "cannot_connect_wix": "Wix cannot be reached.",
+      "required_for_mail": "Required for sending mail.",
+      "invalid_email": "That is not a valid email address.",
+      "port_mismatch": "Port 465 belongs to SSL/TLS, port 587 to STARTTLS. Pick values that match.",
+      "smtp_auth": "The mail account rejects the login ({detail}). Check user and password; Google needs an app password.",
+      "smtp_connect": "The mail server cannot be reached or refuses the connection: {detail}"
     },
     "abort": {
       "single_instance_allowed": "The integration is already set up."
@@ -97,79 +132,153 @@
   },
   "options": {
     "step": {
-      "init": {
-        "title": "Wix → Lexware",
-        "description": "Wix sends new orders by POST to `{url}` with the header `X-Webhook-Secret: {secret}`.",
+      "connections": {
+        "title": "Connections",
+        "description": "Create the keys here: [Lexware Public API]({lexware_url}) and [Wix API keys]({wix_url}). A changed Lexware key is checked when you save the page and applies after *Done*.",
         "data": {
-          "start_date": "Start date",
+          "api_key": "Lexware Office API key",
+          "wix_api_key": "Wix API key",
+          "wix_site_id": "Wix site ID",
+          "start_date": "Start date"
+        },
+        "data_description": {
+          "wix_api_key": "Create it in Wix: [open API keys]({wix_url}). Leave empty to use only the webhook.",
+          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
+          "start_date": "First day for which invoices are created. Orders placed before this day are ignored and get no invoice. Pick the first day you have not yet handled by hand in Lexware. In test mode the test period applies instead.",
+          "api_key": "Create it in Lexware Office: [open Public API]({lexware_url})."
+        }
+      },
+      "workflow": {
+        "title": "Workflow",
+        "description": "How should orders, payments and invoice emails be handled? You can change all of it later in the settings.",
+        "data": {
           "mode": "Workflow",
+          "paid_sync": "Report paid invoices to Wix",
+          "mail_mode": "Email the invoice to the customer",
+          "poll_minutes": "Interval of the automatic fetch (minutes)"
+        },
+        "data_description": {
+          "mode": "With approval in Home Assistant you check each order before the invoice is created. A Lexware draft can only be finalized in Lexware itself.",
+          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read.",
+          "mail_mode": "The Lexware API cannot send invoices. The integration attaches the PDF of the finished invoice to a mail to the customer's address from the order itself. For business customers the PDF is the e-invoice (ZUGFeRD) and is sent unchanged. Only finished invoices are sent, never drafts. Lexware is not told that the invoice was sent.",
+          "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes."
+        }
+      },
+      "invoice": {
+        "title": "Invoice",
+        "description": "Payment term, tax and texts on the invoice.",
+        "data": {
           "payment_term_days": "Payment term for prepayment (days)",
           "vatfree_when_zero": "Issue invoices without VAT when the main item is at 0 %",
-          "notify_service": "Phone notification",
-          "dashboard_url": "Dashboard path opened from the phone notification (e.g. /dashboard-wix/overview)",
+          "sync_prices": "Update article prices in Lexware from Wix",
           "tax_note_booking": "Tax note for bookings",
           "tax_note_events": "Tax note for events",
           "tax_note_shop": "Tax note for shop purchases",
-          "closing_text": "Thank-you text at the end of the invoice",
-          "test_from": "Test period from",
-          "test_to": "Test period until",
-          "wix_api_key": "Wix API key",
-          "wix_site_id": "Wix site ID",
-          "sync_prices": "Update article prices in Lexware from Wix",
-          "poll_minutes": "Interval of the automatic fetch (minutes)",
-          "pdf_keep_days": "Keep PDF copies (days, 0 = never delete)",
-          "paid_sync": "Report paid invoices to Wix",
-          "mail_mode": "Email the invoice to the customer",
+          "closing_text": "Thank-you text at the end of the invoice"
+        },
+        "data_description": {
+          "vatfree_when_zero": "Ask your tax advisor first which services are VAT-exempt.",
+          "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price.",
+          "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
+          "closing_text": "Appears at the very end of the closing text, after the order number and tax note, for example “Thank you for your order”. Lexware does not apply the default text of the template when the integration sets the closing text. Leave empty for no text."
+        }
+      },
+      "mail": {
+        "title": "Invoice email",
+        "description": "The invoice goes to the customer as a PDF attachment. Subject and text may contain placeholders in curly braces. Invoice: number, date, due_date, total, paid, item, items, quantity, service_date, participants. Order: order_id, order_date, source, payment_method, note, today. Customer: name, first_name, last_name, customer_email, customer_address, street, zip, city, country. Your company: company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature. This page does not appear if invoice email is set to *Off*.",
+        "data": {
           "smtp_host": "Mail server (SMTP)",
-          "smtp_port": "Mail server port",
           "smtp_security": "Encryption",
+          "smtp_port": "Mail server port",
           "smtp_user": "Mail account (user name)",
           "smtp_password": "Mail account password",
           "mail_from": "Sender address",
           "mail_bcc": "Blind copy to",
           "mail_subject": "Mail subject",
           "mail_body": "Mail text",
-          "company_name": "Company name",
-          "company_owner": "Owner",
-          "company_address": "Company address",
-          "company_phone": "Company phone",
-          "company_email": "Company email",
-          "company_web": "Company website",
-          "company_tax_id": "Tax number or VAT ID",
-          "company_bank": "Bank details",
-          "company_signature": "Signature"
+          "smtp_check": "Check mail account when saving"
         },
         "data_description": {
-          "start_date": "Orders placed before this day are ignored. Orders that were already ignored stay ignored after you change the date. In test mode the test period applies instead.",
-          "tax_note_booking": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
-          "tax_note_events": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
-          "tax_note_shop": "Appears as the closing text on the invoice. Leave empty for no note. Check the wording with your tax advisor.",
-          "closing_text": "Appears at the very end of the closing text, after the order number and tax note, for example “Thank you for your order”. Lexware does not apply the default text of the template when the integration sets the closing text. Leave empty for no text.",
-          "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
-          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit.",
-          "wix_api_key": "Lets the integration fetch orders from Wix (read-only). Leave empty to use the webhook only.",
-          "wix_site_id": "Only needed if your Wix account has several sites. Otherwise it is detected automatically.",
-          "sync_prices": "If the Wix price differs from the price of an existing article in Lexware, the article is updated. Only affects real invoices, not test mode. The invoice always shows the Wix price.",
-          "poll_minutes": "How often the integration fetches new orders from Wix while the switch “Fetch automatically” is on. At least 5 minutes.",
-          "pdf_keep_days": "After this many days the integration deletes the saved PDF copies of the invoices in the folder wix_lexware/rechnungen once their mail is done. Copies with a waiting or failed mail stay. The invoice stays in Lexware, the PDF is fetched fresh from there when mailing. Default 3, 0 never deletes.",
-          "paid_sync": "When you mark an invoice as paid in Lexware (for example prepayment or orders booked by hand), the order can be marked as paid in Wix too. Lexware must be able to reach Home Assistant over a public https address. Lexware is only read.",
-          "mail_mode": "The Lexware API cannot send invoices. The integration attaches the PDF of the finished invoice to a mail to the customer's address from the order itself. For business customers the PDF is the e-invoice (ZUGFeRD) and is sent unchanged. Only finished invoices are sent, never drafts. Lexware is not told that the invoice was sent.",
           "smtp_host": "Outgoing mail server of your mail account, for example smtp.example.org. Your mail provider lists it.",
+          "smtp_security": "STARTTLS usually goes with port 587, SSL/TLS with port 465.",
+          "smtp_port": "Usually 587 (STARTTLS) or 465 (SSL/TLS).",
           "smtp_user": "Usually the mail address itself.",
           "smtp_password": "Some providers need a separate app password, not the normal password.",
           "mail_from": "Leave empty to use the mail account.",
           "mail_bcc": "Every sent invoice also goes here as a blind copy so you can see it. Sending by SMTP does not store a copy in the Sent folder.",
-          "mail_subject": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
-          "mail_body": "Leave empty for the default. Placeholders in curly braces: number (invoice number), name (customer), first_name, last_name, total (amount), date (invoice date), due_date (due date), order_id (Wix order number), item (main item), service_date (service date), paid (payment note).",
-          "company_name": "Your own company data for the mail. It appears where you use the placeholder and does not change the invoice in Lexware. Placeholder: company.",
-          "company_owner": "Placeholder: owner.",
-          "company_address": "Placeholder: company_address. Several lines are allowed.",
-          "company_phone": "Placeholder: company_phone.",
-          "company_email": "Placeholder: company_email.",
-          "company_web": "Placeholder: company_web.",
-          "company_tax_id": "Placeholder: company_tax_id.",
-          "company_bank": "Placeholder: company_bank, for example IBAN and bank.",
-          "company_signature": "A block you write once and insert with the placeholder signature. It may itself contain placeholders such as company or company_phone (in curly braces)."
+          "mail_subject": "Leave empty for the default text. Placeholders are listed above.",
+          "mail_body": "Leave empty for the default text. Placeholders are listed above.",
+          "smtp_check": "Logs in to the mail server once without sending anything. Turn off if the server is unreachable right now."
+        }
+      },
+      "company": {
+        "title": "Company details",
+        "description": "These details are available as placeholders for the email text and signature (company, owner, company_address, company_phone, company_email, company_web, company_tax_id, company_bank, signature). They change nothing on the invoice in Lexware. All fields are optional.",
+        "data": {
+          "company_name": "Company name",
+          "company_owner": "Owner",
+          "company_phone": "Company phone",
+          "company_email": "Company email",
+          "company_web": "Company website",
+          "company_tax_id": "Tax number or VAT ID",
+          "company_address": "Company address",
+          "company_bank": "Bank details",
+          "company_signature": "Signature"
+        },
+        "data_description": {
+          "company_address": "Several lines are possible.",
+          "company_bank": "For example IBAN and bank, several lines are possible.",
+          "company_signature": "A block you write once and insert into the text with the placeholder signature. It may itself contain placeholders such as company or company_phone."
+        }
+      },
+      "notify": {
+        "title": "Notifications and dashboard",
+        "description": "Notifications from the integration appear in Home Assistant. Here you also pick your phone with the companion app and where tapping a notification leads.",
+        "data": {
+          "notify_service": "Phone notification",
+          "dashboard_url": "Dashboard path opened from the phone notification (e.g. /dashboard-wix/overview)"
+        },
+        "data_description": {
+          "dashboard_url": "Page opened when you tap a notification in the companion app, for example /dashboard-wix/overview. Leave empty for no link."
+        }
+      },
+      "test": {
+        "title": "Test mode",
+        "description": "Only applies while test mode is on. In test mode only drafts are created, no real invoices.",
+        "data": {
+          "test_from": "Test period from",
+          "test_to": "Test period until"
+        },
+        "data_description": {
+          "test_from": "Test mode only: orders from this day on become drafts. Leave empty for no lower limit.",
+          "test_to": "Test mode only: orders up to and including this day. Leave empty for no upper limit."
+        }
+      },
+      "cleanup": {
+        "title": "Cleanup",
+        "description": "The integration cleans up stored PDF copies of invoices.",
+        "data": {
+          "pdf_keep_days": "Keep PDF copies (days, 0 = never delete)"
+        },
+        "data_description": {
+          "pdf_keep_days": "After this many days the integration deletes the saved PDF copies of the invoices in the folder wix_lexware/rechnungen once their mail is done. Copies with a waiting or failed mail stay. The invoice stays in Lexware, the PDF is fetched fresh from there when mailing. Default 3, 0 never deletes."
+        }
+      },
+      "init": {
+        "title": "Settings",
+        "description": "Pick an area. Nothing is saved until you choose **Done** at the bottom. If you close the dialog before, the changes are lost.",
+        "menu_options": {
+          "connections": "Connections (Lexware, Wix, start date)",
+          "workflow": "Workflow (approval, payment, mail, fetch)",
+          "invoice": "Invoice (payment term, tax, texts)",
+          "mail": "Invoice email (account, subject, text)",
+          "company": "Company details and signature",
+          "notify": "Notifications and dashboard",
+          "test": "Test mode (period)",
+          "cleanup": "Cleanup (PDF copies)",
+          "finish": "Done – save settings"
         }
       }
     },
@@ -178,7 +287,12 @@
       "cannot_connect": "Lexware cannot be reached.",
       "invalid_wix_auth": "Wix rejects the key or it lacks permissions.",
       "wix_site_unknown": "The account has several sites. Please enter the site ID.",
-      "cannot_connect_wix": "Wix cannot be reached."
+      "cannot_connect_wix": "Wix cannot be reached.",
+      "required_for_mail": "Required for sending mail.",
+      "invalid_email": "That is not a valid email address.",
+      "port_mismatch": "Port 465 belongs to SSL/TLS, port 587 to STARTTLS. Pick values that match.",
+      "smtp_auth": "The mail account rejects the login ({detail}). Check user and password; Google needs an app password.",
+      "smtp_connect": "The mail server cannot be reached or refuses the connection: {detail}"
     }
   },
   "selector": {
