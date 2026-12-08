@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.13.0] - 2026-12-08
+
+Bei einem vorhandenen Kunden prüft die Integration jetzt, ob die Adresse aus der Bestellung zu seiner Adresse in Lexware passt.
+
+### Geändert
+- **Abweichende Adresse:** Wird ein vorhandener Kunde gefunden und weichen Straße, Postleitzahl oder Ort der Bestellung von seiner Rechnungsadresse in Lexware ab, entsteht nur ein Entwurf statt einer fertigen Rechnung. Die Meldung aufs Handy nennt beide Adressen. Verglichen wird nur, was beide Seiten angeben, und Schreibweisen wie „Str.“ und „straße“ oder Groß- und Kleinschreibung zählen nicht als Unterschied. Bisher wurde die gespeicherte Adresse still übernommen.
+- **Hinweis des Kunden zur Adresse:** Schreibt der Kunde in seiner Anmerkung etwas zur Adresse (Wörter wie *Adresse*, *Anschrift* oder *abweichend*), entsteht ebenfalls nur ein Entwurf, und die Meldung nennt den Wortlaut. Dabei wird auch kein neuer Kunde mit einer möglicherweise falschen Adresse angelegt.
+
 ## [0.12.0] - 2026-12-08
 
 Die Rechnungsmail hat einen neuen Standardtext, und er steht schon im Einrichtungsdialog.

@@ -13,7 +13,7 @@ from typing import Awaitable, Callable, Protocol
 
 from .ledger import DRAFT, ERROR, INVOICED, PENDING, REJECTED, SKIPPED, WORKING, Entry, Ledger
 from .articles import ArticleRef, article_type, new_article
-from .contacts import company_name, emails_of, new_contact, norm
+from .contacts import address_differs, company_name, emails_of, mentions_address, new_contact, norm
 from .lexware import InvoiceSettings, build_invoice
 from .models import Order, local_day, parse_order
 
@@ -116,7 +116,9 @@ class Processor:
                 # Testbestellungen und unklare Bestellungen werden nie fertiggestellt, es bleibt beim Entwurf.
                 if not entry.invoice_id and not entry.contact_id:
                     # Kunden entstehen nur bei eindeutiger Bestellung: ein Mensch legt sie sonst beim Fertigstellen selbst an.
-                    entry.contact_id, unclear = await self._resolve_contact(order, create=not (entry.test or order.review))
+                    wish = "Der Kunde schreibt etwas zur Adresse: " + order.note.replace("\n", " ")[:200] if mentions_address(order.note) else ""
+                    entry.contact_id, unclear = await self._resolve_contact(order, create=not (entry.test or order.review or wish))
+                    unclear = "; ".join(x for x in (unclear, wish) if x)
                     if unclear:
                         entry.draft_only = True
                         await self._notify("Rechnungsentwurf bitte prüfen", f"{order.customer.name}, {order.key}: {unclear}. "
@@ -218,7 +220,9 @@ class Processor:
                         matches.append(found)
             what = f"E-Mail {customer.email}"
         if len(matches) == 1:
-            return str(matches[0]["id"]), ""
+            found = matches[0]
+            contact = found if "addresses" in found else await self.client.get_contact(str(found["id"]))
+            return str(found["id"]), address_differs(customer, contact)
         if len(matches) > 1:
             return "", f"In Lexware gibt es mehrere Kunden zu {what}"
         if not create:
