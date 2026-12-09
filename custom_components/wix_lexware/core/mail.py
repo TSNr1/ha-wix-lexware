@@ -7,12 +7,14 @@ wird unverändert verschickt. Verschickt werden nur fertige, echte Rechnungen, n
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from email.utils import formatdate
 from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
+from .attachments import attach, check_size
 from .models import OrderError, parse_order
 from .ledger import INVOICED, MAIL_FAILED, MAIL_SENT, MAIL_WAITING, Entry, Ledger
 
@@ -36,6 +38,7 @@ class MailSettings:
     subject: str = DEFAULT_SUBJECT
     body: str = DEFAULT_BODY
     company: dict[str, str] = field(default_factory=dict)  # eigene Firmendaten, Schlüssel wie COMPANY_FIELDS
+    attachments: dict[str, tuple[str, ...]] = field(default_factory=dict)  # Quelle (events, shop) -> feste Anhänge
 
 
 # Eigene Firmendaten aus den Einstellungen: Platzhalter -> Name des Einstellungsfelds
@@ -169,7 +172,7 @@ def why_not(entry: Entry, address: str) -> str:
 
 
 def build_message(entry: Entry, settings: MailSettings, pdf: bytes, address: str,
-                  values: dict[str, str] | None = None) -> EmailMessage:
+                  values: dict[str, str] | None = None, extra: Sequence[tuple[str, bytes]] = ()) -> EmailMessage:
     number = entry.invoice_number or entry.key
     values = values if values is not None else placeholders(entry, company=settings.company)
     message = EmailMessage()
@@ -179,6 +182,7 @@ def build_message(entry: Entry, settings: MailSettings, pdf: bytes, address: str
     message["Subject"] = " ".join(fill(settings.subject, **values).split())
     message.set_content(fill(settings.body, **values))
     message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{number}.pdf")
+    attach(message, extra)
     return message
 
 
@@ -190,9 +194,11 @@ class Mailer:
         persist: Callable[[], Awaitable[None]],
         notify: Callable[[str, str], Awaitable[None]],
         lookup: Callable[[Entry], Awaitable[Details]] | None = None,
+        read_attachments: Callable[[tuple[str, ...]], Awaitable[list[tuple[str, bytes]]]] | None = None,
     ) -> None:
         self.ledger = ledger
         self.settings = settings
+        self._read_attachments = read_attachments
         self.mode = mode
         self._send = send
         self._read_pdf = read_pdf
@@ -279,7 +285,10 @@ class Mailer:
     async def _deliver(self, entry: Entry, address: str, values: dict[str, str]) -> None:
         try:
             pdf = await self._read_pdf(entry)
-            message = build_message(entry, self.settings, pdf, address, values)
+            names = self.settings.attachments.get(entry.key.split(":", 1)[0], ())
+            extra = await self._read_attachments(names) if names and self._read_attachments else []
+            check_size([pdf, *(data for _, data in extra)])
+            message = build_message(entry, self.settings, pdf, address, values, extra)
             bcc = [self.settings.bcc] if self.settings.bcc else []
             await self._send(message, [address, *bcc])
         except Exception as err:  # noqa: BLE001 - jeder Fehler wird gemeldet, die Rechnung selbst bleibt unberührt

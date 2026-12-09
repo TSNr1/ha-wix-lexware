@@ -14,6 +14,7 @@ from email.utils import formatdate
 from typing import Any, Awaitable, Callable, Mapping, Protocol
 
 from .articles import ArticleRef
+from .attachments import attach, check_size
 from .contacts import emails_of, norm as norm_text, new_contact
 from .inhouse import (
     ARTICLE_ROLES, Calculation, InhouseSettings, Inquiry, build_quotation, calculate, norm as norm_topic, parse_inquiry,
@@ -118,6 +119,7 @@ class QuoteConfig:
     doodle: str = ""
     sender: str = ""
     bcc: str = ""
+    attachments: tuple[str, ...] = ()  # feste Anhänge der Angebotsmail (Dateinamen)
     company: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -129,11 +131,13 @@ class QuoteProcessor:
         notify: Callable[[str, str], Awaitable[None]],
         send: Callable[[EmailMessage, list[str]], Awaitable[None]],
         test_mode: bool = True,
+        read_attachments: Callable[[tuple[str, ...]], Awaitable[list[tuple[str, bytes]]]] | None = None,
     ) -> None:
         self.book, self.client, self.config, self.settings = book, client, config, settings
         self.test_mode = test_mode
         self._distance, self._persist, self._save_pdf = distance, persist, save_pdf
         self._notify, self._send = notify, send
+        self._read_attachments = read_attachments
         self._lock = asyncio.Lock()
 
     # --- Annehmen ----------------------------------------------------------------------------------------
@@ -403,6 +407,9 @@ class QuoteProcessor:
             message["Subject"] = " ".join(fill(self.config.subject, **values).split())
             message.set_content(fill(self.config.body, **values))
             message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{quote.number or key}.pdf")
+            extra = await self._read_attachments(self.config.attachments) if self.config.attachments and self._read_attachments else []
+            check_size([pdf, *(data for _, data in extra)])
+            attach(message, extra)
             await self._send(message, [address, *([self.config.bcc] if self.config.bcc else [])])
         except Exception as err:  # noqa: BLE001
             await self._mail_failed(quote, f"{type(err).__name__}: {err}")

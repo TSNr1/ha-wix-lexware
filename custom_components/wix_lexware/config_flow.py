@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
@@ -16,6 +17,7 @@ from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ATTACH_DIR, CONF_ATTACH_EVENTS, CONF_ATTACH_QUOTES, CONF_ATTACH_SHOP,
     CONF_API_KEY, CONF_CLOSING_TEXT, CONF_MODE, CONF_PAID_SYNC,
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST, CONF_SMTP_PASSWORD,
     CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SECURITIES, SMTP_SSL, SMTP_STARTTLS, CONF_NOTIFY, CONF_DASHBOARD_URL, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES, CONF_POLL_MINUTES,
@@ -24,6 +26,7 @@ from .const import (
     CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
     CONF_PDF_KEEP_DAYS, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
+from .core.attachments import names_of
 from .core.mail import DEFAULT_BODY, DEFAULT_SUBJECT, MAIL_APPROVE, MAIL_MODES, MAIL_OFF
 from .core.inhouse import field_map_from, norm as norm_topic
 from .core.articles import ArticleRef
@@ -84,6 +87,25 @@ def _pick(options: list[tuple[str, str]], current: set[str] | None = None) -> se
         mode=selector.SelectSelectorMode.DROPDOWN))
 
 
+def _files(options: list[tuple[str, str]], current: set[str] | None = None) -> selector.SelectSelector:
+    """Mehrfachauswahl der Dateien im Anhänge-Ordner. Ein gewählter Name, der nicht (mehr) im Ordner liegt, bleibt als
+    Eintrag erhalten und wird nicht stillschweigend verworfen."""
+    options = list(options)
+    known = {value for value, _ in options}
+    options += [(value, f"{value} (nicht im Ordner)") for value in sorted(current or ()) if value and value not in known]
+    return selector.SelectSelector(selector.SelectSelectorConfig(
+        options=[selector.SelectOptionDict(value=v, label=label) for v, label in options], multiple=True,
+        custom_value=not options, mode=selector.SelectSelectorMode.DROPDOWN))
+
+
+def attachment_files(hass: HomeAssistant) -> list[tuple[str, str]]:
+    """Dateien im Ordner für feste Mail-Anhänge (blockierend, im Executor aufrufen)."""
+    folder = Path(hass.config.path(*ATTACH_DIR))
+    if not folder.is_dir():
+        return []
+    return [(p.name, p.name) for p in sorted(folder.iterdir()) if p.is_file() and not p.name.startswith(".")]
+
+
 def _travel_entries(hass: HomeAssistant) -> list[tuple[str, str]]:
     return [(e.entry_id, f"{e.domain}: {e.title}") for domain in ("google_travel_time", "waze_travel_time")
             for e in hass.config_entries.async_entries(domain)]
@@ -124,6 +146,9 @@ def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str
         f[vol.Optional(CONF_MAIL_BCC)] = _text()
         f[vol.Optional(CONF_MAIL_SUBJECT, default=DEFAULT_SUBJECT)] = _text()
         f[vol.Optional(CONF_MAIL_BODY, default=DEFAULT_BODY)] = _text(multiline=True)
+        if "files" in extra:
+            f[vol.Optional(CONF_ATTACH_EVENTS)] = _files(extra["files"], current("files"))
+            f[vol.Optional(CONF_ATTACH_SHOP)] = _files(extra["files"], current("files"))
         f[vol.Required(CONF_SMTP_CHECK, default=True)] = selector.BooleanSelector()
     elif step == "company":
         for c in (CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID):
@@ -154,6 +179,8 @@ def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str
         f[vol.Optional(CONF_QUOTE_DOODLE)] = _text()
         f[vol.Optional(CONF_QUOTE_SUBJECT, default=QUOTE_SUBJECT)] = _text()
         f[vol.Optional(CONF_QUOTE_BODY, default=QUOTE_BODY)] = _text(multiline=True)
+        if "files" in extra:
+            f[vol.Optional(CONF_ATTACH_QUOTES)] = _files(extra["files"], current("files"))
     elif step == "quote_topic":
         f[vol.Optional("service")] = _pick(extra.get("services", []), current("services"))
         f[vol.Optional("article")] = _pick(extra.get("articles", []), current("articles"))
@@ -391,6 +418,10 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
         stored = {**(suggest or {}), **self.values}
         self._extra["current"] = [("forms", str(stored.get(CONF_QUOTE_FORM) or "")), ("travel", str(stored.get(CONF_QUOTE_TRAVEL) or "")),
                                   *(("articles", str(stored.get(key) or "")) for key in article_keys)]
+        if step in ("mail", "quotes"):
+            self._extra["files"] = await self.hass.async_add_executor_job(attachment_files, self.hass)
+            self._extra["current"] += [("files", name) for key in (CONF_ATTACH_EVENTS, CONF_ATTACH_SHOP, CONF_ATTACH_QUOTES)
+                                       for name in names_of(stored.get(key))]
         names = {str(key) for key in _fields(step, self.hass, self._extra)}
         if user_input is not None:
             data, errors, placeholders = await self._validate(

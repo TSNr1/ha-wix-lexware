@@ -109,6 +109,7 @@ In allen Fällen kommt eine Meldung aufs Handy. Den Entwurf prüfst du in Lexwar
 - **Einzelne Mail:** In der Auswahl *Wartende Mail* eine Rechnung wählen, dann *Als verschickt markieren* (du hast sie schon selbst aus Lexware verschickt, es geht nichts raus) oder *Diese Mail verschicken* (nur diese eine).
 - Versand über dein **Mailkonto (SMTP)**, jede Mail geht zusätzlich als **Blindkopie** an dich.
 - Nur fertige Rechnungen, nie Entwürfe. Lexware erfährt nicht, dass verschickt wurde.
+- **Feste Anhänge** (AGB, Widerrufsbelehrung): Dateien in den Ordner \`wix_lexware/anhaenge\` legen und in den Mail-Einstellungen getrennt für Tickets und Shop wählen, für Angebote bei den Angebots-Einstellungen. Fehlt eine gewählte Datei, geht die Mail nicht raus, und du bekommst eine Meldung.
 - **PDF-Kopien** im Ordner \`wix_lexware/rechnungen\` räumen sich nach der eingestellten Zahl Tage von selbst auf (Vorgabe 3), sobald die Mail erledigt ist.`],
   ["Platzhalter für die Mail", "mdi:code-braces", `In Betreff und Text, jeweils in geschweiften Klammern:
 

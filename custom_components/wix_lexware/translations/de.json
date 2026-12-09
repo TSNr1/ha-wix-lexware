@@ -198,7 +198,9 @@
           "mail_bcc": "Blindkopie an",
           "mail_subject": "Betreff der Mail",
           "mail_body": "Text der Mail",
-          "smtp_check": "Mailkonto beim Speichern prüfen"
+          "smtp_check": "Mailkonto beim Speichern prüfen",
+          "attach_events": "Feste Anhänge zu Ticket-Rechnungen",
+          "attach_shop": "Feste Anhänge zu Shop-Rechnungen"
         },
         "data_description": {
           "smtp_host": "Server für den Mailversand deines Mailkontos, zum Beispiel smtp.example.org. Das steht bei deinem Mailanbieter.",
@@ -210,7 +212,9 @@
           "mail_bcc": "Jede verschickte Rechnung geht zusätzlich als Blindkopie hierhin, damit du sie siehst. Ein Versand per SMTP legt keine Kopie im Ordner Gesendet ab.",
           "mail_subject": "Leer lassen für den Vorgabetext. Platzhalter siehe oben.",
           "mail_body": "Leer lassen für den Vorgabetext. Platzhalter siehe oben.",
-          "smtp_check": "Meldet sich einmal beim Mailserver an, ohne etwas zu verschicken. Ausschalten, wenn der Server gerade nicht erreichbar ist."
+          "smtp_check": "Meldet sich einmal beim Mailserver an, ohne etwas zu verschicken. Ausschalten, wenn der Server gerade nicht erreichbar ist.",
+          "attach_events": "Dateien aus dem Ordner wix_lexware/anhaenge in der Home-Assistant-Konfiguration (zum Beispiel AGB, Widerrufsbelehrung). Sie gehen an jede Rechnungsmail zu einer Ticketbestellung. Fehlt eine Datei, geht die Mail nicht raus und du bekommst eine Meldung.",
+          "attach_shop": "Wie bei den Tickets, für Rechnungsmails zu Shop-Bestellungen. So können die AGB für Shop und Veranstaltungen verschieden sein."
         }
       },
       "company": {
@@ -300,7 +304,8 @@
           "quote_validity_days": "Gültigkeit des Angebots (Tage)",
           "quote_doodle_url": "Doodle-Link für die Terminfindung",
           "quote_mail_subject": "Betreff der Angebotsmail",
-          "quote_mail_body": "Text der Angebotsmail"
+          "quote_mail_body": "Text der Angebotsmail",
+          "attach_quotes": "Feste Anhänge zur Angebotsmail"
         },
         "data_description": {
           "quote_mode": "Aus: keine Angebote. Erst freigeben: jede Anfrage wartet in Home Assistant. Automatisch: das Angebot entsteht sofort fertig. Bei Auffälligkeiten (keine Entfernung, nicht zugeordnetes Thema, keine Teilnehmerzahl) entsteht immer nur ein Entwurf.",
@@ -314,7 +319,8 @@
           "quote_mail_body": "Platzhalter: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature und die Firmendaten.",
           "quote_article_handout": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel.",
           "quote_article_km": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel.",
-          "quote_article_overnight": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel."
+          "quote_article_overnight": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel.",
+          "attach_quotes": "Dateien aus dem Ordner wix_lexware/anhaenge in der Home-Assistant-Konfiguration. Sie gehen an jede Angebotsmail. Fehlt eine Datei, geht die Mail nicht raus und du bekommst eine Meldung."
         }
       },
       "quote_topics": {

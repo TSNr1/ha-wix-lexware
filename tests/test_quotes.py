@@ -268,3 +268,31 @@ class SyncTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FixedAttachmentsTest(unittest.TestCase):
+    def test_quote_mail_carries_chosen_files(self):
+        proc, _, sent, _ = make()
+        proc.config = QuoteConfig(**{**proc.config.__dict__, "attachments": ("AGB.pdf",)})
+
+        async def reader(names):
+            return [(n, b"%PDF agb") for n in names]
+
+        proc._read_attachments = reader
+        quote, _ = run(proc.receive(sub()))
+        run(proc.process(quote.key))
+        self.assertEqual([p.get_filename() for p in sent[0][0].iter_attachments()], ["AN0001.pdf", "AGB.pdf"])
+
+    def test_missing_file_means_no_mail(self):
+        from core.attachments import AttachmentError
+        proc, _, sent, notes = make()
+        proc.config = QuoteConfig(**{**proc.config.__dict__, "attachments": ("AGB.pdf",)})
+
+        async def reader(names):
+            raise AttachmentError("Anhang fehlt")
+
+        proc._read_attachments = reader
+        quote, _ = run(proc.receive(sub()))
+        quote = run(proc.process(quote.key))
+        self.assertEqual(sent, [])
+        self.assertTrue(notes)

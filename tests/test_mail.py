@@ -285,3 +285,44 @@ class Address(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FixedAttachments(unittest.TestCase):
+    def _mailer(self, e, names, reader):
+        mailer, sent, notes = build(MAIL_AUTO, [e])
+        mailer.settings = MailSettings(sender="info@fieom.de", attachments=names)
+        mailer._read_attachments = reader
+        return mailer, sent, notes
+
+    def test_attachments_depend_on_the_source(self):
+        async def reader(names):
+            return [(n, b"%PDF " + n.encode()) for n in names]
+
+        e = entry()  # events:A-1
+        mailer, sent, _ = self._mailer(e, {"events": ("AGB Tickets.pdf",), "shop": ("AGB Shop.pdf",)}, reader)
+        run(mailer.after_invoice(e))
+        self.assertEqual([p.get_filename() for p in sent[0][0].iter_attachments()], ["RE2026000114.pdf", "AGB Tickets.pdf"])
+        shop = entry(key="shop:S-1")
+        mailer, sent, _ = self._mailer(shop, {"events": ("AGB Tickets.pdf",), "shop": ("AGB Shop.pdf",)}, reader)
+        run(mailer.after_invoice(shop))
+        self.assertEqual([p.get_filename() for p in sent[0][0].iter_attachments()], ["RE2026000114.pdf", "AGB Shop.pdf"])
+
+    def test_missing_file_stops_the_mail(self):
+        from core.attachments import AttachmentError
+
+        async def reader(names):
+            raise AttachmentError("Anhang fehlt im Ordner: AGB.pdf")
+
+        e = entry()
+        mailer, sent, notes = self._mailer(e, {"events": ("AGB.pdf",)}, reader)
+        run(mailer.after_invoice(e))
+        self.assertEqual(sent, [])
+        self.assertEqual(e.mail_state, MAIL_FAILED)
+        self.assertIn("AGB.pdf", e.mail_error)
+        self.assertEqual(len(notes), 1)
+
+    def test_nothing_chosen_changes_nothing(self):
+        e = entry()
+        mailer, sent, _ = build(MAIL_AUTO, [e])
+        run(mailer.after_invoice(e))
+        self.assertEqual(len(list(sent[0][0].iter_attachments())), 1)

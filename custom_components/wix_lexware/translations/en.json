@@ -198,7 +198,9 @@
           "mail_bcc": "Blind copy to",
           "mail_subject": "Mail subject",
           "mail_body": "Mail text",
-          "smtp_check": "Check mail account when saving"
+          "smtp_check": "Check mail account when saving",
+          "attach_events": "Fixed attachments for ticket invoices",
+          "attach_shop": "Fixed attachments for shop invoices"
         },
         "data_description": {
           "smtp_host": "Outgoing mail server of your mail account, for example smtp.example.org. Your mail provider lists it.",
@@ -210,7 +212,9 @@
           "mail_bcc": "Every sent invoice also goes here as a blind copy so you can see it. Sending by SMTP does not store a copy in the Sent folder.",
           "mail_subject": "Leave empty for the default text. Placeholders are listed above.",
           "mail_body": "Leave empty for the default text. Placeholders are listed above.",
-          "smtp_check": "Logs in to the mail server once without sending anything. Turn off if the server is unreachable right now."
+          "smtp_check": "Logs in to the mail server once without sending anything. Turn off if the server is unreachable right now.",
+          "attach_events": "Files from the wix_lexware/anhaenge folder in the Home Assistant config (for example terms and conditions). They go with every invoice mail for a ticket order. If a file is missing, the mail is not sent and you get a notification.",
+          "attach_shop": "Like the tickets, for invoice mails of shop orders, so the terms can differ between shop and events."
         }
       },
       "company": {
@@ -300,7 +304,8 @@
           "quote_validity_days": "Quote validity (days)",
           "quote_doodle_url": "Doodle link for scheduling",
           "quote_mail_subject": "Quote mail subject",
-          "quote_mail_body": "Quote mail text"
+          "quote_mail_body": "Quote mail text",
+          "attach_quotes": "Fixed attachments for the quote mail"
         },
         "data_description": {
           "quote_mode": "Off: no quotes. Approve first: every request waits in Home Assistant. Automatic: the quote is finalized right away. For anything unusual (no distance, unassigned topic, no participant count) only a draft is created.",
@@ -314,7 +319,8 @@
           "quote_mail_body": "Placeholders: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature and the company data.",
           "quote_article_handout": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article.",
           "quote_article_km": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article.",
-          "quote_article_overnight": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article."
+          "quote_article_overnight": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article.",
+          "attach_quotes": "Files from the wix_lexware/anhaenge folder in the Home Assistant config. They go with every quote mail. If a file is missing, the mail is not sent and you get a notification."
         }
       },
       "quote_topics": {
