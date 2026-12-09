@@ -1496,3 +1496,28 @@ async def test_options_topic_mapping_without_topics_explains_and_returns_to_menu
     assert result["type"] == "form" and result["errors"] == {"base": "no_topics"}
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] == "menu"
+
+
+async def test_options_pickers_show_names_and_keep_unknown_stored_values(hass, aioclient_mock):
+    entry, result = await _options_menu(
+        hass, wix_api_key="wix-key", wix_site_id="site-1", quote_form_id="form-1", quote_fields="topics = thema",
+        quote_article_km="geloescht-id", quote_article_handout="a-km", quote_topics="alt", quote_article_hours="alt")
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/articles", json={"totalPages": 1, "content": [
+        {"id": "a-km", "type": "SERVICE", "title": "Fahrt", "articleNumber": "INH-KM", "unitName": "km",
+         "price": {"netPrice": 0.5, "taxRate": 0}}]})
+    aioclient_mock.post(f"{WIX}/form-schema-service/v4/forms/query", json={"forms": [{"id": "form-1", "name": "Anfrage", "fields": []}]})
+    aioclient_mock.post(f"{WIX}/bookings/v2/services/query", json={"services": [], "pagingMetadata": {"hasNext": False}})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "quotes"})
+    selectors = {str(k): v for k, v in result["data_schema"].schema.items()}
+    km = next(v for k, v in selectors.items() if k == "quote_article_km")
+    assert km.config["custom_value"] is False  # Liste geladen: nur Auswahl, damit der Name statt der ID steht
+    labels = {o["value"]: o["label"] for o in km.config["options"]}
+    assert labels["a-km"] == "INH-KM – Fahrt (km)"
+    assert "geloescht-id" in labels  # gespeicherter, nicht mehr vorhandener Wert bleibt auswählbar
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"quote_form_id": "form-1", "quote_fields": "topics = thema",
+                            "quote_article_km": "geloescht-id", "quote_article_handout": "a-km"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert result["data"]["quote_article_km"] == "geloescht-id"
+    assert "quote_topics" not in result["data"] and "quote_article_hours" not in result["data"]  # alte Felder weg

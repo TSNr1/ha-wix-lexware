@@ -276,7 +276,6 @@ def build_quotation(inquiry: Inquiry, calc: Calculation, articles: Mapping[str, 
             if value:
                 address[key] = value
     topics = ", ".join(topic for topic, _ in calc.topics)
-    intro = f"Angebot für: {topics}." if topics else "Angebot auf Ihre Anfrage."
     remark = []
     if inquiry.created:
         try:
@@ -293,7 +292,6 @@ def build_quotation(inquiry: Inquiry, calc: Calculation, articles: Mapping[str, 
         "totalPrice": {"currency": "EUR"},
         "taxConditions": {"taxType": "vatfree" if vatfree else "gross"},
         "title": "Angebot",
-        "introduction": intro,
         "remark": " ".join(remark),
     }
 
