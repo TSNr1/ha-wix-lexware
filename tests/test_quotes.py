@@ -181,6 +181,9 @@ class FlowTest(unittest.TestCase):
         proc, *_ = make()
         run(proc.receive(sub()))
         self.assertEqual(overview_rows(proc.book)[0]["quelle"], "Angebot")
+        row = overview_rows(proc.book)[0]
+        self.assertEqual((row["bezahlt"], row["mail"]), ("-", ""))
+        self.assertRegex(row["eingang"], r"^\d\d\.\d\d\.\d{4} \d\d:\d\d$")
 
 
 if __name__ == "__main__":
