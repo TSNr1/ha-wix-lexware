@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.16.6] - 2026-12-09
+
+Die Auswahl *Anfrage* zeigt jede Anfrage einzeln, und der Abruf der Anfragen gleicht die Angebote mit Lexware ab.
+
+### Behoben
+- **Gleiche Einträge in der Auswahl *Anfrage*:** Zwei Anfragen mit demselben Kunden, Status und Tag hatten dieselbe Beschriftung, und die Auswahl zeigte nur eine davon. Jetzt steht in der Beschriftung auch die Uhrzeit (zum Beispiel *Mustermensch bewegt, In Lexware gelöscht (09.12.2026 08:24)*). Sind zwei Einträge trotzdem gleich, bekommt der zweite den Schlüssel der Anfrage angehängt. Keine Anfrage fällt mehr heraus.
+- **Abgleich beim Abruf:** *Anfragen abrufen* und *Alle abrufen* (auch die Aktion *import_wix_orders*) gleichen die Angebote danach mit Lexware ab. Bisher geschah das nur mit dem Knopf *Zahlungen abgleichen* und beim automatischen Abruf, obwohl 0.16.5 *bei jedem Abruf* versprach. Der Abruf von Tickets oder Shop allein lässt die Angebote unberührt.
+
 ## [0.16.5] - 2026-12-09
 
 Angebote werden mit Lexware abgeglichen, und einzelne Anfragen lassen sich im Dashboard bearbeiten.
