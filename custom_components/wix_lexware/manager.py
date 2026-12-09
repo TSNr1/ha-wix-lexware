@@ -705,7 +705,15 @@ class WixLexwareManager:
         """Auswahl für die Anfragen, bei denen du etwas tun kannst: Beschriftung -> Schlüssel."""
         if self.quotes is None:
             return {}
-        return {f"{q.who}, {STATE_LABELS_QUOTE.get(q.state, q.state)} ({q.received_at[:10]})": q.key for q in self.quotes.actionable()}
+        options: dict[str, str] = {}
+        for q in self.quotes.actionable():
+            try:
+                when = dt_util.as_local(datetime.fromisoformat(q.received_at)).strftime("%d.%m.%Y %H:%M")
+            except ValueError:
+                when = q.received_at[:10]
+            label = f"{q.who}, {STATE_LABELS_QUOTE.get(q.state, q.state)} ({when})"
+            options[label if label not in options else f"{label} [{q.key}]"] = q.key  # gleiche Beschriftung nie verschlucken
+        return options
 
     async def async_selected_quote(self, action: str) -> str:
         """Wendet approve, reject oder retry auf die in der Auswahl gewählte Anfrage an. Gibt deren Beschriftung zurück."""
@@ -800,6 +808,9 @@ class WixLexwareManager:
                 self.last_fetch[name] = dt_util.now().date().isoformat()
             self.last_fetch_at = datetime.now(timezone.utc)
             await self._persist()
+        if self.quotes is not None and source in ("all", "quotes"):
+            await self.quotes.sync()  # was aus den Angeboten in Lexware geworden ist
+            async_dispatcher_send(self.hass, SIGNAL_UPDATE)
         return report
 
     async def async_set_mail_auto(self, on: bool) -> None:

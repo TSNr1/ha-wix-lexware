@@ -2,7 +2,9 @@
 import copy
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+
+import re
 
 import pytest
 import voluptuous as vol
@@ -629,6 +631,18 @@ async def test_fetch_buttons_pull_only_their_source(hass, aioclient_mock, hass_s
     assert entry.runtime_data.last_fetch_at is not None
 
 
+async def test_fetching_quote_requests_also_syncs_the_quotes_with_lexware(hass, aioclient_mock, hass_storage):
+    _set_test_mode(hass_storage, True)
+    entry = await _setup_with_wix(hass, aioclient_mock, test_from="2026-11-26")
+    manager = entry.runtime_data
+    with patch.object(manager, "async_import_quotes", AsyncMock(return_value=[])), \
+            patch.object(manager.quotes, "sync", AsyncMock(return_value=[])) as sync:
+        await manager.async_fetch("quotes")
+        assert sync.await_count == 1
+        await manager.async_fetch("shop")  # Shop und Tickets lassen die Angebote in Ruhe
+        assert sync.await_count == 1
+
+
 async def test_auto_fetch_switch_polls_and_can_be_turned_off(hass, aioclient_mock, hass_storage):
     _set_test_mode(hass_storage, True)
     from datetime import timedelta
@@ -1122,8 +1136,9 @@ async def test_selection_rejects_a_quote_request_deleted_in_lexware(hass, aiocli
     assert await hass.config_entries.async_setup(entry.entry_id)
     select = _entity_id(hass, entry, "quote_request", "select")
     reject = _entity_id(hass, entry, "reject_selected_quote", "button")
-    option = "Praxis Muster, In Lexware gelöscht (2026-12-09)"
-    assert hass.states.get(select).attributes["options"] == [option]  # nur, wo du etwas tun kannst
+    options = hass.states.get(select).attributes["options"]
+    assert len(options) == 1 and re.fullmatch(r"Praxis Muster, In Lexware gelöscht \(\d\d\.\d\d\.2026 \d\d:\d\d\)", options[0])  # nur, wo du etwas tun kannst
+    option = options[0]
 
     with pytest.raises(HomeAssistantError):  # nichts gewählt
         await hass.services.async_call("button", "press", {"entity_id": reject}, blocking=True)
@@ -1132,6 +1147,17 @@ async def test_selection_rejects_a_quote_request_deleted_in_lexware(hass, aiocli
     await hass.services.async_call("button", "press", {"entity_id": reject}, blocking=True)
     assert hass_storage[STORAGE]["data"]["quotes"]["inhouse:s1"]["state"] == "rejected"
     assert hass.states.get(select).attributes["options"] == []
+
+
+async def test_selection_keeps_equal_quote_requests_apart(hass, aioclient_mock, hass_storage, tmp_path):
+    _invoice_with_pdf(hass_storage, tmp_path)
+    same = {"state": "deleted", "received_at": "2026-12-09T07:17:00+00:00", "inquiry": {"practice": "Praxis Muster"}}
+    hass_storage[STORAGE]["data"]["quotes"] = {"inhouse:a": {"key": "inhouse:a", **same}, "inhouse:b": {"key": "inhouse:b", **same}}
+    entry = _mail_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    select = _entity_id(hass, entry, "quote_request", "select")
+    assert len(hass.states.get(select).attributes["options"]) == 2  # beide stehen zur Wahl
 
 
 async def test_selection_can_send_just_the_chosen_mail(hass, aioclient_mock, hass_storage, tmp_path):
