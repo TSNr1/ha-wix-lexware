@@ -1578,6 +1578,8 @@ async def test_options_pickers_show_names_and_keep_unknown_stored_values(hass, a
 async def test_options_attachment_choice_lists_the_folder_and_keeps_missing_names(hass, aioclient_mock):
     folder = Path(hass.config.path("wix_lexware", "anhaenge"))
     folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.iterdir():  # der Konfigurationsordner wird von Tests geteilt
+        old.unlink()
     (folder / "AGB Tickets.pdf").write_bytes(b"%PDF")
     (folder / "Widerruf.pdf").write_bytes(b"%PDF")
     entry, result = await _options_menu(hass, attach_events=["AGB Tickets.pdf", "Alt.pdf"])
@@ -1606,3 +1608,31 @@ async def test_manager_reads_attachments_and_refuses_missing_or_unsafe_ones(hass
     for names in (("AGB.pdf", "fehlt.pdf"), ("../configuration.yaml",)):
         with pytest.raises(AttachmentError):
             await manager._read_attachments(names)
+
+
+async def test_quote_pdf_copies_are_cleaned_up_like_invoice_copies(hass, aioclient_mock, hass_storage, tmp_path):
+    done, waiting, young = tmp_path / "AN1.pdf", tmp_path / "AN2.pdf", tmp_path / "AN3.pdf"
+    for f in (done, waiting, young):
+        f.write_bytes(PDF)
+    for f in (done, waiting):
+        _aged(f, 10)
+    quotes = {key: {"key": key, "state": "created", "quotation_id": "q-" + key, "number": key, "pdf_path": str(path),
+                    "mail_state": state, "inquiry": {"email": "a@b.de"}}
+              for key, path, state in (("a", done, "sent"), ("b", waiting, "waiting"), ("c", young, "sent"))}
+    hass_storage[STORAGE] = {"version": 1, "minor_version": 1, "key": STORAGE,
+                             "data": {"test_mode": False, "orders": {}, "quotes": quotes}}
+    entry = _entry("auto", mail_mode="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (done.exists(), waiting.exists(), young.exists()) == (False, True, True)
+
+
+async def test_quote_pdfs_are_saved_in_their_own_folder(hass, aioclient_mock):
+    entry = _entry("auto", mail_mode="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    manager = entry.runtime_data
+    quote_path = Path(await manager._save_quote_pdf("AN0001", PDF))
+    invoice_path = Path(await manager._save_pdf("RE0001", PDF))
+    assert quote_path.parent.name == "angebote" and invoice_path.parent.name == "rechnungen"

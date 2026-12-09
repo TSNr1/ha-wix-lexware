@@ -110,7 +110,7 @@ In allen Fällen kommt eine Meldung aufs Handy. Den Entwurf prüfst du in Lexwar
 - Versand über dein **Mailkonto (SMTP)**, jede Mail geht zusätzlich als **Blindkopie** an dich.
 - Nur fertige Rechnungen, nie Entwürfe. Lexware erfährt nicht, dass verschickt wurde.
 - **Feste Anhänge** (AGB, Widerrufsbelehrung): Dateien in den Ordner \`wix_lexware/anhaenge\` legen und in den Mail-Einstellungen getrennt für Tickets und Shop wählen, für Angebote bei den Angebots-Einstellungen. Fehlt eine gewählte Datei, geht die Mail nicht raus, und du bekommst eine Meldung.
-- **PDF-Kopien** im Ordner \`wix_lexware/rechnungen\` räumen sich nach der eingestellten Zahl Tage von selbst auf (Vorgabe 3), sobald die Mail erledigt ist.`],
+- **PDF-Kopien** im Ordner \`wix_lexware/rechnungen\` (Angebote: \`wix_lexware/angebote\`) räumen sich nach der eingestellten Zahl Tage von selbst auf (Vorgabe 3), sobald die Mail erledigt ist.`],
   ["Platzhalter für die Mail", "mdi:code-braces", `In Betreff und Text, jeweils in geschweiften Klammern:
 
 **Rechnung:** \`number\`, \`date\`, \`due_date\`, \`total\`, \`paid\`, \`item\`, \`items\`, \`quantity\`, \`service_date\`, \`participants\`

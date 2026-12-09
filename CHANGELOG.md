@@ -2,6 +2,16 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.17.1] - 2026-12-09
+
+Angebots-PDFs bekommen einen eigenen Ordner und werden wie die Rechnungen aufgeräumt.
+
+### Geändert
+- **Eigener Ordner für Angebote:** Neue PDF-Kopien von Angeboten liegen in `config/wix_lexware/angebote/` statt zwischen den Rechnungen. Bereits gespeicherte Kopien bleiben, wo sie sind, ihr Pfad ist hinterlegt und der Mailversand findet sie weiter.
+
+### Behoben
+- **Aufräumen auch für Angebote:** Die Einstellung *PDF-Kopien aufbewahren (Tage)* galt bisher nur für Rechnungen, Angebots-PDFs blieben für immer liegen. Jetzt werden auch sie gelöscht, sobald ihre Mail erledigt ist (verschickt, von Hand verschickt oder kein Mailversand). Kopien mit wartender oder gescheiterter Mail bleiben. Das Angebot selbst bleibt in Lexware, die PDF wird beim Versand frisch von dort geholt. Der Ordner für feste Anhänge wird nie aufgeräumt.
+
 ## [0.17.0] - 2026-12-09
 
 Feste Anhänge für Mails: AGB, Widerrufsbelehrung und weitere Dokumente gehen automatisch mit, getrennt für Tickets, Shop und Angebote.
