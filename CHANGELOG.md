@@ -2,6 +2,18 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.16.3] - 2026-12-09
+
+In den Auswahlfeldern der Zuordnung stehen Namen statt IDs, und das Angebot nutzt den Einleitungstext deiner Lexware-Vorlage.
+
+### Behoben
+- **Name statt ID in den Auswahlfeldern:** Bei Formular, Artikeln, Buchungsservices und Reisezeit-Integration zeigte das geschlossene Feld die ID (zum Beispiel *caf5a13c-1126-…*), den Namen sah man erst in der geöffneten Liste. Jetzt steht überall der Name, bei Artikeln mit Artikelnummer. Freie Eingabe gibt es nur noch, wenn die Liste nicht geladen werden konnte. Ein gespeicherter Wert, der nicht mehr in der Liste steht, bleibt als „nicht in der Liste“ erhalten.
+- **Einleitung des Angebots:** Das Angebot schickte bisher einen eigenen Text („Angebot für: …“) als Einleitung. Jetzt entfällt er, und Lexware setzt den Text aus deiner Vorlage ein (zum Beispiel „Gerne bieten wir Ihnen an:“). Die Themen stehen ohnehin in den Positionen.
+- **Hinweis zu Minuten pro UE:** Der Hilfetext erklärt die Rechnung mit einem Beispiel (600 Minuten bei 10 UE sind 60 Minuten pro UE). Mit 45 statt 60 werden die UE und damit der Preis um ein Drittel zu hoch.
+
+### Geändert
+- **Alte Felder aufgeräumt:** Die nicht mehr genutzten Einstellungen *Themen und Buchungsdienste* (0.16.0) und *Artikel Stundensatz* werden beim Speichern der Einstellungen entfernt.
+
 ## [0.16.2] - 2026-12-09
 
 Jedes Thema eines Angebots bekommt seinen eigenen Lexware-Artikel, und die Zuordnung wird aus der Notiz der Artikel vorgeschlagen. „Inhouse“ heißt in der Oberfläche jetzt neutral *Angebote aus Formularanfragen*. Enthält auch die Straßen-Korrektur aus 0.16.1.

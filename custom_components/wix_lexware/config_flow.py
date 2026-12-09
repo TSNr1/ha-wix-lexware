@@ -41,6 +41,7 @@ _NUMBERS = (CONF_PAYMENT_DAYS, CONF_SMTP_PORT, CONF_POLL_MINUTES, CONF_PDF_KEEP_
             CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS)
 _MULTILINE = (CONF_MAIL_BODY, CONF_COMPANY_SIGNATURE, CONF_CLOSING_TEXT, CONF_COMPANY_ADDRESS, CONF_COMPANY_BANK,
               CONF_QUOTE_FIELDS, CONF_QUOTE_MAP, CONF_QUOTE_NIGHTS, CONF_QUOTE_BODY)
+_OBSOLETE_OPTIONS = ("quote_topics", "quote_article_hours")  # 0.16.0/0.16.1: ersetzt durch die Zuordnung je Thema
 _NOT_OPTIONS = (CONF_API_KEY, CONF_WEBHOOK_ID, CONF_SECRET)  # liegen in den Daten, nicht in den Einstellungen
 
 
@@ -68,10 +69,18 @@ def _choice(options, key: str) -> selector.SelectSelector:
 
 
 # Bereiche der Einrichtung und der Einstellungen. Jeder liefert seine Felder; die Texte stehen in den Übersetzungen.
-def _pick(options: list[tuple[str, str]]) -> selector.SelectSelector:
-    """Auswahl mit Beschriftung; eigene Eingabe bleibt möglich, falls die Liste nicht geladen werden konnte."""
+def _pick(options: list[tuple[str, str]], current: set[str] | None = None) -> selector.SelectSelector:
+    """Auswahl mit Beschriftung, damit auch im geschlossenen Feld der Name steht und nicht die ID.
+
+    Eigene Eingabe gibt es nur, wenn die Liste nicht geladen werden konnte. Ein gespeicherter Wert, der nicht (mehr)
+    in der Liste steht, bleibt als Eintrag erhalten und wird nicht stillschweigend verworfen.
+    """
+    options = list(options)
+    if options:
+        known = {value for value, _ in options}
+        options += [(value, f"{value} (nicht in der Liste)") for value in sorted(current or ()) if value and value not in known]
     return selector.SelectSelector(selector.SelectSelectorConfig(
-        options=[selector.SelectOptionDict(value=v, label=label) for v, label in options], custom_value=True,
+        options=[selector.SelectOptionDict(value=v, label=label) for v, label in options], custom_value=not options,
         mode=selector.SelectSelectorMode.DROPDOWN))
 
 
@@ -82,6 +91,10 @@ def _travel_entries(hass: HomeAssistant) -> list[tuple[str, str]]:
 
 def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str]]] | None = None) -> dict[Any, Any]:
     extra = extra or {}
+    def current(kind: str) -> set[str]:
+        """Gespeicherte Werte dieser Auswahl (Art, Wert), damit sie auch dann erhalten bleiben, wenn die Liste sie nicht kennt."""
+        return {value for name, value in extra.get("current", []) if name == kind}
+
     f: dict[Any, Any] = {}
     if step in ("user", "connections"):
         f[vol.Required(CONF_API_KEY)] = _text(password=True)
@@ -132,18 +145,18 @@ def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str
         f[vol.Required(CONF_QUOTE_MODE, default="off")] = _choice(QUOTE_MODES, "quote_mode")
         f[vol.Required(CONF_QUOTE_MAIL_MODE, default="off")] = _choice(QUOTE_MODES, "quote_mode")
         f[vol.Optional(CONF_QUOTE_START)] = selector.DateSelector()
-        f[vol.Optional(CONF_QUOTE_FORM)] = _pick(extra.get("forms", []))
+        f[vol.Optional(CONF_QUOTE_FORM)] = _pick(extra.get("forms", []), current("forms"))
         f[vol.Optional(CONF_QUOTE_FIELDS)] = _text(multiline=True)
         f[vol.Optional(CONF_QUOTE_NIGHTS)] = _text(multiline=True)
         for key in QUOTE_ARTICLE_KEYS.values():
-            f[vol.Optional(key)] = _pick(extra.get("articles", []))
+            f[vol.Optional(key)] = _pick(extra.get("articles", []), current("articles"))
         f[vol.Required(CONF_QUOTE_VALID_DAYS, default=30)] = _number(1, 365, 1, "d")
         f[vol.Optional(CONF_QUOTE_DOODLE)] = _text()
         f[vol.Optional(CONF_QUOTE_SUBJECT, default=QUOTE_SUBJECT)] = _text()
         f[vol.Optional(CONF_QUOTE_BODY, default=QUOTE_BODY)] = _text(multiline=True)
     elif step == "quote_topic":
-        f[vol.Optional("service")] = _pick(extra.get("services", []))
-        f[vol.Optional("article")] = _pick(extra.get("articles", []))
+        f[vol.Optional("service")] = _pick(extra.get("services", []), current("services"))
+        f[vol.Optional("article")] = _pick(extra.get("articles", []), current("articles"))
     elif step == "quote_rules":
         f[vol.Required(CONF_QUOTE_UE_DAY, default=8)] = _number(1, 24)
         f[vol.Required(CONF_QUOTE_MINUTES_UE, default=60)] = _number(1, 600, 1, "min")
@@ -153,7 +166,7 @@ def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str
         f[vol.Required(CONF_QUOTE_KM_MAX, default=600)] = _number(1, 5000, 1, "km")
         travel = _travel_entries(hass)
         if travel:
-            f[vol.Optional(CONF_QUOTE_TRAVEL)] = _pick(travel)
+            f[vol.Optional(CONF_QUOTE_TRAVEL)] = _pick(travel, current("travel"))
         f[vol.Optional(CONF_QUOTE_ORIGIN)] = _text()
     return f
 
@@ -356,6 +369,8 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
         if self._values is None:
             merged = {**self.config_entry.data, **self.config_entry.options}
             self._values = {k: v for k, v in merged.items() if k not in _NOT_OPTIONS}
+            for obsolete in _OBSOLETE_OPTIONS:  # Felder früherer Versionen, die es nicht mehr gibt
+                self._values.pop(obsolete, None)
             for key, default in TAX_NOTES.values():  # ältere Installationen: der bisher geltende Text bleibt sichtbar und erhalten
                 self._values.setdefault(key, default)
         return self._values
@@ -372,6 +387,10 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
 
     async def _edit(self, step: str, user_input: dict[str, Any] | None,
                     suggest: dict[str, Any] | None = None) -> ConfigFlowResult:
+        article_keys = (*QUOTE_ARTICLE_KEYS.values(),)
+        stored = {**(suggest or {}), **self.values}
+        self._extra["current"] = [("forms", str(stored.get(CONF_QUOTE_FORM) or "")), ("travel", str(stored.get(CONF_QUOTE_TRAVEL) or "")),
+                                  *(("articles", str(stored.get(key) or "")) for key in article_keys)]
         names = {str(key) for key in _fields(step, self.hass, self._extra)}
         if user_input is not None:
             data, errors, placeholders = await self._validate(
@@ -499,6 +518,7 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
             if self._topic_index >= len(self._topic_rows):
                 return await self.async_step_init()
         row = self._topic_rows[self._topic_index]
+        self._extra["current"] = [("services", row.service), ("articles", row.article)]
         return self.async_show_form(
             step_id="quote_topic",
             data_schema=self.add_suggested_values_to_schema(

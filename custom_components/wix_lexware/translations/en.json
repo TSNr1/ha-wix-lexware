@@ -344,7 +344,7 @@
         },
         "data_description": {
           "quote_ue_per_day": "More UE than this means several days.",
-          "quote_minutes_per_ue": "If Wix delivers the duration in minutes, use 60 for hours as UE. The action “Show Wix form” shows what Wix delivers.",
+          "quote_minutes_per_ue": "The UE are calculated from the duration of the booking service in Wix. Example: a duration of 600 minutes and 10 UE in the form mean 60 minutes per UE, not 45. The action “Show Wix form” shows what Wix delivers.",
           "quote_max_km": "A distance above this (or 0 km) turns the quote into a draft.",
           "quote_travel_entry": "Google Travel Time or Waze Travel Time; the distance is that of the shortest route.",
           "quote_origin": "For example your business address."
