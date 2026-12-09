@@ -267,7 +267,7 @@
           "pdf_keep_days": "Keep PDF copies (days, 0 = never delete)"
         },
         "data_description": {
-          "pdf_keep_days": "After this many days the integration deletes the saved PDF copies of the invoices in the folder wix_lexware/rechnungen once their mail is done. Copies with a waiting or failed mail stay. The invoice stays in Lexware, the PDF is fetched fresh from there when mailing. Default 3, 0 never deletes."
+          "pdf_keep_days": "After this many days the integration deletes the saved PDF copies of the invoices (folder wix_lexware/rechnungen) and quotes (folder wix_lexware/angebote) once their mail is done. Copies with a waiting or failed mail stay. Invoice and quote stay in Lexware, the PDF is fetched fresh from there when mailing. Default 3, 0 never deletes."
         }
       },
       "init": {

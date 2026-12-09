@@ -27,7 +27,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import (
     CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_DASHBOARD_URL, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
-    CONF_PDF_KEEP_DAYS, CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, ATTACH_DIR, CONF_ATTACH_EVENTS, CONF_ATTACH_QUOTES, CONF_ATTACH_SHOP, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
+    CONF_PDF_KEEP_DAYS, CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, QUOTE_PDF_DIR, ATTACH_DIR, CONF_ATTACH_EVENTS, CONF_ATTACH_QUOTES, CONF_ATTACH_SHOP, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     CONF_CLOSING_TEXT, CONF_PAID_SYNC, LEXWARE_PAYMENT_EVENT,
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST,
     CONF_SMTP_PASSWORD, CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SSL, SMTP_STARTTLS,
@@ -251,7 +251,7 @@ class WixLexwareManager:
         self.quote_book = QuoteBook((stored or {}).get("quotes"))
         self.quotes = QuoteProcessor(
             self.quote_book, client, self._quote_config(), self._inhouse_settings(), self._distance,
-            persist=self._persist, save_pdf=self._save_pdf, notify=self._notify, send=self._smtp_send,
+            persist=self._persist, save_pdf=self._save_quote_pdf, notify=self._notify, send=self._smtp_send,
             test_mode=bool((stored or {}).get("quote_test_mode", True)), read_attachments=self._read_attachments)
         await self.hass.async_add_executor_job(lambda: Path(self.hass.config.path(*ATTACH_DIR)).mkdir(parents=True, exist_ok=True))
         await self._reconsider_skipped((stored or {}).get("start_date_applied"))
@@ -445,9 +445,12 @@ class WixLexwareManager:
 
         return await self.hass.async_add_executor_job(read)
 
-    async def _save_pdf(self, name: str, data: bytes) -> str:
+    async def _save_quote_pdf(self, name: str, data: bytes) -> str:
+        return await self._save_pdf(name, data, QUOTE_PDF_DIR)
+
+    async def _save_pdf(self, name: str, data: bytes, folder: tuple[str, ...] = PDF_DIR) -> str:
         safe = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
-        path = Path(self.hass.config.path(*PDF_DIR, f"{safe}.pdf"))
+        path = Path(self.hass.config.path(*folder, f"{safe}.pdf"))
 
         def write() -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -503,7 +506,7 @@ class WixLexwareManager:
         return max(0, int(self._config.get(CONF_PDF_KEEP_DAYS, DEFAULT_PDF_KEEP_DAYS)))
 
     async def async_cleanup_pdfs(self, _now: datetime | None = None) -> list[str]:
-        """Löscht gespeicherte PDF-Kopien, die älter sind als eingestellt. Nur Kopien, deren Mail erledigt ist
+        """Löscht gespeicherte PDF-Kopien von Rechnungen und Angeboten, die älter sind als eingestellt. Nur Kopien, deren Mail erledigt ist
         (verschickt, von Hand verschickt oder kein Mailversand); wartende und gescheiterte Mails behalten ihre Kopie.
         Die Rechnung selbst bleibt in Lexware, bei einem Versand wird die PDF dort frisch geholt."""
         days = self.pdf_keep_days
@@ -511,9 +514,11 @@ class WixLexwareManager:
             return []
         mail_off = self.mail_mode == MAIL_OFF
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).timestamp()
-        paths = sorted({e.pdf_path for e in self.ledger.entries.values()
-                        if e.pdf_path and (e.mail_state == "sent" or (not e.mail_state and mail_off))})
-        blocked = {e.pdf_path for e in self.ledger.entries.values() if e.pdf_path and e.mail_state in ("waiting", "failed")}
+        quote_mail_off = self.quotes is None or self.quotes.config.mail_mode == QUOTE_OFF
+        records = [(e.pdf_path, e.mail_state, mail_off) for e in self.ledger.entries.values()]
+        records += [(q.pdf_path, q.mail_state, quote_mail_off) for q in self.quote_book.items.values()]
+        paths = sorted({path for path, state, off in records if path and (state == "sent" or (not state and off))})
+        blocked = {path for path, state, _ in records if path and state in ("waiting", "failed")}
 
         def clean() -> list[str]:
             removed = []

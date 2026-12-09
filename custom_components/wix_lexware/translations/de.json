@@ -267,7 +267,7 @@
           "pdf_keep_days": "PDF-Kopien aufbewahren (Tage, 0 = nie löschen)"
         },
         "data_description": {
-          "pdf_keep_days": "Nach so vielen Tagen löscht die Integration die gespeicherten PDF-Kopien der Rechnungen im Ordner wix_lexware/rechnungen, sobald die Mail dazu erledigt ist. Kopien mit wartender oder gescheiterter Mail bleiben. Die Rechnung bleibt in Lexware, für den Mailversand wird die PDF dort frisch geholt. Vorgabe 3, 0 löscht nie."
+          "pdf_keep_days": "Nach so vielen Tagen löscht die Integration die gespeicherten PDF-Kopien der Rechnungen (Ordner wix_lexware/rechnungen) und der Angebote (Ordner wix_lexware/angebote), sobald die Mail dazu erledigt ist. Kopien mit wartender oder gescheiterter Mail bleiben. Rechnung und Angebot bleiben in Lexware, für den Mailversand wird die PDF dort frisch geholt. Vorgabe 3, 0 löscht nie."
         }
       },
       "init": {

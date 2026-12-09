@@ -14,7 +14,7 @@ Sie holt Ticket- und Shop-Bestellungen per Wix-API ab, legt die Rechnung an, ver
    - **Automatisch:** Die Rechnung wird sofort in Lexware angelegt und fertiggestellt.
    - **Freigabe in Home Assistant:** Du bekommst eine Benachrichtigung und gibst mit `wix_lexware.approve_order` frei (oder lehnst mit `wix_lexware.reject_order` ab). Erst dann entsteht die Rechnung.
    - **Testmodus (Schalter, nach der Einrichtung an):** Es entstehen nur Entwürfe in Lexware, siehe [Testmodus](#testmodus-erst-probieren-dann-echt).
-4. Nach dem Fertigstellen liest die Integration die Rechnungsnummer und lädt das PDF nach `config/wix_lexware/rechnungen/`. Die Kopie dient nur als Notlösung für den Mailversand und wird nach der Einstellung *PDF-Kopien aufbewahren (Tage)* (Vorgabe 3, 0 = nie löschen) aufgeräumt, sobald die Mail erledigt ist.
+4. Nach dem Fertigstellen liest die Integration die Rechnungsnummer und lädt das PDF nach `config/wix_lexware/rechnungen/`. Die Kopie dient nur als Notlösung für den Mailversand und wird nach der Einstellung *PDF-Kopien aufbewahren (Tage)* (Vorgabe 3, 0 = nie löschen) aufgeräumt, sobald die Mail erledigt ist. Die PDFs der Angebote liegen getrennt in `config/wix_lexware/angebote/` und werden ebenso aufgeräumt.
 5. Auf Wunsch geht die Rechnung per Mail an den Kunden, und eine in Lexware bezahlte Rechnung wird in Wix als bezahlt markiert (siehe unten).
 
 Die Lexware-API kann einen Entwurf nicht nachträglich fertigstellen. Deshalb findet die Freigabe in Home Assistant *vor* dem Anlegen statt.

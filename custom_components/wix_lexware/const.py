@@ -87,6 +87,7 @@ SECRET_HEADER = "X-Webhook-Secret"
 STORAGE_KEY = f"{DOMAIN}.orders"
 STORAGE_VERSION = 1
 PDF_DIR = ("wix_lexware", "rechnungen")
+QUOTE_PDF_DIR = ("wix_lexware", "angebote")  # PDF-Kopien der Angebote, getrennt von den Rechnungen
 ATTACH_DIR = ("wix_lexware", "anhaenge")  # feste Anhänge für Mails (AGB, Widerrufsbelehrung, ...)
 
 SIGNAL_UPDATE = f"{DOMAIN}_update"
