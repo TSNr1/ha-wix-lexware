@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, SIGNAL_UPDATE
 from .core.ledger import ERROR, MAIL_WAITING, PENDING
@@ -53,7 +54,7 @@ SENSORS = (
     WixLexwareSensorDescription(
         key="orders_overview", translation_key="orders_overview", state_class=SensorStateClass.MEASUREMENT,
         value=lambda m: len(m.ledger.entries),
-        attrs=lambda m: {"orders": [*overview(list(m.ledger.entries.values())), *overview_rows(m.quote_book)]}),
+        attrs=lambda m: {"orders": [*overview(list(m.ledger.entries.values())), *overview_rows(m.quote_book, tz=dt_util.get_default_time_zone())]}),
     WixLexwareSensorDescription(
         key="last_fetch", translation_key="last_fetch", device_class=SensorDeviceClass.TIMESTAMP,
         value=lambda m: m.last_fetch_at),

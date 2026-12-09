@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import asdict, dataclass, field, fields
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, tzinfo
 from email.message import EmailMessage
 from email.utils import formatdate
 from typing import Any, Awaitable, Callable, Mapping, Protocol
@@ -406,13 +406,25 @@ def _day(created: str, timezone_name: str) -> date | None:
     return moment.astimezone(ZoneInfo(timezone_name)).date()
 
 
-def overview_rows(book: QuoteBook, limit: int = 50) -> list[dict]:
-    """Zeilen für die Übersicht (gleiche Schlüssel wie bei den Rechnungen)."""
+def _received(stamp: str, tz: tzinfo | None) -> str:
+    """Eingang als TT.MM.JJJJ HH:MM in der Zeitzone des Systems (gespeichert wird UTC)."""
+    try:
+        moment = datetime.fromisoformat(stamp)
+    except ValueError:
+        return stamp[:16].replace("T", " ")
+    if tz is not None and moment.tzinfo is not None:
+        moment = moment.astimezone(tz)
+    return moment.strftime("%d.%m.%Y %H:%M")
+
+
+def overview_rows(book: QuoteBook, limit: int = 50, tz: tzinfo | None = None) -> list[dict]:
+    """Zeilen für die Übersicht (gleiche Schlüssel wie bei den Rechnungen). Spalten, die es bei Angeboten nicht gibt
+    (Bezahlt), stehen als Strich da."""
     rows = []
     for quote in sorted(book.items.values(), key=lambda q: q.received_at, reverse=True)[:limit]:
-        row = {"key": quote.key, "quelle": "Angebot", "eingang": quote.received_at[:16].replace("T", " "),
-               "kunde": quote.who, "status": STATE_LABELS.get(quote.state, quote.state), "rechnung": quote.number,
-               "bezahlt": "", "mail": MAIL_LABELS.get(quote.mail_state, "")}
+        row = {"key": quote.key, "quelle": "Angebot", "eingang": _received(quote.received_at, tz),
+               "kunde": quote.who, "status": STATE_LABELS.get(quote.state, quote.state), "rechnung": quote.number or "-",
+               "bezahlt": "-", "mail": MAIL_LABELS.get(quote.mail_state, "")}
         if quote.test:
             row["test"] = True
         problems = [t for t in (quote.error, quote.mail_error, quote.review if quote.state == DRAFT else "") if t]

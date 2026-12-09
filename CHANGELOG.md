@@ -2,6 +2,20 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.16.4] - 2026-12-09
+
+Das mitgelieferte Dashboard enthält jetzt auch die Angebote, und die Seite *Was die Integration kann* ist auf dem neuesten Stand.
+
+### Neu
+- **Angebote im Dashboard:** In der Übersicht gibt es die Kachel *Testmodus Angebote* und die Knöpfe *Anfragen abrufen* und *Angebotsmails verschicken* (mit Rückfrage). Die Angebote stehen in den Tabellen *Zu prüfen* und *Alle Bestellungen und Angebote*.
+- **Abschnitt *Angebote aus Formularanfragen*** auf der Seite *Was die Integration kann*: Zuordnung der Themen, Entwurf bei Auffälligkeiten und bei Wünschen des Kunden, Testmodus, Mail.
+- **Neue Abschnitte und Texte:** *Meldungen & Einstellungen*, Preisabgleich, Rechnungs- und Leistungsdatum, Teilnehmername, Dankestext, getrennte Testschalter. Die Tabelle der Dienste nennt jetzt auch `approve_quote`, `reject_quote`, `retry_quote`, `send_quote_mails` und `show_wix_form`.
+
+### Geändert
+- **Strich statt leerer Spalte:** Spalten, die es bei Angeboten nicht gibt (*Bezahlt*), zeigen in der Übersicht einen Strich. Die Spalte *Rechnung* heißt jetzt *Beleg* und zeigt bei Angeboten die Angebotsnummer.
+- **Eingang in Ortszeit:** Der Eingang der Angebote steht wie bei den Rechnungen als TT.MM.JJJJ HH:MM in der Zeitzone von Home Assistant. Bisher stand dort die UTC-Zeit (eine Stunde zu früh im Winter).
+- Der Schalter *Testmodus* heißt im Dashboard *Testmodus Rechnungen*.
+
 ## [0.16.3] - 2026-12-09
 
 In den Auswahlfeldern der Zuordnung stehen Namen statt IDs, und das Angebot nutzt den Einleitungstext deiner Lexware-Vorlage.

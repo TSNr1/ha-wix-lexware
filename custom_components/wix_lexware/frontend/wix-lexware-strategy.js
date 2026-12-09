@@ -59,13 +59,13 @@ Nichts offen. 🎉
 {% endif %}`;
 
 const allOrders = (sensor) => `${ordersTemplate(sensor)}
-| Eingang | Quelle | Kunde | Status | Rechnung | Bezahlt | Mail | Hinweis |
+| Eingang | Quelle | Kunde | Status | Beleg | Bezahlt | Mail | Hinweis |
 |---|---|---|---|---|---|---|---|
 {% for o in orders -%}
-| {{ o.eingang }} | {{ o.quelle }} | {{ o.kunde }} | {{ o.status }}{{ ' (Test)' if (o.test | default(false)) else '' }} | {{ o.rechnung }} | {{ o.bezahlt }} | {{ o.mail }} | {{ (o.fehler | default('')) | replace('|', '/') }} |
+| {{ o.eingang }} | {{ o.quelle }} | {{ o.kunde }} | {{ o.status }}{{ ' (Test)' if (o.test | default(false)) else '' }} | {{ o.rechnung | default('-') }} | {{ o.bezahlt }} | {{ o.mail }} | {{ (o.fehler | default('')) | replace('|', '/') }} |
 {% endfor %}
 
-Angezeigt werden die neuesten 100 Bestellungen.`;
+Angezeigt werden die neuesten 100 Bestellungen und die neuesten 50 Angebote.`;
 
 const FUNCTIONS = [
   ["Ablauf", "mdi:swap-horizontal", `**Wix → Lexware Office**
@@ -73,9 +73,12 @@ const FUNCTIONS = [
 - Holt **Ticket-** und **Shop-Bestellungen** aus Wix (automatisch im festen Abstand oder per Knopf). Buchungen sind noch nicht angebunden.
 - Legt je Bestellung eine **Rechnung** in Lexware an: fertig oder nur als **Entwurf**, wenn etwas geprüft werden muss.
 - Findet vorhandene **Kunden** (E-Mail, bei Firmen der Name) oder legt neue an.
-- Erzeugt fehlende **Artikel** (Tickets als Dienstleistung, Shop-Varianten), Gutscheine stehen als Rabattzeile.
-- **Steuerhinweis** und Schlusstext je Quelle einstellbar; steuerfrei, wenn die Hauptleistung 0 % hat.
-- **Testmodus:** nur Entwürfe, keine Rechnungsnummer, kein PDF.`],
+- Erzeugt fehlende **Artikel** (Tickets als Dienstleistung, Shop-Varianten), Gutscheine stehen als Rabattzeile. Bei Tickets steht der **Teilnehmername** auf der Rechnung.
+- **Datum:** Das Rechnungsdatum ist der Tag, an dem die Rechnung entsteht. Das Leistungsdatum ist bei Tickets der erste Tag der Veranstaltung, sonst der Tag der Bestellung.
+- **Steuerhinweis** und Schlusstext je Quelle einstellbar, dazu ein gemeinsamer Dankestext; steuerfrei, wenn die Hauptleistung 0 % hat.
+- **Preisabgleich** (Option): Weicht der Preis eines Artikels in Lexware von Wix ab, wird er in Wix angepasst.
+- **Testmodus:** nur Entwürfe, keine Rechnungsnummer, kein PDF. Rechnungen und Angebote haben je einen **eigenen Schalter**. Der Testzeitraum lässt sich in den Einstellungen festlegen.
+- **Startdatum:** Ältere Bestellungen werden ignoriert, nichts Altes wird angefasst.`],
   ["Wann nur ein Entwurf entsteht", "mdi:file-document-edit-outline", `- Mehrere Kunden in Lexware passen zur Bestellung.
 - **Adresse aus Wix weicht** von der Rechnungsadresse des Kunden in Lexware **ab**.
 - Der Kunde schreibt etwas zur **Adresse** (z. B. abweichende Rechnungsadresse).
@@ -85,6 +88,14 @@ const FUNCTIONS = [
 - Artikel in Lexware hat den falschen Typ.
 
 In allen Fällen kommt eine Meldung aufs Handy. Den Entwurf prüfst du in Lexware und stellst ihn selbst fertig.`],
+  ["Angebote aus Formularanfragen", "mdi:file-document-plus-outline", `- Holt Anfragen aus einem **Formular in Wix Forms** (Knopf *Anfragen abrufen* oder automatisch) und legt in Lexware ein **Angebot** an.
+- **Eine Zeile je Thema:** Jedes Thema im Formular ist einem **Buchungsservice** aus Wix und einem **Lexware-Artikel** zugeordnet. Die Menge (UE) kommt aus der Dauer des Dienstes. Dazu kommen Handout, Kilometer und Spesen je Übernachtung, jeweils als eigener Lexware-Artikel.
+- **Zuordnung:** Die Einstellungen schlagen sie aus dem Feld *Notiz (intern)* der Lexware-Artikel vor (Zeilen *Formular:*, *Buchungsservice:*, *Rolle:*). Du kannst alles von Hand ändern.
+- **Kilometer** kommen aus einer Reisezeit-Integration in Home Assistant. Übernachtung und Spesen folgen den eingestellten Regeln (UE pro Tag, Entfernungsschwellen).
+- **Ablauf und Mail** haben je drei Stufen: *Aus*, *Erst in Home Assistant freigeben* und *Automatisch*. Die Mail enthält einen eigenen Text mit dem Terminlink und geht nur für fertige Angebote raus. Knopf *Angebotsmails verschicken* schickt alle wartenden.
+- **Nur ein Entwurf** entsteht bei Auffälligkeiten: keine Entfernung, unbekanntes Thema, keine Teilnehmerzahl, unterschiedliche Steuersätze oder wenn der Kunde im **Freitextfeld** (Wünsche) etwas einträgt. Bei Wünschen kommt zusätzlich eine Meldung aufs Handy mit dem Anfang des Textes, und es geht keine Mail raus.
+- **Testmodus Angebote:** nur Entwürfe und keine Mail an Kunden, unabhängig vom Testmodus der Rechnungen.
+- Angebote stehen in den Listen der Übersicht. Spalten, die es bei Angeboten nicht gibt (*Bezahlt*), zeigen einen Strich.`],
   ["Freigabe & Zahlung", "mdi:cash-check", `- **Ablauf:** automatisch oder mit **Freigabe** in Home Assistant, bevor die Rechnung entsteht.
 - **Zahlungen:** Wird eine Rechnung in Lexware als bezahlt geführt, kann die Bestellung in Wix als bezahlt markiert werden (automatisch oder nach Rückfrage). Knopf *Zahlungen abgleichen* holt den Stand aus Lexware.
 - **Einzelne Zahlung:** In der Auswahl *Wartende Zahlung* eine Rechnung wählen, dann *Gewählte Zahlung an Wix melden*. *Alle Zahlungen an Wix melden* erledigt alle wartenden auf einmal.
@@ -108,18 +119,27 @@ In allen Fällen kommt eine Meldung aufs Handy. Den Entwurf prüfst du in Lexwar
 **Eigene Firma:** \`company\`, \`owner\`, \`company_address\`, \`company_phone\`, \`company_email\`, \`company_web\`, \`company_tax_id\`, \`company_bank\`, \`signature\`
 
 Die Signatur darf selbst Platzhalter enthalten.`],
+  ["Meldungen & Einstellungen", "mdi:cog-outline", `- **Handy-Meldungen** kommen nur, wenn du eingreifen musst (Freigabe, Entwurf, Fehler, Testmodus an oder aus). Neue Bestellungen meldet schon die Wix-App.
+- Ist die **Dashboard-Adresse** eingetragen, öffnet das Antippen der Meldung in der Companion-App diese Seite.
+- Die **Einstellungen** sind ein Menü mit Bereichen: Verbindungen, Abläufe, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard, Testmodus, Aufräumen und drei Bereiche für Angebote (Formular und Texte, Themen und Artikel, Regeln). Gespeichert wird erst mit *Fertig – Einstellungen speichern*.
+- Beim Speichern der Mailseite meldet sich die Integration einmal am Mailserver an, ohne etwas zu verschicken.`],
   ["Dienste (Entwicklerwerkzeuge → Aktionen)", "mdi:tools", `| Dienst | Zweck |
 |---|---|
 | \`approve_order\` | wartende Bestellung freigeben |
 | \`reject_order\` | wartende Bestellung ablehnen |
 | \`retry_order\` | fehlgeschlagene Bestellung wiederholen |
-| \`fetch_wix_orders\` | Wix-Bestellungen nur anzeigen |
-| \`import_wix_orders\` | Bestellungen aus Wix übernehmen |
+| \`fetch_wix_orders\` | Bestellungen oder Formularanfragen aus Wix nur anzeigen |
+| \`import_wix_orders\` | Bestellungen oder Formularanfragen aus Wix übernehmen |
 | \`confirm_payment\` | Zahlung an Wix melden |
 | \`sync_payments\` | Zahlungen mit Lexware abgleichen |
 | \`send_invoice_mail\` | Rechnung per Mail verschicken |
 | \`mark_mail_sent\` | Rechnung als von Hand verschickt markieren |
-| \`show_lexware_invoice\` | Rechnung und Kunde aus Lexware anzeigen (nur lesend) |`],
+| \`show_lexware_invoice\` | Rechnung und Kunde aus Lexware anzeigen (nur lesend) |
+| \`approve_quote\` | wartende Anfrage freigeben, das Angebot entsteht |
+| \`reject_quote\` | wartende Anfrage ablehnen |
+| \`retry_quote\` | fehlgeschlagene Anfrage wiederholen |
+| \`send_quote_mails\` | wartende Angebotsmails verschicken |
+| \`show_wix_form\` | Formular aus Wix anzeigen (Felder und Auswahlwerte, nur lesend) |`],
 ];
 
 export const buildViews = (hass) => {
@@ -135,7 +155,8 @@ export const buildViews = (hass) => {
     ...tile(find("sensor", "error_orders"), { name: "Fehlgeschlagen", icon: "mdi:alert-circle-outline", color: "red" }),
     ...tile(find("sensor", "last_invoice"), { name: "Letzte Rechnung", icon: "mdi:receipt-text-check" }),
     ...tile(find("sensor", "last_fetch"), { name: "Letzter Abruf", icon: "mdi:cloud-download-outline" }),
-    ...tile(find("switch", "test_mode"), { name: "Testmodus", icon: "mdi:flask-outline" }),
+    ...tile(find("switch", "test_mode"), { name: "Testmodus Rechnungen", icon: "mdi:flask-outline" }),
+    ...tile(find("switch", "quote_test_mode"), { name: "Testmodus Angebote", icon: "mdi:flask-outline" }),
     ...tile(find("switch", "auto_fetch"), { name: "Automatisch abrufen", icon: "mdi:sync" }),
     ...tile(find("switch", "auto_mail"), { name: "Mails automatisch verschicken", icon: "mdi:email-fast-outline" }),
     ...(update ? [{ type: "tile", entity: update, name: "Integration", grid_options: { columns: 12 } }] : []),
@@ -145,9 +166,12 @@ export const buildViews = (hass) => {
     heading("Aktionen", "mdi:gesture-tap-button"),
     ...pressTile(find("button", "fetch_events"), "Tickets abrufen", "mdi:ticket-confirmation-outline"),
     ...pressTile(find("button", "fetch_shop"), "Shop abrufen", "mdi:cart-outline"),
+    ...pressTile(find("button", "fetch_quotes"), "Anfragen abrufen", "mdi:form-select"),
     ...pressTile(find("button", "sync_payments"), "Zahlungen abgleichen", "mdi:cash-check"),
     ...pressTile(find("button", "send_mails"), "Rechnungsmails verschicken", "mdi:email-fast-outline",
       "Alle wartenden Rechnungsmails jetzt an die Kunden verschicken?"),
+    ...pressTile(find("button", "send_quote_mails"), "Angebotsmails verschicken", "mdi:email-arrow-right-outline",
+      "Alle wartenden Angebotsmails jetzt an die Kunden verschicken?"),
     heading("Einzelne Mail", "mdi:email-edit-outline", true),
     ...selectTile(find("select", "waiting_mail"), "Wartende Mail", "mdi:email-search-outline"),
     ...pressTile(find("button", "mark_selected_mail"), "Als verschickt markieren", "mdi:email-check-outline",
@@ -169,7 +193,7 @@ export const buildViews = (hass) => {
   if (overview) {
     sections.push(
       { type: "grid", column_span: 3, cards: [heading("Zu prüfen", "mdi:eye-check-outline"), markdown(toCheck(overview))] },
-      { type: "grid", column_span: 3, cards: [heading("Alle Bestellungen", "mdi:format-list-bulleted"), markdown(allOrders(overview))] },
+      { type: "grid", column_span: 3, cards: [heading("Alle Bestellungen und Angebote", "mdi:format-list-bulleted"), markdown(allOrders(overview))] },
     );
   }
 
