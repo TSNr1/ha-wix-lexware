@@ -1108,6 +1108,32 @@ async def test_selection_marks_or_sends_a_single_waiting_mail(hass, aioclient_mo
     assert hass.states.get(select).attributes["options"] == []
 
 
+async def test_selection_rejects_a_quote_request_deleted_in_lexware(hass, aioclient_mock, hass_storage, tmp_path):
+    from homeassistant.exceptions import HomeAssistantError
+
+    _invoice_with_pdf(hass_storage, tmp_path)
+    hass_storage[STORAGE]["data"]["quotes"] = {
+        "inhouse:s1": {"key": "inhouse:s1", "state": "deleted", "received_at": "2026-12-09T07:00:00+00:00",
+                       "inquiry": {"practice": "Praxis Muster"}},
+        "inhouse:s2": {"key": "inhouse:s2", "state": "created", "received_at": "2026-12-09T08:00:00+00:00",
+                       "inquiry": {"practice": "Praxis Fertig"}}}
+    entry = _mail_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    select = _entity_id(hass, entry, "quote_request", "select")
+    reject = _entity_id(hass, entry, "reject_selected_quote", "button")
+    option = "Praxis Muster, In Lexware gelöscht (2026-12-09)"
+    assert hass.states.get(select).attributes["options"] == [option]  # nur, wo du etwas tun kannst
+
+    with pytest.raises(HomeAssistantError):  # nichts gewählt
+        await hass.services.async_call("button", "press", {"entity_id": reject}, blocking=True)
+
+    await hass.services.async_call("select", "select_option", {"entity_id": select, "option": option}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": reject}, blocking=True)
+    assert hass_storage[STORAGE]["data"]["quotes"]["inhouse:s1"]["state"] == "rejected"
+    assert hass.states.get(select).attributes["options"] == []
+
+
 async def test_selection_can_send_just_the_chosen_mail(hass, aioclient_mock, hass_storage, tmp_path):
     _invoice_with_pdf(hass_storage, tmp_path)
     hass_storage[STORAGE]["data"]["orders"]["events:A-1"]["mail_state"] = "waiting"

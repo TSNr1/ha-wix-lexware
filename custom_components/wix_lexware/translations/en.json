@@ -468,6 +468,15 @@
       },
       "send_quote_mails": {
         "name": "Send quote mails"
+      },
+      "approve_selected_quote": {
+        "name": "Approve selected request"
+      },
+      "retry_selected_quote": {
+        "name": "Recreate selected request"
+      },
+      "reject_selected_quote": {
+        "name": "Reject selected request"
       }
     },
     "select": {
@@ -476,6 +485,9 @@
       },
       "waiting_payment": {
         "name": "Waiting payment"
+      },
+      "quote_request": {
+        "name": "Request"
       }
     }
   },
