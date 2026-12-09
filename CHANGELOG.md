@@ -2,6 +2,17 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.17.0] - 2026-12-09
+
+Feste Anhänge für Mails: AGB, Widerrufsbelehrung und weitere Dokumente gehen automatisch mit, getrennt für Tickets, Shop und Angebote.
+
+### Neu
+- **Ordner für feste Anhänge:** Die Integration legt `config/wix_lexware/anhaenge` an. Dorthin kommen die Dokumente, die an Mails gehören sollen. Die Lexware-API liefert die in Lexware hinterlegten AGB nicht, deshalb liegen sie hier.
+- **Drei getrennte Auswahlen:** In den Mail-Einstellungen gibt es *Feste Anhänge zu Ticket-Rechnungen* und *Feste Anhänge zu Shop-Rechnungen*, in den Angebots-Einstellungen *Feste Anhänge zur Angebotsmail*. Jede Auswahl listet die Dateien im Ordner und lässt mehrere zu. So können die AGB für Veranstaltungen, Shop und Angebote verschieden sein.
+- **Sicher gegen Lücken:** Fehlt eine gewählte Datei, geht die Mail **nicht** raus. Sie steht als fehlgeschlagen da, du bekommst eine Meldung und kannst nach dem Ablegen der Datei erneut verschicken. Es geht nie eine Rechnung ohne die gewählten AGB hinaus. Dateinamen mit Pfadteilen werden abgelehnt.
+- **Größenwarnung:** Sind Rechnung und Anhänge zusammen größer als 20 MB (Gmail lehnt ab 25 MB ab), wird die Mail nicht verschickt und du bekommst eine Meldung.
+- Dashboard-Seite *Was die Integration kann* und README beschreiben die Anhänge.
+
 ## [0.16.6] - 2026-12-09
 
 Die Auswahl *Anfrage* zeigt jede Anfrage einzeln, und der Abruf der Anfragen gleicht die Angebote mit Lexware ab.

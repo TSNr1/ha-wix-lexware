@@ -1573,3 +1573,36 @@ async def test_options_pickers_show_names_and_keep_unknown_stored_values(hass, a
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
     assert result["data"]["quote_article_km"] == "geloescht-id"
     assert "quote_topics" not in result["data"] and "quote_article_hours" not in result["data"]  # alte Felder weg
+
+
+async def test_options_attachment_choice_lists_the_folder_and_keeps_missing_names(hass, aioclient_mock):
+    folder = Path(hass.config.path("wix_lexware", "anhaenge"))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "AGB Tickets.pdf").write_bytes(b"%PDF")
+    (folder / "Widerruf.pdf").write_bytes(b"%PDF")
+    entry, result = await _options_menu(hass, attach_events=["AGB Tickets.pdf", "Alt.pdf"])
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "mail"})
+    schema = {str(k): v for k, v in result["data_schema"].schema.items()}
+    values = [o["value"] for o in schema["attach_events"].config["options"]]
+    assert values == ["AGB Tickets.pdf", "Widerruf.pdf", "Alt.pdf"]  # Gespeichertes bleibt, auch wenn die Datei fehlt
+    assert "attach_shop" in schema
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "smtp_host": "h", "smtp_user": "u", "smtp_password": "p", "smtp_check": False,
+        "attach_events": ["AGB Tickets.pdf"], "attach_shop": ["Widerruf.pdf"]})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert entry.options["attach_events"] == ["AGB Tickets.pdf"] and entry.options["attach_shop"] == ["Widerruf.pdf"]
+
+
+async def test_manager_reads_attachments_and_refuses_missing_or_unsafe_ones(hass, aioclient_mock):
+    from custom_components.wix_lexware.core.attachments import AttachmentError
+    entry = _entry("auto", mail_mode="approve")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    manager = entry.runtime_data
+    folder = Path(hass.config.path("wix_lexware", "anhaenge"))
+    assert folder.is_dir()  # von der Integration angelegt
+    (folder / "AGB.pdf").write_bytes(b"%PDF agb")
+    assert await manager._read_attachments(("AGB.pdf",)) == [("AGB.pdf", b"%PDF agb")]
+    for names in (("AGB.pdf", "fehlt.pdf"), ("../configuration.yaml",)):
+        with pytest.raises(AttachmentError):
+            await manager._read_attachments(names)

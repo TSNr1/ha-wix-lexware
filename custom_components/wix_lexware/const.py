@@ -49,6 +49,9 @@ SMTP_STARTTLS = "starttls"
 SMTP_SECURITIES = (SMTP_STARTTLS, SMTP_SSL)
 CONF_CLOSING_TEXT = "closing_text"  # Dankessatz am Ende des Schlusstextes, für alle Quellen gleich
 # Angebote aus Formularanfragen
+CONF_ATTACH_EVENTS = "attach_events"   # Dateinamen im Ordner ATTACH_DIR, die an Rechnungsmails zu Tickets gehen
+CONF_ATTACH_SHOP = "attach_shop"
+CONF_ATTACH_QUOTES = "attach_quotes"
 CONF_QUOTE_MODE = "quote_mode"              # Angebot anlegen: off, approve, auto
 CONF_QUOTE_MAIL_MODE = "quote_mail_mode"    # Angebotsmail: off, approve, auto
 CONF_QUOTE_START = "quote_start_date"
@@ -84,6 +87,7 @@ SECRET_HEADER = "X-Webhook-Secret"
 STORAGE_KEY = f"{DOMAIN}.orders"
 STORAGE_VERSION = 1
 PDF_DIR = ("wix_lexware", "rechnungen")
+ATTACH_DIR = ("wix_lexware", "anhaenge")  # feste Anhänge für Mails (AGB, Widerrufsbelehrung, ...)
 
 SIGNAL_UPDATE = f"{DOMAIN}_update"
 LEXWARE_PAYMENT_EVENT = "payment.changed"  # Ereignis, mit dem Lexware eine geänderte Zahlung meldet

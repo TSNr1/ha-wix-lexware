@@ -27,7 +27,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import (
     CONF_API_KEY, CONF_WIX_API_KEY, CONF_WIX_SITE_ID, CONF_MODE, CONF_NOTIFY, CONF_DASHBOARD_URL, CONF_PAYMENT_DAYS, CONF_SECRET, CONF_START_DATE, CONF_TEST_FROM, CONF_TEST_TO, CONF_VATFREE, CONF_SYNC_PRICES,
-    CONF_PDF_KEEP_DAYS, CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
+    CONF_PDF_KEEP_DAYS, CONF_POLL_MINUTES, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, FETCH_OVERLAP_DAYS, PDF_DIR, ATTACH_DIR, CONF_ATTACH_EVENTS, CONF_ATTACH_QUOTES, CONF_ATTACH_SHOP, SECRET_HEADER, SIGNAL_UPDATE, STORAGE_KEY, STORAGE_VERSION,
     CONF_CLOSING_TEXT, CONF_PAID_SYNC, LEXWARE_PAYMENT_EVENT,
     CONF_MAIL_BCC, CONF_MAIL_BODY, CONF_COMPANY_NAME, CONF_COMPANY_OWNER, CONF_COMPANY_ADDRESS, CONF_COMPANY_PHONE, CONF_COMPANY_EMAIL, CONF_COMPANY_WEB, CONF_COMPANY_TAX_ID, CONF_COMPANY_BANK, CONF_COMPANY_SIGNATURE, CONF_MAIL_FROM, CONF_MAIL_MODE, CONF_MAIL_SUBJECT, CONF_SMTP_HOST,
     CONF_SMTP_PASSWORD, CONF_SMTP_PORT, CONF_SMTP_SECURITY, CONF_SMTP_USER, SMTP_SSL, SMTP_STARTTLS,
@@ -47,6 +47,7 @@ from .core.wix_shop import convert as convert_shop_order
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
 from .core.inhouse import InhouseSettings, InquiryError, field_map_from, km_from_response, norm as norm_topic, nights_from, service_minutes
 from .core.mapping import rows_from, ue_by_topic, usable_services
+from .core.attachments import AttachmentError, is_plain_name, names_of
 from .core.quotes import (
     DEFAULT_BODY as QUOTE_DEFAULT_BODY, DEFAULT_SUBJECT as QUOTE_DEFAULT_SUBJECT, MODE_OFF as QUOTE_OFF, PENDING as QUOTE_PENDING,
     RECEIVED as QUOTE_RECEIVED, STATE_LABELS as STATE_LABELS_QUOTE, QuoteBook, QuoteConfig, QuoteProcessor, overview_rows)
@@ -150,6 +151,7 @@ class WixLexwareManager:
             test_to=date.fromisoformat(c[CONF_TEST_TO]) if c.get(CONF_TEST_TO) else None,
             subject=str(c.get(CONF_QUOTE_SUBJECT) or QUOTE_DEFAULT_SUBJECT), body=str(c.get(CONF_QUOTE_BODY) or QUOTE_DEFAULT_BODY),
             doodle=str(c.get(CONF_QUOTE_DOODLE) or ""), sender=str(c.get(CONF_MAIL_FROM) or user), bcc=str(c.get(CONF_MAIL_BCC) or ""),
+            attachments=names_of(c.get(CONF_ATTACH_QUOTES)),
             company={name: str(c.get(key) or "") for name, key in COMPANY_FIELDS.items()})
 
     def _inhouse_settings(self, topic_ue: dict | None = None) -> InhouseSettings:
@@ -232,9 +234,10 @@ class WixLexwareManager:
             MailSettings(
                 sender=str(config.get(CONF_MAIL_FROM) or user), bcc=str(config.get(CONF_MAIL_BCC) or ""),
                 subject=str(config.get(CONF_MAIL_SUBJECT) or DEFAULT_SUBJECT), body=str(config.get(CONF_MAIL_BODY) or DEFAULT_BODY),
-                company={name: str(config.get(key) or "") for name, key in COMPANY_FIELDS.items()}),
+                company={name: str(config.get(key) or "") for name, key in COMPANY_FIELDS.items()},
+                attachments={"events": names_of(config.get(CONF_ATTACH_EVENTS)), "shop": names_of(config.get(CONF_ATTACH_SHOP))}),
             self.mail_mode, send=self._smtp_send, read_pdf=lambda entry: self._fresh_pdf(client, entry), persist=self._persist, notify=self._notify,
-            lookup=lambda entry: self._lexware_details(client, entry))
+            lookup=lambda entry: self._lexware_details(client, entry), read_attachments=self._read_attachments)
         self.processor = Processor(
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
             persist=self._persist, save_pdf=self._save_pdf, notify=self._notify,
@@ -249,7 +252,8 @@ class WixLexwareManager:
         self.quotes = QuoteProcessor(
             self.quote_book, client, self._quote_config(), self._inhouse_settings(), self._distance,
             persist=self._persist, save_pdf=self._save_pdf, notify=self._notify, send=self._smtp_send,
-            test_mode=bool((stored or {}).get("quote_test_mode", True)))
+            test_mode=bool((stored or {}).get("quote_test_mode", True)), read_attachments=self._read_attachments)
+        await self.hass.async_add_executor_job(lambda: Path(self.hass.config.path(*ATTACH_DIR)).mkdir(parents=True, exist_ok=True))
         await self._reconsider_skipped((stored or {}).get("start_date_applied"))
         webhook.async_register(
             self.hass, DOMAIN, "Wix → Lexware", self.webhook_id, self._handle_webhook, allowed_methods=["POST"])
@@ -418,6 +422,28 @@ class WixLexwareManager:
             "start_date_applied": self.processor.start_date.isoformat() if self.processor and self.processor.start_date else None,
             "last_fetch_at": self.last_fetch_at.isoformat() if self.last_fetch_at else None})
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+
+    async def _read_attachments(self, names: tuple[str, ...]) -> list[tuple[str, bytes]]:
+        """Die festen Anhänge aus dem Ordner. Fehlt eine Datei, geht keine Mail raus (AttachmentError), damit nie eine
+        Rechnung ohne die gewählten AGB verschickt wird."""
+        folder = Path(self.hass.config.path(*ATTACH_DIR))
+
+        def read() -> list[tuple[str, bytes]]:
+            files, missing = [], []
+            for name in names:
+                path = folder / name
+                if not is_plain_name(name) or not path.is_file():
+                    missing.append(name)
+                    continue
+                try:
+                    files.append((name, path.read_bytes()))
+                except OSError as err:
+                    raise AttachmentError(f"Anhang {name} nicht lesbar: {err}") from err
+            if missing:
+                raise AttachmentError(f"Anhang fehlt im Ordner {'/'.join(ATTACH_DIR)}: {', '.join(missing)}")
+            return files
+
+        return await self.hass.async_add_executor_job(read)
 
     async def _save_pdf(self, name: str, data: bytes) -> str:
         safe = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
