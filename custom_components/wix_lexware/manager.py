@@ -49,7 +49,7 @@ from .core.inhouse import InhouseSettings, InquiryError, field_map_from, km_from
 from .core.mapping import rows_from, ue_by_topic, usable_services
 from .core.quotes import (
     DEFAULT_BODY as QUOTE_DEFAULT_BODY, DEFAULT_SUBJECT as QUOTE_DEFAULT_SUBJECT, MODE_OFF as QUOTE_OFF, PENDING as QUOTE_PENDING,
-    RECEIVED as QUOTE_RECEIVED, QuoteBook, QuoteConfig, QuoteProcessor, overview_rows)
+    RECEIVED as QUOTE_RECEIVED, STATE_LABELS as STATE_LABELS_QUOTE, QuoteBook, QuoteConfig, QuoteProcessor, overview_rows)
 from .lexware_client import LexwareClient, LexwareError
 from .wix_client import APP_STORES, WixAuthError, WixClient, WixError
 
@@ -81,6 +81,7 @@ class WixLexwareManager:
         self._lexware: LexwareClient | None = None
         self.mail_choice = ""                      # in der Auswahl gewählte Rechnung (Bestellschlüssel)
         self.payment_choice = ""                   # in der Auswahl gewählte Zahlung (Bestellschlüssel)
+        self.quote_choice = ""                     # in der Auswahl gewählte Anfrage (Schlüssel)
         self.mail_auto: bool | None = None         # Schalter: Rechnungsmails automatisch verschicken (None: gilt die Einstellung)
         self._mail_auto_base = ""                  # Einstellung, bei der der Schalter gesetzt wurde
         self.auto_fetch = False                    # Schalter: Bestellungen automatisch abholen (sonst nur auf Knopfdruck)
@@ -351,6 +352,8 @@ class WixLexwareManager:
         """Prüft bei Lexware, welche Rechnungen bezahlt sind, und gibt sie an Wix weiter (Modus beachtet)."""
         if self.processor is not None and not voucher_id:
             await self.processor.sync_drafts()  # was aus den Entwürfen in Lexware geworden ist
+        if self.quotes is not None and not voucher_id:
+            await self.quotes.sync()  # was aus den Angeboten in Lexware geworden ist
         if self.payments is None:
             return []
         return await self.payments.check(voucher_id)
@@ -697,6 +700,27 @@ class WixLexwareManager:
         assert self.quotes is not None
         await self._refresh_topics()
         await getattr(self.quotes, action)(key)
+
+    def quote_options(self) -> dict[str, str]:
+        """Auswahl für die Anfragen, bei denen du etwas tun kannst: Beschriftung -> Schlüssel."""
+        if self.quotes is None:
+            return {}
+        return {f"{q.who}, {STATE_LABELS_QUOTE.get(q.state, q.state)} ({q.received_at[:10]})": q.key for q in self.quotes.actionable()}
+
+    async def async_selected_quote(self, action: str) -> str:
+        """Wendet approve, reject oder retry auf die in der Auswahl gewählte Anfrage an. Gibt deren Beschriftung zurück."""
+        key = self.quote_choice
+        label = next((name for name, k in self.quote_options().items() if k == key), "")
+        if not key or not label:
+            self.quote_choice = ""
+            raise HomeAssistantError("Es ist keine Anfrage in der Auswahl gewählt")
+        try:
+            await self.async_approve_quote(action, key)
+        except (KeyError, ValueError) as err:
+            raise HomeAssistantError(str(err).strip("'\"")) from err
+        self.quote_choice = ""
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+        return label
 
     async def async_send_quote_mails(self) -> dict[str, list[str]]:
         assert self.quotes is not None
