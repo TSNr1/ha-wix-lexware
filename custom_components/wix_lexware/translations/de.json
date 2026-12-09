@@ -468,6 +468,15 @@
       },
       "send_quote_mails": {
         "name": "Angebotsmails verschicken"
+      },
+      "approve_selected_quote": {
+        "name": "Gewählte Anfrage freigeben"
+      },
+      "retry_selected_quote": {
+        "name": "Gewählte Anfrage neu erstellen"
+      },
+      "reject_selected_quote": {
+        "name": "Gewählte Anfrage ablehnen"
       }
     },
     "select": {
@@ -476,6 +485,9 @@
       },
       "waiting_payment": {
         "name": "Wartende Zahlung"
+      },
+      "quote_request": {
+        "name": "Anfrage"
       }
     }
   },

@@ -25,6 +25,8 @@ _LOGGER = logging.getLogger(__name__)
 
 RECEIVED, PENDING, WORKING = "received", "pending", "working"
 CREATED, DRAFT, ERROR, REJECTED, SKIPPED = "created", "draft", "error", "rejected", "skipped"
+DELETED = "deleted"  # das Angebot wurde in Lexware gelöscht
+HIDE_AFTER_DAYS = 14  # Abgelehnte, gelöschte und übersprungene Anfragen verschwinden danach aus der Übersicht
 MODE_OFF, MODE_APPROVE, MODE_AUTO = "off", "approve", "auto"
 MODES = (MODE_OFF, MODE_APPROVE, MODE_AUTO)
 MAIL_WAITING, MAIL_SENT, MAIL_FAILED = "waiting", "sent", "failed"
@@ -34,7 +36,8 @@ DEFAULT_BODY = ("Guten Tag {name},\n\nvielen Dank für Ihre Anfrage. Im Anhang f
                 "für „{topics}“.\n\nUm einen Termin abzustimmen, tragen Sie sich bitte hier ein: {doodle}\n\n"
                 "Das Angebot ist gültig bis {valid_until}. Bei Fragen antworten Sie einfach auf diese Mail.\n\n{signature}")
 STATE_LABELS = {RECEIVED: "Eingegangen", PENDING: "Wartet auf Freigabe", WORKING: "In Arbeit", CREATED: "Angebot fertig",
-                DRAFT: "Entwurf in Lexware", ERROR: "Fehler", REJECTED: "Abgelehnt", SKIPPED: "Übersprungen"}
+                DRAFT: "Entwurf in Lexware", ERROR: "Fehler", REJECTED: "Abgelehnt", SKIPPED: "Übersprungen",
+                DELETED: "In Lexware gelöscht"}
 MAIL_LABELS = {MAIL_WAITING: "Wartet auf Bestätigung", MAIL_SENT: "Verschickt", MAIL_FAILED: "Fehler"}
 
 
@@ -275,18 +278,75 @@ class QuoteProcessor:
         return await self.process(key)
 
     async def reject(self, key: str) -> Quote:
+        """Erledigt eine Anfrage ohne Angebot: wartende, fehlgeschlagene und in Lexware gelöschte. Bleibt in der Liste,
+        damit der Abruf sie nicht noch einmal annimmt."""
         quote = self._get(key)
-        if quote.state != PENDING:
-            raise ValueError(f"Anfrage {key} wartet nicht auf Freigabe (Zustand: {quote.state})")
+        if quote.state not in (PENDING, ERROR, DELETED):
+            raise ValueError(f"Anfrage {key} wartet nicht, ist nicht fehlgeschlagen und nicht gelöscht (Zustand: {quote.state})")
         quote.set(REJECTED)
         await self._persist()
         return quote
 
     async def retry(self, key: str) -> Quote:
+        """Legt das Angebot noch einmal an: nach einem Fehler oder nachdem es in Lexware gelöscht wurde."""
         quote = self._get(key)
-        if quote.state != ERROR:
-            raise ValueError(f"Anfrage {key} ist nicht fehlgeschlagen (Zustand: {quote.state})")
+        if quote.state not in (ERROR, DELETED):
+            raise ValueError(f"Anfrage {key} ist nicht fehlgeschlagen und nicht gelöscht (Zustand: {quote.state})")
+        if quote.state == DELETED:
+            self._forget_quotation(quote)
         return await self.process(key)
+
+    def actionable(self) -> list[Quote]:
+        """Anfragen, bei denen du etwas tun kannst: freigeben, ablehnen oder neu erstellen."""
+        found = [q for q in self.book.items.values() if q.state in (PENDING, ERROR, DELETED)]
+        return sorted(found, key=lambda q: q.received_at, reverse=True)
+
+    @staticmethod
+    def _forget_quotation(quote: Quote) -> None:
+        quote.quotation_id = quote.number = quote.pdf_path = quote.valid_until = ""
+        quote.mail_state = quote.mail_error = quote.mail_to = ""
+
+    # --- Abgleich mit Lexware ----------------------------------------------------------------------------
+
+    async def sync(self) -> list[str]:
+        """Fragt bei Lexware nach, was aus den Angeboten geworden ist. Gelöscht: Zustand *In Lexware gelöscht*, eine
+        wartende Mail entfällt. Entwurf von Hand fertiggestellt: Nummer und PDF übernehmen, die Mail wartet dann auf
+        die Bestätigung. Nichts davon legt etwas neu an."""
+        changed: list[str] = []
+        async with self._lock:
+            for quote in list(self.book.items.values()):
+                if quote.state not in (CREATED, DRAFT) or not quote.quotation_id:
+                    continue
+                try:
+                    data = await self.client.get_quotation(quote.quotation_id)
+                except Exception as err:  # noqa: BLE001 - Lexware nicht erreichbar: beim nächsten Mal wieder
+                    if getattr(err, "status", None) == 404:
+                        self._forget_quotation(quote)
+                        quote.set(DELETED)
+                        await self._persist()
+                        changed.append(quote.key)
+                    else:
+                        _LOGGER.warning("Angebot zu %s bei Lexware nicht abrufbar: %s", quote.key, err)
+                    continue
+                status = str(data.get("voucherStatus") or "")
+                if quote.state != DRAFT or quote.test or not status or status == "draft":
+                    continue
+                try:
+                    pdf = await self.client.get_quotation_pdf(quote.quotation_id)
+                    quote.number = str(data.get("voucherNumber") or "")
+                    quote.valid_until = str(data.get("expirationDate") or "")[:10]
+                    quote.pdf_path = await self._save_pdf(quote.number or quote.quotation_id, pdf)
+                except Exception as err:  # noqa: BLE001 - beim nächsten Abgleich noch einmal
+                    _LOGGER.warning("PDF zum fertigen Angebot %s nicht abrufbar: %s", quote.key, err)
+                    continue
+                quote.set(CREATED)
+                await self._persist()
+                changed.append(quote.key)
+                try:
+                    await self._after_created(quote)
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.warning("Mail zu %s nicht vorbereitet: %s", quote.key, err)
+        return changed
 
     # --- Mail --------------------------------------------------------------------------------------------
 
@@ -406,6 +466,15 @@ def _day(created: str, timezone_name: str) -> date | None:
     return moment.astimezone(ZoneInfo(timezone_name)).date()
 
 
+def _age_stamp(stamp: str) -> float:
+    """Eingang als Zeitstempel; was sich nicht lesen lässt, gilt als neu (wird nicht ausgeblendet)."""
+    try:
+        moment = datetime.fromisoformat(stamp)
+    except ValueError:
+        return float("inf")
+    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).timestamp()
+
+
 def _received(stamp: str, tz: tzinfo | None) -> str:
     """Eingang als TT.MM.JJJJ HH:MM in der Zeitzone des Systems (gespeichert wird UTC)."""
     try:
@@ -417,11 +486,13 @@ def _received(stamp: str, tz: tzinfo | None) -> str:
     return moment.strftime("%d.%m.%Y %H:%M")
 
 
-def overview_rows(book: QuoteBook, limit: int = 50, tz: tzinfo | None = None) -> list[dict]:
+def overview_rows(book: QuoteBook, limit: int = 50, tz: tzinfo | None = None, now: datetime | None = None) -> list[dict]:
     """Zeilen für die Übersicht (gleiche Schlüssel wie bei den Rechnungen). Spalten, die es bei Angeboten nicht gibt
     (Bezahlt), stehen als Strich da."""
     rows = []
-    for quote in sorted(book.items.values(), key=lambda q: q.received_at, reverse=True)[:limit]:
+    cutoff = (now or datetime.now(timezone.utc)).timestamp() - HIDE_AFTER_DAYS * 86400
+    shown = [q for q in book.items.values() if not (q.state in (REJECTED, DELETED, SKIPPED) and _age_stamp(q.received_at) < cutoff)]
+    for quote in sorted(shown, key=lambda q: q.received_at, reverse=True)[:limit]:
         row = {"key": quote.key, "quelle": "Angebot", "eingang": _received(quote.received_at, tz),
                "kunde": quote.who, "status": STATE_LABELS.get(quote.state, quote.state), "rechnung": quote.number or "-",
                "bezahlt": "-", "mail": MAIL_LABELS.get(quote.mail_state, "")}

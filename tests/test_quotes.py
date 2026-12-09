@@ -2,13 +2,14 @@ import asyncio
 import unittest
 
 import corepath  # noqa: F401
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from core.articles import ArticleRef
 from core.inhouse import InhouseSettings, norm
 from core.quotes import (
-    CREATED, DRAFT, ERROR, MODE_APPROVE, MODE_AUTO, PENDING, SKIPPED, QuoteBook, QuoteConfig, QuoteProcessor, overview_rows)
+    CREATED, DELETED, DRAFT, ERROR, MODE_APPROVE, MODE_AUTO, PENDING, REJECTED, SKIPPED, QuoteBook, QuoteConfig, QuoteProcessor,
+    overview_rows)
 
 ARTS = {"h": ArticleRef("h", "SERVICE", "Schulung", net=100.0, tax_rate=0.0, unit="UE"),
         "d": ArticleRef("d", "PRODUCT", "Handout", net=10.0, tax_rate=0.0),
@@ -18,17 +19,24 @@ ARTS = {"h": ArticleRef("h", "SERVICE", "Schulung", net=100.0, tax_rate=0.0, uni
         "t": ArticleRef("t", "SERVICE", "Mit Steuer", net=120.0, tax_rate=19.0, unit="UE")}
 
 
+class LexwareGone(Exception):
+    status = 404
+
+
 class Client:
     def __init__(self):
         self.created, self.contacts = [], []
         self.customers = []
+        self.gone, self.status = False, "draft"
 
     async def create_quotation(self, payload, finalize):
         self.created.append((payload, finalize))
         return {"id": "q1"}
 
     async def get_quotation(self, qid):
-        return {"voucherNumber": "AN0001", "expirationDate": "2027-01-07T00:00:00.000+01:00"}
+        if self.gone:
+            raise LexwareGone()
+        return {"voucherNumber": "AN0001", "expirationDate": "2027-01-07T00:00:00.000+01:00", "voucherStatus": self.status}
 
     async def get_quotation_pdf(self, qid):
         return b"%PDF"
@@ -184,6 +192,78 @@ class FlowTest(unittest.TestCase):
         row = overview_rows(proc.book)[0]
         self.assertEqual((row["bezahlt"], row["mail"]), ("-", ""))
         self.assertRegex(row["eingang"], r"^\d\d\.\d\d\.\d{4} \d\d:\d\d$")
+
+
+class SyncTest(unittest.TestCase):
+    def _draft(self):
+        proc, client, sent, notes = make(km=None, mail=MODE_APPROVE)
+        quote, _ = run(proc.receive(sub()))
+        run(proc.process(quote.key))
+        return proc, client, quote
+
+    def test_deleted_in_lexware(self):
+        proc, client, quote = self._draft()
+        client.gone = True
+        self.assertEqual(run(proc.sync()), [quote.key])
+        self.assertEqual((quote.state, quote.quotation_id, quote.number), (DELETED, "", ""))
+        self.assertEqual(overview_rows(proc.book)[0]["status"], "In Lexware gelöscht")
+
+    def test_nothing_changes_while_still_a_draft(self):
+        proc, client, quote = self._draft()
+        self.assertEqual(run(proc.sync()), [])
+        self.assertEqual(quote.state, DRAFT)
+
+    def test_finished_by_hand(self):
+        proc, client, quote = self._draft()
+        client.status = "open"
+        self.assertEqual(run(proc.sync()), [quote.key])
+        self.assertEqual((quote.state, quote.number, quote.mail_state), (CREATED, "AN0001", "waiting"))
+
+    def test_deleted_waiting_mail_is_dropped(self):
+        proc, client, sent, _ = make(mail=MODE_APPROVE)
+        quote, _ = run(proc.receive(sub()))
+        run(proc.process(quote.key))
+        self.assertEqual((quote.state, quote.mail_state), (CREATED, "waiting"))
+        client.gone = True
+        run(proc.sync())
+        self.assertEqual((quote.state, quote.mail_state, sent), (DELETED, "", []))
+
+    def test_retry_after_delete_creates_again(self):
+        proc, client, quote = self._draft()
+        client.gone = True
+        run(proc.sync())
+        client.gone = False
+        quote = run(proc.retry(quote.key))
+        self.assertEqual(len(client.created), 2)
+        self.assertEqual(quote.state, DRAFT)
+
+    def test_reject_deleted_keeps_request_known(self):
+        proc, client, quote = self._draft()
+        client.gone = True
+        run(proc.sync())
+        run(proc.reject(quote.key))
+        self.assertEqual(quote.state, REJECTED)
+        self.assertFalse(run(proc.receive(sub()))[1])  # der Abruf nimmt sie nicht noch einmal an
+
+    def test_actionable_and_wrong_states(self):
+        proc, client, quote = self._draft()
+        self.assertEqual(proc.actionable(), [])
+        with self.assertRaises(ValueError):
+            run(proc.retry(quote.key))
+        with self.assertRaises(ValueError):
+            run(proc.reject(quote.key))
+        client.gone = True
+        run(proc.sync())
+        self.assertEqual(proc.actionable(), [quote])
+
+    def test_old_rejected_hidden(self):
+        proc, client, quote = self._draft()
+        client.gone = True
+        run(proc.sync())
+        run(proc.reject(quote.key))
+        late = datetime.fromisoformat(quote.received_at) + timedelta(days=15)
+        self.assertEqual(len(overview_rows(proc.book)), 1)
+        self.assertEqual(overview_rows(proc.book, now=late), [])
 
 
 if __name__ == "__main__":

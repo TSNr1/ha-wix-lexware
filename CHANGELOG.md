@@ -2,6 +2,21 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.16.5] - 2026-12-09
+
+Angebote werden mit Lexware abgeglichen, und einzelne Anfragen lassen sich im Dashboard bearbeiten.
+
+### Neu
+- **Abgleich der Angebote mit Lexware:** Bei jedem Abruf und mit dem Knopf *Zahlungen abgleichen* prüft die Integration, was aus den Angeboten geworden ist. Ein in Lexware **gelöschtes** Angebot steht in der Übersicht als *In Lexware gelöscht*, eine dazu wartende Mail entfällt. Ein **Entwurf, den du in Lexware von Hand fertigstellst**, wird als fertiges Angebot übernommen (Nummer, PDF), die Angebotsmail wartet dann auf deine Bestätigung. Nichts davon legt von selbst etwas neu an.
+- **Auswahl *Anfrage*:** Sie listet die Anfragen, bei denen du etwas tun kannst: wartend auf Freigabe, fehlgeschlagen oder in Lexware gelöscht.
+- **Drei Knöpfe zur Auswahl:** *Gewählte Anfrage freigeben* legt das Angebot an, *Gewählte Anfrage neu erstellen* legt es noch einmal an (nach einem Fehler oder einer Löschung in Lexware), *Gewählte Anfrage ablehnen* erledigt die Anfrage ohne Angebot. Alle drei stehen auch im Dashboard (*Einzelne Anfrage*), mit Rückfrage.
+
+### Geändert
+- **Ablehnen** geht jetzt auch bei fehlgeschlagenen und in Lexware gelöschten Anfragen, nicht nur bei wartenden. Abgelehnte Anfragen bleiben gespeichert, damit der Abruf sie nicht noch einmal annimmt.
+- **Retry:** Die Aktion *retry_quote* legt auch ein in Lexware gelöschtes Angebot neu an.
+- **Übersicht:** Abgelehnte, gelöschte und übersprungene Anfragen verschwinden nach 14 Tagen aus der Übersicht.
+- Die Seite *Was die Integration kann* und das README beschreiben den Abgleich und die Auswahl.
+
 ## [0.16.4] - 2026-12-09
 
 Das mitgelieferte Dashboard enthält jetzt auch die Angebote, und die Seite *Was die Integration kann* ist auf dem neuesten Stand.

@@ -20,7 +20,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                         SelectedMailButton(manager, entry, "mark_selected_mail", "mark", "als verschickt markiert"),
                         SelectedMailButton(manager, entry, "send_selected_mail", "send", "verschickt"),
                         PaymentButton(manager, entry, "confirm_selected_payment", False),
-                        PaymentButton(manager, entry, "confirm_all_payments", True)])
+                        PaymentButton(manager, entry, "confirm_all_payments", True),
+                        SelectedQuoteButton(manager, entry, "approve_selected_quote", "approve", "freigegeben, das Angebot entsteht"),
+                        SelectedQuoteButton(manager, entry, "retry_selected_quote", "retry", "neu erstellt"),
+                        SelectedQuoteButton(manager, entry, "reject_selected_quote", "reject", "abgelehnt")])
 
 
 class FetchButton(ButtonEntity):
@@ -151,3 +154,22 @@ class SendQuoteMailsButton(ButtonEntity):
                 if any(result.values()) else "Keine Angebotsmails, die auf den Versand warten.")
         persistent_notification.async_create(
             self.hass, text, title="Angebotsmails", notification_id=f"{DOMAIN}_send_quote_mails")
+
+
+class SelectedQuoteButton(ButtonEntity):
+    """Wirkt auf die Anfrage, die in der Auswahl *Anfrage* gewählt ist: freigeben, neu erstellen oder ablehnen."""
+    _attr_has_entity_name = True
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry, key: str, action: str, done: str) -> None:
+        self._manager = manager
+        self._action = action
+        self._done = done
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    async def async_press(self) -> None:
+        label = await self._manager.async_selected_quote(self._action)
+        persistent_notification.async_create(
+            self.hass, f"{label}: {self._done}.", title="Angebotsanfrage", notification_id=f"{DOMAIN}_selected_quote")

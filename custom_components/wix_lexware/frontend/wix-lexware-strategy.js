@@ -95,7 +95,9 @@ In allen Fällen kommt eine Meldung aufs Handy. Den Entwurf prüfst du in Lexwar
 - **Ablauf und Mail** haben je drei Stufen: *Aus*, *Erst in Home Assistant freigeben* und *Automatisch*. Die Mail enthält einen eigenen Text mit dem Terminlink und geht nur für fertige Angebote raus. Knopf *Angebotsmails verschicken* schickt alle wartenden.
 - **Nur ein Entwurf** entsteht bei Auffälligkeiten: keine Entfernung, unbekanntes Thema, keine Teilnehmerzahl, unterschiedliche Steuersätze oder wenn der Kunde im **Freitextfeld** (Wünsche) etwas einträgt. Bei Wünschen kommt zusätzlich eine Meldung aufs Handy mit dem Anfang des Textes, und es geht keine Mail raus.
 - **Testmodus Angebote:** nur Entwürfe und keine Mail an Kunden, unabhängig vom Testmodus der Rechnungen.
-- Angebote stehen in den Listen der Übersicht. Spalten, die es bei Angeboten nicht gibt (*Bezahlt*), zeigen einen Strich.`],
+- Angebote stehen in den Listen der Übersicht. Spalten, die es bei Angeboten nicht gibt (*Bezahlt*), zeigen einen Strich.
+- **Abgleich mit Lexware:** Bei jedem Abruf und mit dem Knopf *Zahlungen abgleichen* prüft die Integration die Angebote. Ein in Lexware **gelöschtes** Angebot steht als *In Lexware gelöscht* da, eine wartende Mail dazu entfällt. Ein **Entwurf, den du von Hand fertigstellst**, wird als fertiges Angebot übernommen, die Mail wartet dann auf dich.
+- **Einzelne Anfrage:** In der Auswahl *Anfrage* stehen Anfragen, die auf Freigabe warten, fehlgeschlagen oder in Lexware gelöscht sind. *Freigeben* legt das Angebot an, *Angebot neu erstellen* legt es noch einmal an (nach einem Fehler oder einer Löschung), *Ablehnen* erledigt die Anfrage ohne Angebot. Abgelehnte Anfragen bleiben gespeichert, damit der Abruf sie nicht noch einmal annimmt, und verschwinden nach 14 Tagen aus der Übersicht.`],
   ["Freigabe & Zahlung", "mdi:cash-check", `- **Ablauf:** automatisch oder mit **Freigabe** in Home Assistant, bevor die Rechnung entsteht.
 - **Zahlungen:** Wird eine Rechnung in Lexware als bezahlt geführt, kann die Bestellung in Wix als bezahlt markiert werden (automatisch oder nach Rückfrage). Knopf *Zahlungen abgleichen* holt den Stand aus Lexware.
 - **Einzelne Zahlung:** In der Auswahl *Wartende Zahlung* eine Rechnung wählen, dann *Gewählte Zahlung an Wix melden*. *Alle Zahlungen an Wix melden* erledigt alle wartenden auf einmal.
@@ -136,8 +138,8 @@ Die Signatur darf selbst Platzhalter enthalten.`],
 | \`mark_mail_sent\` | Rechnung als von Hand verschickt markieren |
 | \`show_lexware_invoice\` | Rechnung und Kunde aus Lexware anzeigen (nur lesend) |
 | \`approve_quote\` | wartende Anfrage freigeben, das Angebot entsteht |
-| \`reject_quote\` | wartende Anfrage ablehnen |
-| \`retry_quote\` | fehlgeschlagene Anfrage wiederholen |
+| \`reject_quote\` | wartende, fehlgeschlagene oder in Lexware gelöschte Anfrage ablehnen |
+| \`retry_quote\` | fehlgeschlagene oder in Lexware gelöschte Anfrage neu erstellen |
 | \`send_quote_mails\` | wartende Angebotsmails verschicken |
 | \`show_wix_form\` | Formular aus Wix anzeigen (Felder und Auswahlwerte, nur lesend) |`],
 ];
@@ -178,6 +180,14 @@ export const buildViews = (hass) => {
       "Die gewählte Rechnung als von Hand verschickt markieren? Es geht keine Mail raus."),
     ...pressTile(find("button", "send_selected_mail"), "Diese Mail verschicken", "mdi:email-fast",
       "Nur die gewählte Rechnungsmail jetzt an den Kunden verschicken?"),
+    heading("Einzelne Anfrage", "mdi:form-select", true),
+    ...selectTile(find("select", "quote_request"), "Anfrage", "mdi:form-select"),
+    ...pressTile(find("button", "approve_selected_quote"), "Anfrage freigeben", "mdi:check-circle-outline",
+      "Die gewählte Anfrage freigeben? Das Angebot wird jetzt angelegt."),
+    ...pressTile(find("button", "retry_selected_quote"), "Angebot neu erstellen", "mdi:refresh",
+      "Für die gewählte Anfrage jetzt ein neues Angebot anlegen?"),
+    ...pressTile(find("button", "reject_selected_quote"), "Anfrage ablehnen", "mdi:close-circle-outline",
+      "Die gewählte Anfrage als erledigt ablehnen? Es entsteht kein Angebot."),
     heading("Einzelne Zahlung", "mdi:cash-fast", true),
     ...selectTile(find("select", "waiting_payment"), "Wartende Zahlung", "mdi:cash-clock"),
     ...pressTile(find("button", "confirm_selected_payment"), "Diese Zahlung an Wix melden", "mdi:cash-check",
