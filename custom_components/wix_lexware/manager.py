@@ -10,6 +10,7 @@ import ssl
 from email.message import EmailMessage
 import dataclasses
 from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,7 @@ from .const import (
     CONF_QUOTE_MODE, CONF_QUOTE_MAIL_MODE, CONF_QUOTE_START, CONF_QUOTE_FORM, CONF_QUOTE_FIELDS, CONF_QUOTE_MAP, CONF_QUOTE_NIGHTS,
     CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE, CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS,
     CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
+    CALENDAR_COLLECTION, CONF_CAL_ENTITIES, CONF_CAL_MINUTES, DEFAULT_CAL_MINUTES,
 )
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
@@ -47,6 +49,7 @@ from .core.wix_shop import convert as convert_shop_order
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
 from .core.inhouse import InhouseSettings, InquiryError, field_map_from, km_from_response, norm as norm_topic, nights_from, service_minutes
 from .core.mapping import rows_from, ue_by_topic, usable_services
+from .core import calendar_sync
 from .core.attachments import AttachmentError, is_plain_name, names_of
 from .core.quotes import (
     DEFAULT_BODY as QUOTE_DEFAULT_BODY, DEFAULT_SUBJECT as QUOTE_DEFAULT_SUBJECT, MODE_OFF as QUOTE_OFF, PENDING as QUOTE_PENDING,
@@ -92,6 +95,13 @@ class WixLexwareManager:
         self._unsub_poll: CALLBACK_TYPE | None = None
         self._unsub_cleanup: CALLBACK_TYPE | None = None
         self._poll_error = ""
+        self.calendar_test_mode = True              # Kalenderabgleich im Testmodus: nur Vorschau, geschrieben wird auf Knopfdruck
+        self.calendar_plan: calendar_sync.Plan | None = None   # Ergebnis der letzten Prüfung
+        self.calendar_checked_at: datetime | None = None
+        self.calendar_result = ""                   # Satz zum letzten Lauf, für Sensor und Meldung
+        self.calendar_error = ""
+        self._calendar_lock = asyncio.Lock()
+        self._unsub_calendar: CALLBACK_TYPE | None = None
 
     @property
     def test_mode(self) -> bool:
@@ -216,6 +226,7 @@ class WixLexwareManager:
         self.last_fetch = dict((stored or {}).get("last_fetch") or {})
         raw_at = (stored or {}).get("last_fetch_at")
         self.last_fetch_at = datetime.fromisoformat(raw_at) if raw_at else None
+        self.calendar_test_mode = bool((stored or {}).get("calendar_test_mode", True))
         client = LexwareClient(async_get_clientsession(self.hass), config[CONF_API_KEY])
         self._lexware = client
         if config.get(CONF_WIX_API_KEY):
@@ -271,6 +282,10 @@ class WixLexwareManager:
             self._start_polling()
         self._unsub_cleanup = async_track_time_interval(self.hass, self.async_cleanup_pdfs, timedelta(hours=24))
         self.entry.async_create_background_task(self.hass, self.async_cleanup_pdfs(), f"{DOMAIN}_pdf_cleanup")
+        if self.calendar_configured:
+            self._unsub_calendar = async_track_time_interval(
+                self.hass, self._calendar_tick, timedelta(minutes=self.calendar_minutes))
+            self.entry.async_create_background_task(self.hass, self._calendar_tick(None), f"{DOMAIN}_calendar_first")
 
     async def _reconsider_skipped(self, applied: str | None) -> None:
         """Wird das Startdatum nach vorn verschoben, werden Bestellungen wieder geprüft, die wegen des alten
@@ -293,6 +308,9 @@ class WixLexwareManager:
 
     def async_unload(self) -> None:
         self._stop_polling()
+        if self._unsub_calendar is not None:
+            self._unsub_calendar()
+            self._unsub_calendar = None
         if self._unsub_cleanup is not None:
             self._unsub_cleanup()
             self._unsub_cleanup = None
@@ -418,7 +436,7 @@ class WixLexwareManager:
         await self._store.async_save({
             **self.ledger.dump(), "test_mode": self.test_mode, "auto_fetch": self.auto_fetch,
             "mail_auto": self.mail_auto, "mail_auto_base": self._mail_auto_base,
-            "last_fetch": self.last_fetch, "quotes": self.quote_book.dump(), "quote_test_mode": self.quote_test_mode,
+            "last_fetch": self.last_fetch, "calendar_test_mode": self.calendar_test_mode, "quotes": self.quote_book.dump(), "quote_test_mode": self.quote_test_mode,
             "start_date_applied": self.processor.start_date.isoformat() if self.processor and self.processor.start_date else None,
             "last_fetch_at": self.last_fetch_at.isoformat() if self.last_fetch_at else None})
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
@@ -885,6 +903,96 @@ class WixLexwareManager:
             if str(err) != self._poll_error:  # dieselbe Störung nicht bei jedem Abruf melden
                 self._poll_error = str(err)
                 await self._notify("Abruf aus Wix fehlgeschlagen", f"{err} Der nächste Abruf folgt automatisch.")
+
+    # --- Kalenderabgleich: Tage der Kurstage-Tabelle in Wix sperren oder freigeben -----------------------------------
+
+    @property
+    def calendar_entities(self) -> list[str]:
+        raw = self._config.get(CONF_CAL_ENTITIES) or []
+        return [raw] if isinstance(raw, str) else [str(e) for e in raw if e]
+
+    @property
+    def calendar_configured(self) -> bool:
+        return bool(self.calendar_entities) and self.wix is not None
+
+    @property
+    def calendar_minutes(self) -> int:
+        return max(5, int(self._config.get(CONF_CAL_MINUTES, DEFAULT_CAL_MINUTES)))
+
+    async def async_set_calendar_test_mode(self, on: bool) -> None:
+        self.calendar_test_mode = on
+        await self._persist()
+        await self._notify(
+            "Testmodus Kalenderabgleich " + ("an" if on else "aus"),
+            "Der Abgleich zeigt nur, was er sperren oder freigeben würde; geschrieben wird erst auf Knopfdruck." if on
+            else "Der Abgleich sperrt und gibt Tage in Wix jetzt selbstständig frei.")
+
+    async def _calendar_events(self, start: datetime, end: datetime) -> list[dict]:
+        """Termine aller gewählten Kalender. Fehlt einer oder ist er nicht lesbar, wird abgebrochen: ein unvollständiger
+        Stand würde sonst Tage freigeben, die in Wirklichkeit belegt sind."""
+        try:
+            response = await self.hass.services.async_call(
+                "calendar", "get_events", {"entity_id": self.calendar_entities, "start_date_time": start, "end_date_time": end},
+                blocking=True, return_response=True)
+        except HomeAssistantError as err:
+            raise HomeAssistantError(f"Kalender nicht lesbar: {err}") from err
+        events: list[dict] = []
+        for entity in self.calendar_entities:
+            part = (response or {}).get(entity)
+            if not isinstance(part, dict) or not isinstance(part.get("events"), list):
+                raise HomeAssistantError(f"Kalender {entity} hat keine Termine geliefert")
+            events.extend(e for e in part["events"] if isinstance(e, dict))
+        return events
+
+    async def async_calendar_sync(self, apply: bool | None = None) -> calendar_sync.Plan:
+        """Prüft die Kalender gegen die Tabelle. `apply=None`: schreiben nur, wenn der Testmodus aus ist; True schreibt immer
+        (Knopf *Vorschau übernehmen*), False schreibt nie."""
+        if self.wix is None:
+            raise HomeAssistantError("Für den Kalenderabgleich fehlt der Wix-Schlüssel (Einstellungen der Integration)")
+        if not self.calendar_entities:
+            raise HomeAssistantError("Für den Kalenderabgleich ist kein Kalender gewählt (Einstellungen, Kalenderabgleich)")
+        write = (not self.calendar_test_mode) if apply is None else apply
+        async with self._calendar_lock:
+            zone = ZoneInfo(self.hass.config.time_zone)
+            today = datetime.now(zone).date()
+            rows = await self.wix.query_items(CALENDAR_COLLECTION)
+            window = calendar_sync.range_for(rows, today, zone)
+            blocked = calendar_sync.blocked_days(await self._calendar_events(*window), zone) if window else set()
+            plan = calendar_sync.make_plan(rows, blocked, today)
+            self.calendar_plan, self.calendar_checked_at, self.calendar_error = plan, dt_util.utcnow(), ""
+            self.calendar_result = ""
+            if write and plan:
+                locked = freed = skipped = 0
+                for change in plan.changes:
+                    # Nur schreiben, wenn der Tag noch so aussieht wie bei der Prüfung (etwa eine Buchung, die gerade kam).
+                    if await self.wix.set_item_fields(
+                            CALENDAR_COLLECTION, change.item_id, {"status": change.new}, only_if={"status": change.old}):
+                        locked += change.new == calendar_sync.LOCKED
+                        freed += change.new == calendar_sync.FREE
+                    else:
+                        skipped += 1
+                self.calendar_result = (f"{locked} Tag(e) gesperrt, {freed} freigegeben"
+                                        + (f", {skipped} übersprungen, weil sie sich inzwischen geändert hatten" if skipped else ""))
+                if not skipped:
+                    self.calendar_plan = calendar_sync.Plan(booked=plan.booked, considered=plan.considered, unknown=plan.unknown)
+            elif plan:
+                self.calendar_result = "Vorschau: " + calendar_sync.describe(plan).replace("\n", "; ")
+            else:
+                self.calendar_result = "Alles im Gleichschritt, nichts zu ändern."
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+        if write and plan:
+            await self._notify("Kalenderabgleich", self.calendar_result)
+        return plan
+
+    async def _calendar_tick(self, _now: datetime | None) -> None:
+        try:
+            await self.async_calendar_sync()
+        except Exception as err:  # noqa: BLE001 - ein fehlgeschlagener Lauf darf den nächsten nicht verhindern
+            _LOGGER.warning("Kalenderabgleich fehlgeschlagen: %s", err)
+            if str(err) != self.calendar_error:  # dieselbe Störung nicht bei jedem Lauf melden
+                self.calendar_error = str(err)
+                async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+                await self._notify("Kalenderabgleich fehlgeschlagen", f"{err} Der nächste Lauf folgt automatisch.")
 
     def entry_by_key(self, key: str) -> Entry | None:
         return self.ledger.entries.get(key)

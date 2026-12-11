@@ -285,7 +285,8 @@
           "finish": "Done – save settings",
           "quotes": "Quotes from form requests (form, texts)",
           "quote_topics": "Quotes: assign topics, booking services and articles",
-          "quote_rules": "Quotes: rules (days, overnight stays, kilometres)"
+          "quote_rules": "Quotes: rules (days, overnight stays, kilometres)",
+          "calendar": "Calendar sync (block course days in Wix)"
         }
       },
       "quotes": {
@@ -354,6 +355,18 @@
           "quote_max_km": "A distance above this (or 0 km) turns the quote into a draft.",
           "quote_travel_entry": "Google Travel Time or Waze Travel Time; the distance is that of the shortest route.",
           "quote_origin": "For example your business address."
+        }
+      },
+      "calendar": {
+        "title": "Calendar sync",
+        "description": "Blocks days in the Wix course-days table when one of the calendars has an entry, and releases them when the entry is gone. Booked days are left alone. While the calendar sync test mode is on, it only shows what would change.",
+        "data": {
+          "calendar_entities": "Calendars",
+          "calendar_sync_minutes": "Sync every (minutes)"
+        },
+        "data_description": {
+          "calendar_entities": "Every entry in one of these calendars blocks the whole day; multi-day entries block all their days. Without a selection the sync is off. Only days from today on that already exist in the table count.",
+          "calendar_sync_minutes": "Home Assistant itself refreshes calendars only every few minutes, so a shorter interval gains nothing. Default 15."
         }
       }
     },
@@ -428,6 +441,9 @@
       },
       "waiting_payments": {
         "name": "Payments to confirm"
+      },
+      "calendar_changes": {
+        "name": "Calendar sync: pending changes"
       }
     },
     "switch": {
@@ -442,6 +458,9 @@
       },
       "quote_test_mode": {
         "name": "Test mode quotes"
+      },
+      "calendar_test_mode": {
+        "name": "Calendar sync test mode"
       }
     },
     "button": {
@@ -483,6 +502,12 @@
       },
       "reject_selected_quote": {
         "name": "Reject selected request"
+      },
+      "sync_calendar": {
+        "name": "Sync calendar"
+      },
+      "apply_calendar": {
+        "name": "Apply calendar preview"
       }
     },
     "select": {

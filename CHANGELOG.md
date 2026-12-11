@@ -2,6 +2,23 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.18.0] - 2026-12-11
+
+Kalenderabgleich im Testmodus: Tage, an denen in deinen Kalendern etwas steht, werden in der Kurstage-Tabelle von Wix gesperrt und wieder freigegeben, wenn der Eintrag verschwindet. Zunächst zeigt der Abgleich nur, was er ändern würde.
+
+### Neu
+- **Kalenderabgleich:** In den Einstellungen gibt es den neuen Bereich *Kalenderabgleich*. Dort wählst du die Kalender (etwa den Fieom-Kalender und den Urlaubskalender) und den Takt, vorgegeben sind 15 Minuten. Jeder Eintrag in einem dieser Kalender sperrt den ganzen Tag, ein mehrtägiger Eintrag alle seine Tage. Feiertage und Schulferien sperren für sich nichts. Ohne gewählten Kalender ist der Abgleich aus.
+- **Sperren und Freigeben:** Ein freier Tag, an dem ein Eintrag steht, wird in Wix auf `gesperrt` gesetzt. Ein gesperrter Tag, an dem kein Eintrag mehr steht, wird wieder `frei`. Betrachtet werden nur Tage ab heute, die es in der Tabelle schon gibt; der Abgleich legt keine neuen Tage an und fasst vergangene nicht an.
+- **Gebuchte Tage bleiben unberührt:** Tage mit dem Status `belegt` ändert der Abgleich nie. Er schreibt außerdem nur, wenn der Tag in Wix noch so aussieht wie bei der Prüfung, eine gerade eingehende Buchung wird also nie überschrieben.
+- **Testmodus Kalenderabgleich:** Ein neuer Schalter, nach der Einrichtung an. Im Testmodus prüft die Integration im Takt, zeigt aber nur an, was sie sperren oder freigeben würde: im neuen Sensor *Kalenderabgleich: offene Änderungen* (Attribute `lock` und `unlock` mit den Tagen, dazu Ergebnis, Prüfzeit und Fehler). Geschrieben wird erst, wenn du *Kalender-Vorschau übernehmen* drückst. Ist der Testmodus aus, sperrt und gibt der Abgleich selbstständig frei und meldet das auf dem Handy.
+- **Neue Knöpfe und Dashboard:** *Kalender abgleichen* prüft sofort, ohne auf den Takt zu warten, *Kalender-Vorschau übernehmen* schreibt die angezeigten Änderungen. Beides sowie der Schalter und der Sensor stehen auf dem Dashboard, README und die Seite *Was die Integration kann* beschreiben den Abgleich.
+
+### Geändert
+- Der Wix-Zugriff kann jetzt auch Einträge einer CMS-Sammlung lesen und einzelne Felder setzen. Dafür braucht der Wix-Schlüssel die Berechtigung *Wix Data* (Lesen und Schreiben). Der Zugriff gilt nur dem Tagesstatus der Sammlung `kurstage`.
+
+### Sicherheit
+- Ist ein gewählter Kalender nicht lesbar oder liefert keine Termine, bricht der Lauf ab und meldet das einmal pro Störung. Es wird dann nichts freigegeben, denn ein unvollständiger Stand würde belegte Tage öffnen.
+
 ## [0.17.1] - 2026-12-09
 
 Angebots-PDFs bekommen einen eigenen Ordner und werden wie die Rechnungen aufgeräumt.

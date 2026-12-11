@@ -23,7 +23,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                         PaymentButton(manager, entry, "confirm_all_payments", True),
                         SelectedQuoteButton(manager, entry, "approve_selected_quote", "approve", "freigegeben, das Angebot entsteht"),
                         SelectedQuoteButton(manager, entry, "retry_selected_quote", "retry", "neu erstellt"),
-                        SelectedQuoteButton(manager, entry, "reject_selected_quote", "reject", "abgelehnt")])
+                        SelectedQuoteButton(manager, entry, "reject_selected_quote", "reject", "abgelehnt"),
+                        CalendarButton(manager, entry, "sync_calendar", None), CalendarButton(manager, entry, "apply_calendar", True)])
 
 
 class FetchButton(ButtonEntity):
@@ -173,3 +174,21 @@ class SelectedQuoteButton(ButtonEntity):
         label = await self._manager.async_selected_quote(self._action)
         persistent_notification.async_create(
             self.hass, f"{label}: {self._done}.", title="Angebotsanfrage", notification_id=f"{DOMAIN}_selected_quote")
+
+
+class CalendarButton(ButtonEntity):
+    """*Kalender abgleichen* prüft und schreibt nur bei ausgeschaltetem Testmodus. *Vorschau übernehmen* schreibt immer."""
+    _attr_has_entity_name = True
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry, key: str, apply: bool | None) -> None:
+        self._manager = manager
+        self._apply = apply
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    async def async_press(self) -> None:
+        await self._manager.async_calendar_sync(self._apply)
+        persistent_notification.async_create(
+            self.hass, self._manager.calendar_result, title="Kalenderabgleich", notification_id=f"{DOMAIN}_calendar_sync")
