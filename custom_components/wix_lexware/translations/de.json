@@ -376,12 +376,14 @@
         "data": {
           "booking_url": "Adresse der Buchungsseite",
           "booking_calendar": "Kalender für Buchungen",
-          "booking_minutes": "Buchungen abrufen alle (Minuten)"
+          "booking_minutes": "Buchungen abrufen alle (Minuten)",
+          "booking_invoice": "Rechnung zur Buchung"
         },
         "data_description": {
           "booking_url": "Zum Beispiel die Adresse der Seite auf fieom.de. Leer lassen, dann gilt weiter der Doodle-Link. Der Platzhalter booking_link in der Angebotsmail (und doodle) enthält dann den persönlichen Link.",
           "booking_calendar": "Hier erscheinen neue Buchungen als ganztägige Termine. Ohne Auswahl wird nichts eingetragen.",
-          "booking_minutes": "Wie oft die Integration in Wix nach neuen Buchungen sieht. Die Tage sind in Wix sofort belegt, nur der Kalendereintrag kommt später. Vorgabe 2."
+          "booking_minutes": "Wie oft die Integration in Wix nach neuen Buchungen sieht. Die Tage sind in Wix sofort belegt, nur der Kalendereintrag kommt später. Vorgabe 2.",
+          "booking_invoice": "Mit „Entwurf“ legt die Integration die Rechnung als Entwurf in Lexware an, du prüfst und stellst sie fertig. Mit „Fertige Rechnung“ entsteht sie gleich fertig (je nach Einstellung der Rechnungen erst nach deiner Freigabe in Home Assistant). Die Rechnung übernimmt die Positionen des Angebots, trägt die gebuchten Tage in die Beschreibung des Stundensatzes ein, ergänzt bei getrennten Tagen je weitere Anreise Kilometer und Spesen und ist sechs Wochen vor dem ersten Kurstag fällig. Der Versand der Rechnungsmail folgt den Einstellungen der Rechnungsmails. Der Testmodus der Rechnungen gilt auch hier: dann entstehen nur löschbare Entwürfe."
         }
       }
     },
@@ -431,6 +433,13 @@
         "off": "Aus",
         "approve": "Erst in Home Assistant freigeben",
         "auto": "Automatisch"
+      }
+    },
+    "booking_invoice": {
+      "options": {
+        "off": "Aus (keine Rechnung zur Buchung)",
+        "draft": "Entwurf in Lexware anlegen",
+        "final": "Fertige Rechnung anlegen"
       }
     }
   },

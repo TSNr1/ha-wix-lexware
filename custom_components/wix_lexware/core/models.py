@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
-SOURCES = ("booking", "shop", "events")
+SOURCES = ("booking", "shop", "events", "inhouse")  # inhouse: Rechnung zu einer Terminbuchung aus einem Angebot
 # Zahlarten, bei denen das Geld schon bei der Buchung eingeht, und die Vorkasse (Rechnung zum Überweisen).
 PAID_METHODS = ("paypal", "stripe")
 PREPAYMENT = "prepayment"

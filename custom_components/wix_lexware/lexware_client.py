@@ -139,9 +139,13 @@ class LexwareClient:
         created = await self._json("POST", "/articles", json=payload)
         return str(created["id"])
 
-    async def create_invoice(self, payload: dict, finalize: bool) -> dict:
+    async def create_invoice(self, payload: dict, finalize: bool, preceding_id: str = "") -> dict:
         # Ohne finalize entsteht ein Entwurf. Einen bestehenden Entwurf kann die API nicht fertigstellen.
-        params = {"finalize": "true"} if finalize else None
+        # Mit preceding_id (ID eines Angebots) ist die Rechnung die Folge dieses Belegs.
+        params = {"finalize": "true"} if finalize else {}
+        if preceding_id:
+            params["precedingSalesVoucherId"] = preceding_id
+        params = params or None
         return await self._json("POST", "/invoices", json=payload, params=params)
 
     async def get_invoice(self, invoice_id: str) -> dict:

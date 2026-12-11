@@ -20,6 +20,7 @@ from .lexware import _stamp
 FIELD_ROLES = ("last_name", "first_name", "full_name", "email", "phone", "practice", "address", "street", "zip", "city",
                "participants", "topics", "notes")
 ARTICLE_ROLES = ("handout", "km", "overnight")  # Handout, Kilometer, Spesen je Übernachtung (die Themen haben je einen eigenen Artikel)
+QUOTE_PAYMENT_TEXT = "Zahlbar bis spätestens sechs Wochen vor Kursbeginn."  # das genaue Datum steht erst in der Rechnung zur Buchung
 NOTES_SHOWN = 300  # so viel vom Wunschtext steht in Meldung und Übersicht
 CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
@@ -295,6 +296,7 @@ def build_quotation(inquiry: Inquiry, calc: Calculation, articles: Mapping[str, 
         "lineItems": lines,
         "totalPrice": {"currency": "EUR"},
         "taxConditions": {"taxType": "vatfree" if vatfree else "gross"},
+        "paymentConditions": {"paymentTermLabel": QUOTE_PAYMENT_TEXT, "paymentTermDuration": 0},
         "title": "Angebot",
         "remark": " ".join(remark),
     }

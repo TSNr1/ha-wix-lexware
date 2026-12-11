@@ -25,7 +25,7 @@ MODES = (MODE_AUTO, MODE_APPROVE)
 
 
 class InvoiceClient(Protocol):
-    async def create_invoice(self, payload: dict, finalize: bool) -> dict: ...
+    async def create_invoice(self, payload: dict, finalize: bool, preceding_id: str = "") -> dict: ...
     async def get_invoice(self, invoice_id: str) -> dict: ...
     async def find_customers(self, *, email: str = "", name: str = "") -> list[dict]: ...
     async def get_contact(self, contact_id: str) -> dict: ...
@@ -47,6 +47,7 @@ class Processor:
         test_from: date | None = None,
         test_to: date | None = None,
         after_invoice: Callable[..., Awaitable[None]] | None = None,
+        booking_invoice: Callable[[Entry], Awaitable[tuple[dict, str]]] | None = None,
     ) -> None:
         self.ledger = ledger
         self.client = client
@@ -60,6 +61,7 @@ class Processor:
         self._save_pdf = save_pdf
         self._notify = notify
         self._after_invoice = after_invoice  # wird aufgerufen, wenn eine echte Rechnung fertig ist (zum Beispiel für die Mail)
+        self._booking_invoice = booking_invoice  # baut die Rechnung zu einer Terminbuchung: (Auftrag, ID des Angebots)
         self._lock = asyncio.Lock()
 
     async def receive(self, order: Order, order_data: dict) -> tuple[Entry, bool]:
@@ -113,8 +115,17 @@ class Processor:
             await self._persist()
             try:
                 order = parse_order(entry.order)
+                booked = order.source == "inhouse" and self._booking_invoice is not None
                 # Testbestellungen und unklare Bestellungen werden nie fertiggestellt, es bleibt beim Entwurf.
-                if not entry.invoice_id and not entry.contact_id:
+                if booked:
+                    # Rechnung zu einer Terminbuchung: Kunde, Positionen und Preise kommen aus dem Angebot in Lexware.
+                    if not entry.invoice_id:
+                        payload, preceding = await self._booking_invoice(entry)
+                        created = await self.client.create_invoice(
+                            payload, not (entry.test or entry.draft_only or order.review), preceding)
+                        entry.invoice_id = str(created["id"])
+                        await self._persist()
+                elif not entry.invoice_id and not entry.contact_id:
                     # Kunden entstehen nur bei eindeutiger Bestellung: ein Mensch legt sie sonst beim Fertigstellen selbst an.
                     wish = "Der Kunde schreibt etwas zur Adresse: " + order.note.replace("\n", " ")[:200] if mentions_address(order.note) else ""
                     entry.contact_id, unclear = await self._resolve_contact(order, create=not (entry.test or order.review or wish))
@@ -124,7 +135,7 @@ class Processor:
                         await self._notify("Rechnungsentwurf bitte prüfen", f"{order.customer.name}, {order.key}: {unclear}. "
                                            f"In Lexware liegt ein Entwurf, den du prüfst und selbst fertigstellst.")
                     await self._persist()
-                if not entry.invoice_id:
+                if not booked and not entry.invoice_id:
                     articles, problems = await self._resolve_articles(order, create=not entry.test)
                     if problems:
                         entry.draft_only = True

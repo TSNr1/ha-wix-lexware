@@ -50,7 +50,7 @@ ORDER_PLACEHOLDERS = ("number", "name", "first_name", "last_name", "total", "dat
                       "items", "quantity", "participants", "payment_method", "order_date", "source", "note", "today")
 PLACEHOLDERS = ORDER_PLACEHOLDERS + tuple(COMPANY_FIELDS)
 PAYMENT_LABELS = {"paypal": "PayPal", "stripe": "Stripe", "prepayment": "Vorkasse"}
-SOURCE_LABELS = {"events": "Ticket", "shop": "Shop", "booking": "Buchung", "bookings": "Buchung"}
+SOURCE_LABELS = {"events": "Ticket", "shop": "Shop", "booking": "Buchung", "bookings": "Buchung", "inhouse": "Inhouse-Schulung"}
 UNKNOWN = "siehe Rechnung"
 
 

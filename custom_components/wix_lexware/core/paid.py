@@ -62,11 +62,11 @@ class PaymentSync:
 
     def candidates(self, voucher_id: str = "") -> list[Entry]:
         """Echte, fertiggestellte Rechnungen zu Bestellungen, die bei der Bestellung noch unbezahlt waren und
-        über die Wix noch nichts erfahren hat. Mit `voucher_id` nur die Rechnung mit dieser Kennung."""
+        über die Wix noch nichts erfahren hat (Rechnungen zu Terminbuchungen gehören nicht dazu: es gibt keine Bestellung in Wix). Mit `voucher_id` nur die Rechnung mit dieser Kennung."""
         return [
             e for e in self.ledger.entries.values()
             if e.state == INVOICED and not e.test and e.invoice_id and not e.paid_state
-            and unpaid_when_ordered(e) and (not voucher_id or e.invoice_id == voucher_id)]
+            and not e.key.startswith("inhouse:") and unpaid_when_ordered(e) and (not voucher_id or e.invoice_id == voucher_id)]
 
     async def check(self, voucher_id: str = "") -> list[str]:
         """Fragt Lexware nach dem Zahlungsstand und gibt bezahlte Rechnungen an Wix weiter (je nach Modus gleich oder

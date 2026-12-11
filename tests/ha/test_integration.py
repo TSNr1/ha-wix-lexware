@@ -1768,7 +1768,7 @@ CODE_ROW = {"dataItems": [{"id": "z-1", "dataCollectionId": "zugangscodes", "dat
     "termine": "2099-06-29,2099-06-30,2099-07-05", "name": "Muster"}}], "pagingMetadata": {"hasNext": False}}
 
 
-async def _setup_booking(hass, aioclient_mock, hass_storage, error=None):
+async def _setup_booking(hass, aioclient_mock, hass_storage, error=None, **options):
     created, pushes = [], []
 
     async def create_event(call):
@@ -1785,7 +1785,7 @@ async def _setup_booking(hass, aioclient_mock, hass_storage, error=None):
     aioclient_mock.post(f"{WIX}/wix-data/v2/items/query", json=CODE_ROW)
     aioclient_mock.patch(re.compile(rf"{WIX}/wix-data/v2/items/.+"), json={"dataItem": {}})
     entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1", booking_calendar="calendar.fieom",
-                   booking_url="https://fieom.example/buchen", booking_minutes=60, notify_service="mobil")
+                   booking_url="https://fieom.example/buchen", booking_minutes=60, notify_service="mobil", **options)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.config.async_set_time_zone("Europe/Berlin")
@@ -1827,6 +1827,106 @@ async def test_booking_error_is_reported_once_and_retried(hass, aioclient_mock, 
     assert not [c for c in _patches(aioclient_mock) if str(c[1]).endswith("/z-1")]  # Status bleibt "gebucht"
 
 
+QUOTATION = {"id": "q-1", "address": {"contactId": "c-9", "name": "Praxis Beispiel"}, "taxConditions": {"taxType": "gross"},
+             "lineItems": [
+                 {"id": "a-topic", "type": "service", "name": "KGG Schulter", "quantity": 16, "unitName": "UE",
+                  "unitPrice": {"currency": "EUR", "taxRatePercentage": 0, "netAmount": 90, "grossAmount": 90}, "discountPercentage": 0},
+                 {"id": "a-km", "type": "service", "name": "Kilometer", "quantity": 400, "unitName": "km",
+                  "unitPrice": {"currency": "EUR", "taxRatePercentage": 0, "netAmount": 0.3, "grossAmount": 0.3}, "discountPercentage": 0}]}
+STORED_QUOTE = {"inhouse:s1": {
+    "key": "inhouse:s1", "state": "created", "quotation_id": "q-1", "contact_id": "c-9", "number": "AN0042", "code": "K7M2QX9D",
+    "code_state": "published", "days": 3, "extra_km": 120.0, "extra_stay": 0.0, "total": 1700.0, "mail_state": "sent",
+    "inquiry": {"submission_id": "s1", "created": "2026-12-01T10:00:00Z", "first_name": "Anna", "last_name": "Muster",
+                "email": "praxis@example.com", "practice": "Praxis Beispiel", "street": "Hauptstr. 1", "zip": "30159",
+                "city": "Hannover", "participants": 10, "topics": ["KGG Schulter"], "phone": "", "notes": ""}}}
+
+
+async def _setup_booking_invoice(hass, aioclient_mock, hass_storage, mode="draft", with_quote=True, **extra):
+    hass_storage["wix_lexware.orders"] = {"version": 1, "minor_version": 1, "key": "wix_lexware.orders", "data": {
+        "orders": {}, "test_mode": False, "quotes": STORED_QUOTE if with_quote else {}}}
+    _customers(aioclient_mock)
+    aioclient_mock.get(f"{API}/quotations/q-1", json=QUOTATION)
+    aioclient_mock.post(f"{API}/invoices?finalize=true&precedingSalesVoucherId=q-1", json={"id": "inv-1"})
+    aioclient_mock.post(f"{API}/invoices?precedingSalesVoucherId=q-1", json={"id": "draft-1"})
+    aioclient_mock.get(f"{API}/invoices/inv-1", json={"voucherNumber": "RE0007"})
+    aioclient_mock.get(f"{API}/invoices/inv-1/file", content=PDF)
+    topics = [{"topic": "KGG Schulter", "service": "s-1", "article": "a-topic"}]
+    return await _setup_booking(
+        hass, aioclient_mock, hass_storage, booking_invoice=mode, quote_topic_map=topics, quote_article_km="a-km",
+        quote_article_overnight="a-night", **extra)
+
+
+def _invoice_posts(aioclient_mock):
+    return [call for call in aioclient_mock.mock_calls if call[0] == "POST" and "/invoices" in str(call[1])]
+
+
+async def test_booking_creates_a_draft_invoice_from_the_quote(hass, aioclient_mock, hass_storage):
+    entry, created, pushes = await _setup_booking_invoice(hass, aioclient_mock, hass_storage)
+    posts = _invoice_posts(aioclient_mock)
+    assert len(posts) == 1 and "precedingSalesVoucherId=q-1" in str(posts[0][1]) and "finalize" not in str(posts[0][1])
+    payload = posts[0][2]
+    topic, km, extra = payload["lineItems"][0], payload["lineItems"][1], payload["lineItems"][2]
+    assert topic["description"] == "Termine: 29.–30.06. und 05.07.2099"
+    assert extra["name"] == "Kilometer (zusätzliche Anreise)" and extra["quantity"] == 400.0  # zwei Blöcke = eine weitere Anreise
+    assert km["quantity"] == 400 and payload["address"] == {"contactId": "c-9"}
+    assert payload["shippingConditions"]["shippingDate"][:10] == "2099-06-29"
+    assert "sechs Wochen vor Kursbeginn" in payload["paymentConditions"]["paymentTermLabel"]
+    stored = entry.runtime_data.ledger.entries["inhouse:AN0042"]
+    assert (stored.state, stored.invoice_id, stored.draft_only) == ("draft_created", "draft-1", True)
+    assert [p["title"] for p in pushes] == ["Neue Terminbuchung"]  # der Kalendertermin ist trotzdem eingetragen
+    assert len(created) == 2
+
+
+async def test_booking_creates_a_finished_invoice_when_chosen(hass, aioclient_mock, hass_storage):
+    entry, _, _ = await _setup_booking_invoice(hass, aioclient_mock, hass_storage, mode="final")
+    posts = _invoice_posts(aioclient_mock)
+    assert len(posts) == 1 and "finalize=true" in str(posts[0][1])
+    stored = entry.runtime_data.ledger.entries["inhouse:AN0042"]
+    assert (stored.state, stored.invoice_number) == ("invoiced", "RE0007")
+    assert stored.pdf_path
+    assert not stored.paid_state  # keine Zahlungsmeldung an Wix: dort gibt es keine Bestellung
+
+
+async def test_booking_invoice_is_created_only_once(hass, aioclient_mock, hass_storage):
+    entry, _, _ = await _setup_booking_invoice(hass, aioclient_mock, hass_storage)
+    await entry.runtime_data.async_booking_sync()
+    await entry.runtime_data.async_booking_sync()
+    assert len(_invoice_posts(aioclient_mock)) == 1
+
+
+async def test_booking_invoice_can_be_switched_off(hass, aioclient_mock, hass_storage):
+    entry, created, _ = await _setup_booking_invoice(hass, aioclient_mock, hass_storage, mode="off")
+    assert _invoice_posts(aioclient_mock) == [] and len(created) == 2
+    assert "inhouse:AN0042" not in entry.runtime_data.ledger.entries
+
+
+async def test_booking_without_quote_has_no_invoice(hass, aioclient_mock, hass_storage):
+    """Ein von Hand angelegter Code hat kein Angebot: der Termin kommt in den Kalender, eine Rechnung gibt es nicht."""
+    entry, created, pushes = await _setup_booking_invoice(hass, aioclient_mock, hass_storage, with_quote=False)
+    assert _invoice_posts(aioclient_mock) == [] and len(created) == 2
+    assert [p["title"] for p in pushes] == ["Neue Terminbuchung"]
+
+
+async def test_booking_invoice_failure_is_reported_and_can_be_retried(hass, aioclient_mock, hass_storage):
+    hass_storage["wix_lexware.orders"] = {"version": 1, "minor_version": 1, "key": "wix_lexware.orders", "data": {
+        "orders": {}, "test_mode": False, "quotes": STORED_QUOTE}}
+    _customers(aioclient_mock)
+    aioclient_mock.get(f"{API}/quotations/q-1", status=500, json={"message": "kaputt"})
+    entry, _, pushes = await _setup_booking(
+        hass, aioclient_mock, hass_storage, booking_invoice="draft",
+        quote_topic_map=[{"topic": "KGG Schulter", "service": "s-1", "article": "a-topic"}])
+    stored = entry.runtime_data.ledger.entries["inhouse:AN0042"]
+    assert stored.state == "error"
+    assert "Rechnung fehlgeschlagen" in [p["title"] for p in pushes]
+    aioclient_mock.clear_requests()
+    _customers(aioclient_mock)
+    aioclient_mock.get(f"{API}/quotations/q-1", json=QUOTATION)
+    aioclient_mock.post(f"{API}/invoices?precedingSalesVoucherId=q-1", json={"id": "draft-1"})
+    await hass.services.async_call(DOMAIN, "retry_order", {"order": "inhouse:AN0042"}, blocking=True)
+    await hass.async_block_till_done()
+    assert stored.state == "draft_created" and stored.invoice_id == "draft-1"
+
+
 async def test_booking_needs_calendar_and_wix(hass, aioclient_mock):
     entry = await _setup_with_wix(hass, aioclient_mock)
     assert entry.runtime_data.booking_configured is False
@@ -1839,10 +1939,12 @@ async def test_options_booking_page_saves_settings(hass, aioclient_mock):
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "booking"})
     assert result["step_id"] == "booking"
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"booking_url": "https://fieom.example/buchen", "booking_calendar": "calendar.fieom", "booking_minutes": 5})
+        result["flow_id"], {"booking_url": "https://fieom.example/buchen", "booking_calendar": "calendar.fieom", "booking_minutes": 5,
+                            "booking_invoice": "final"})
     assert result["step_id"] == "init"
     await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
     assert entry.options["booking_calendar"] == "calendar.fieom" and entry.options["booking_minutes"] == 5
+    assert entry.options["booking_invoice"] == "final"
 
 
 async def test_calendar_sync_releases_a_deleted_booking(hass, aioclient_mock, hass_storage):

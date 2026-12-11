@@ -376,12 +376,14 @@
         "data": {
           "booking_url": "Address of the booking page",
           "booking_calendar": "Calendar for bookings",
-          "booking_minutes": "Check for bookings every (minutes)"
+          "booking_minutes": "Check for bookings every (minutes)",
+          "booking_invoice": "Invoice for a booking"
         },
         "data_description": {
           "booking_url": "For example the address of the page on fieom.de. Leave empty to keep using the Doodle link. The placeholders booking_link and doodle in the quote mail then carry the personal link.",
           "booking_calendar": "New bookings appear here as all-day events. Nothing is entered without a selection.",
-          "booking_minutes": "How often the integration looks for new bookings in Wix. The days are taken in Wix at once, only the calendar entry comes later. Default 2."
+          "booking_minutes": "How often the integration looks for new bookings in Wix. The days are taken in Wix at once, only the calendar entry comes later. Default 2.",
+          "booking_invoice": "With “Draft” the integration creates the invoice as a draft in Lexware for you to check and finalize. With “Finished invoice” it is created finished (depending on your invoice setting only after your approval in Home Assistant). The invoice takes over the lines of the quote, adds the booked days to the description of the hourly rate, adds kilometers and expenses for every further trip when days are not consecutive, and is due six weeks before the first course day. Sending the invoice mail follows the invoice mail settings. The invoice test mode applies here too: then only deletable drafts are created."
         }
       }
     },
@@ -431,6 +433,13 @@
         "off": "Off",
         "approve": "Approve in Home Assistant first",
         "auto": "Automatic"
+      }
+    },
+    "booking_invoice": {
+      "options": {
+        "off": "Off (no invoice for a booking)",
+        "draft": "Create a draft in Lexware",
+        "final": "Create a finished invoice"
       }
     }
   },
