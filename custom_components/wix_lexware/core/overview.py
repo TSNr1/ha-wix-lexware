@@ -14,7 +14,7 @@ STATE_LABELS = {
 }
 PAID_LABELS = {PAID_WAITING: "Wartet auf Bestätigung", PAID_DONE: "Rechnung bezahlt", PAID_FAILED: "Fehler"}
 MAIL_LABELS = {MAIL_WAITING: "Wartet auf Bestätigung", MAIL_SENT: "Verschickt", MAIL_FAILED: "Fehler"}
-SOURCES = {"events": "Tickets", "shop": "Shop", "booking": "Buchung", "bookings": "Buchung"}
+SOURCES = {"events": "Tickets", "shop": "Shop", "booking": "Buchung", "bookings": "Buchung", "inhouse": "Inhouse-Schulung"}
 LIMIT = 100
 
 

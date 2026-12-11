@@ -2,6 +2,23 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.20.0] - 2026-12-12
+
+Rechnung zur Terminbuchung: Sobald ein Kunde seine Tage gebucht hat, legt die Integration aus dem Angebot die Rechnung an. Sie übernimmt die Positionen des Angebots, trägt die gebuchten Tage in die Beschreibung des Stundensatzes ein, rechnet bei getrennten Tagen die zusätzlichen Anreisen als eigene Positionen dazu und ist sechs Wochen vor dem ersten Kurstag fällig.
+
+### Neu
+- **Rechnung bei der Buchung:** Im Einstellungsbereich *Terminbuchung* wählst du, was bei einer Buchung geschieht: *Aus*, *Entwurf in Lexware anlegen* (vorgegeben) oder *Fertige Rechnung anlegen*. Die Rechnung entsteht als Folgebeleg des Angebots in Lexware und läuft danach wie jede andere Rechnung: Der Testmodus der Rechnungen gilt auch hier (dann nur ein löschbarer Entwurf), der Ablauf *Freigabe in Home Assistant* wird beachtet, die Rechnungsmail folgt den Einstellungen der Rechnungsmails, ein von Hand fertiggestellter Entwurf wird erkannt, und in der Übersicht steht sie als *Inhouse-Schulung*. Ein Code ohne Angebot (zum Beispiel von Hand in Wix angelegt) bekommt keine Rechnung; der Termin kommt trotzdem in den Kalender. Schlägt die Rechnung fehl, bleibt der Termin bestehen, du bekommst eine Meldung, und die Rechnung lässt sich mit *Bestellung erneut versuchen* neu anstoßen.
+- **Gebuchte Tage auf der Rechnung:** In der Beschreibung der Themenposition (dem Stundensatz-Artikel) steht eine Zeile *Termine: …* mit den zusammengefassten Tagen, zum Beispiel *09.–10.01. und 12.01.2027*. Das Leistungsdatum der Rechnung ist der erste gebuchte Tag.
+- **Zusatzkosten bei getrennten Tagen als eigene Positionen:** Bucht der Kunde getrennte Tage und enthält das Angebot eine Anreise mit Übernachtung, entsteht für jede weitere Anreise eine eigene Position mit dem Kilometer-Artikel (die Strecke des Angebots, mal Zahl der weiteren Anreisen) und, bei hoher Anfahrt, eine mit dem Spesen-Artikel. Beide nutzen die Artikel und Preise aus Lexware, es muss kein neuer Artikel angelegt werden. Der Gesamtbetrag der Zusatzpositionen entspricht dem Betrag, den der Kunde auf der Buchungsseite bestätigt hat.
+- **Zahlungsziel sechs Wochen vor Kursbeginn:** Die Rechnung nennt das Datum (zum Beispiel *Zahlbar bis spätestens 18.01.2027, sechs Wochen vor Kursbeginn.*) und setzt das Zahlungsziel entsprechend. Beginnt der Kurs in weniger als sechs Wochen, ist sie sofort fällig, und der Text sagt das. Das Angebot trägt jetzt den Zahlungshinweis *Zahlbar bis spätestens sechs Wochen vor Kursbeginn.* ohne Datum, weil der erste Kurstag zu diesem Zeitpunkt noch nicht feststeht.
+
+### Geändert
+- Rechnungen zu Terminbuchungen werden nie an Wix als bezahlt gemeldet, denn dort gibt es keine Bestellung dazu. Bezahlt markierst du sie wie bisher in Lexware.
+- Der Webhook nimmt die interne Quelle *inhouse* nicht an; solche Rechnungen entstehen nur aus einer Buchung.
+
+### Noch nicht in der Praxis gesehen
+- Ob Lexware den Zahlungshinweis im Angebot so auf dem PDF druckt und ob die Rechnung aus dem Angebot mit den ergänzten Positionen so angenommen wird, ist durch Tests mit nachgestelltem Lexware abgedeckt, aber noch nicht an der echten Schnittstelle gesehen.
+
 ## [0.19.0] - 2026-12-11
 
 Terminbuchung: Der Kunde bucht seine Tage mit einem persönlichen Link auf der Buchungsseite, und die Integration trägt die Buchung als ganztägigen Termin in deinen Kalender ein. Der Doodle-Link in der Angebotsmail entfällt, sobald die Adresse der Buchungsseite eingestellt ist.

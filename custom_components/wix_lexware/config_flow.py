@@ -25,7 +25,7 @@ from .const import (
     CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE, CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS,
     CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
     CONF_CAL_ENTITIES, CONF_CAL_MINUTES, DEFAULT_CAL_MINUTES, CONF_BOOKING_URL, CONF_BOOKING_CALENDAR, CONF_BOOKING_MINUTES,
-    DEFAULT_BOOKING_MINUTES,
+    DEFAULT_BOOKING_MINUTES, CONF_BOOKING_INVOICE, BOOKING_INVOICE_MODES, DEFAULT_BOOKING_INVOICE,
     CONF_PDF_KEEP_DAYS, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
 from .core.attachments import names_of
@@ -191,6 +191,7 @@ def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str
         f[vol.Optional(CONF_BOOKING_URL)] = _text()
         f[vol.Optional(CONF_BOOKING_CALENDAR)] = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar"))
         f[vol.Required(CONF_BOOKING_MINUTES, default=DEFAULT_BOOKING_MINUTES)] = _number(1, 60, 1, "min")
+        f[vol.Required(CONF_BOOKING_INVOICE, default=DEFAULT_BOOKING_INVOICE)] = _choice(BOOKING_INVOICE_MODES, "booking_invoice")
     elif step == "quote_topic":
         f[vol.Optional("service")] = _pick(extra.get("services", []), current("services"))
         f[vol.Optional("article")] = _pick(extra.get("articles", []), current("articles"))

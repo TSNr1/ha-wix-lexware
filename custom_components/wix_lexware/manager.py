@@ -37,7 +37,8 @@ from .const import (
     CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE, CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS,
     CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
     CALENDAR_COLLECTION, CONF_CAL_ENTITIES, CONF_CAL_MINUTES, DEFAULT_CAL_MINUTES,
-    BOOKING_COLLECTION, CONF_BOOKING_CALENDAR, CONF_BOOKING_MINUTES, CONF_BOOKING_URL, DEFAULT_BOOKING_MINUTES,
+    BOOKING_COLLECTION, BOOKING_INVOICE_MODES, CONF_BOOKING_CALENDAR, CONF_BOOKING_INVOICE, CONF_BOOKING_MINUTES, CONF_BOOKING_URL,
+    DEFAULT_BOOKING_INVOICE, DEFAULT_BOOKING_MINUTES,
 )
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
@@ -47,6 +48,7 @@ from .core.paid import PAID_APPROVE, PAID_OFF, PaymentSync
 from .core.models import OrderError, parse_order
 from .core.wix_events import convert as convert_event_order
 from .core.wix_shop import convert as convert_shop_order
+from .core import booking_invoice
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
 from .core.inhouse import InhouseSettings, InquiryError, field_map_from, km_from_response, norm as norm_topic, nights_from, service_minutes
 from .core.mapping import rows_from, ue_by_topic, usable_services
@@ -260,7 +262,7 @@ class WixLexwareManager:
         self.processor = Processor(
             self.ledger, client, settings, config.get(CONF_MODE, MODE_AUTO),
             persist=self._persist, save_pdf=self._save_pdf, notify=self._notify,
-            after_invoice=self.mailer.after_invoice,
+            after_invoice=self.mailer.after_invoice, booking_invoice=self._booking_invoice_payload,
             start_date=date.fromisoformat(config[CONF_START_DATE]) if config.get(CONF_START_DATE) else None,
             test_mode=bool((stored or {}).get("test_mode", True)),
             test_from=date.fromisoformat(config[CONF_TEST_FROM]) if config.get(CONF_TEST_FROM) else None,
@@ -348,6 +350,8 @@ class WixLexwareManager:
             # Nur die Fehlerart ins Protokoll, nie die Bestelldaten (personenbezogen).
             _LOGGER.warning("Bestellung abgewiesen: %s", err)
             return web.json_response({"error": str(err)}, status=422)
+        if order.source == "inhouse":  # Rechnungen zu Terminbuchungen legt nur die Integration selbst an
+            return web.json_response({"error": "Unbekannte Quelle: inhouse"}, status=422)
         assert self.processor is not None
         entry, new = await self.processor.receive(order, payload)
         if new and entry.state == RECEIVED:
@@ -1118,6 +1122,16 @@ class WixLexwareManager:
                         await self.hass.services.async_call("calendar", "create_event", data, blocking=True)
                         made.append(spec.start.isoformat())
                         await self._persist()
+                    try:
+                        await self._register_booking_invoice(record)
+                    except Exception as err:  # noqa: BLE001 - die Buchung selbst bleibt gültig, die Rechnung legst du dann von Hand an
+                        _LOGGER.warning("Rechnung zur Buchung %s nicht angelegt: %s", code, err)
+                        key = f"rechnung:{code}:{err}"
+                        if key not in self._booking_errors:
+                            self._booking_errors.add(key)
+                            await self._notify(
+                                "Rechnung zur Buchung nicht angelegt",
+                                f"{record.get('praxis') or code}: {err}. Der Termin steht im Kalender; die Rechnung legst du in Lexware von Hand an.")
                     await self.wix.set_item_fields(
                         BOOKING_COLLECTION, str(record["_id"]),
                         {"status": booking.ENTERED, "eingetragenAm": booking.stamp(dt_util.utcnow())},
@@ -1140,6 +1154,63 @@ class WixLexwareManager:
         if done:
             async_dispatcher_send(self.hass, SIGNAL_UPDATE)
         return done
+
+    @property
+    def booking_invoice_mode(self) -> str:
+        mode = str(self._config.get(CONF_BOOKING_INVOICE) or DEFAULT_BOOKING_INVOICE)
+        return mode if mode in BOOKING_INVOICE_MODES else DEFAULT_BOOKING_INVOICE
+
+    def _quote_for_code(self, code: str) -> Any:
+        return next((q for q in self.quote_book.items.values() if code and q.code == code and q.quotation_id), None)
+
+    async def _register_booking_invoice(self, record: dict[str, Any]) -> None:
+        """Legt zur Buchung die Rechnung an (Entwurf oder fertig, je nach Einstellung). Die Rechnung läuft über denselben
+        Weg wie die übrigen: Testmodus, Freigabe, Mail und Übersicht gelten auch hier. Zu einem Code ohne Angebot (von Hand
+        angelegt) gibt es keine Rechnung. Ein zweiter Aufruf legt nichts doppelt an."""
+        if self.booking_invoice_mode == "off" or self.processor is None:
+            return
+        code = str(record.get("code") or "")
+        quote = self._quote_for_code(code)
+        if quote is None:
+            _LOGGER.info("Zur Buchung %s gibt es kein Angebot, deshalb keine Rechnung", code)
+            return
+        offer = quote.number or quote.key
+        if f"{booking_invoice.SOURCE}:{offer}" in self.ledger.entries:
+            return
+        inquiry = quote.inquiry or {}
+        data = booking_invoice.order_data(
+            offer=offer, created=dt_util.now().isoformat(timespec="seconds"),
+            name=" ".join(p for p in (inquiry.get("first_name"), inquiry.get("last_name")) if p),
+            company=str(inquiry.get("practice") or ""), email=str(inquiry.get("email") or ""), street=str(inquiry.get("street") or ""),
+            zip_code=str(inquiry.get("zip") or ""), city=str(inquiry.get("city") or ""),
+            item=", ".join(inquiry.get("topics") or ()), total=quote.total, days=booking.parse_days(record.get("termine")),
+            code=code, quotation_id=quote.quotation_id, extra_km=quote.extra_km > 0, extra_stay=quote.extra_stay > 0)
+        order = parse_order(data)
+        entry, new = await self.processor.receive(order, data)
+        if not new:
+            return
+        if self.booking_invoice_mode == "draft":
+            entry.draft_only = True  # in Lexware prüfst und stellst du sie selbst fertig
+            await self._persist()
+        if entry.state == RECEIVED:
+            self._schedule(entry.key)
+
+    async def _booking_invoice_payload(self, entry: Entry) -> tuple[dict, str]:
+        """Auftrag für die Rechnung zu einer Buchung und die ID des Angebots, aus dem sie entsteht."""
+        info = entry.order.get("booking") or {}
+        quotation_id = str(info.get("quotation_id") or "")
+        if not quotation_id:
+            raise HomeAssistantError("Zur Buchung gehört kein Angebot in Lexware")
+        quotation = await self._lexware.get_quotation(quotation_id)
+        config = self._quote_config()
+        assert self.processor is not None
+        payload = booking_invoice.build_booking_invoice(
+            quotation, booking.parse_days(",".join(info.get("days") or [])), topic_ids=set(config.topic_articles.values()),
+            km_id=str(config.article_ids.get("km") or ""), stay_id=str(config.article_ids.get("overnight") or ""),
+            extra_km=bool(info.get("extra_km")), extra_stay=bool(info.get("extra_stay")), settings=self.processor.settings,
+            tax_note=self.processor.settings.tax_notes.get("booking", ""), offer=str(info.get("offer") or ""),
+            today=dt_util.now().date())
+        return payload, quotation_id
 
     async def _booking_tick(self, _now: datetime | None) -> None:
         try:

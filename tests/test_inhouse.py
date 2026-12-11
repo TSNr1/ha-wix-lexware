@@ -94,6 +94,7 @@ class QuoteTest(unittest.TestCase):
         self.assertEqual(q["lineItems"][1]["unitPrice"]["grossAmount"], 11.9)
         self.assertTrue(q["expirationDate"].startswith("2027-01-07"))
         self.assertNotIn("introduction", q)  # die Einleitung kommt aus der Vorlage in Lexware
+        self.assertEqual(q["paymentConditions"]["paymentTermLabel"], "Zahlbar bis spätestens sechs Wochen vor Kursbeginn.")
 
     def test_one_line_per_topic_with_own_article(self):
         arts = {topic_key("KGG-Zertifikat"): ArticleRef("a-kgg", "SERVICE", "KGG", net=100.0, tax_rate=0.0, unit="UE",

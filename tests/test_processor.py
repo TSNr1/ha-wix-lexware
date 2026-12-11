@@ -50,8 +50,9 @@ class FakeClient:
         self.articles[payload["articleNumber"]] = (f"art-{len(self.articles_created)}", payload["type"])
         return self.articles[payload["articleNumber"]][0]
 
-    async def create_invoice(self, payload, finalize):
+    async def create_invoice(self, payload, finalize, preceding_id=""):
         self.created.append((payload, finalize))
+        self.preceding = getattr(self, "preceding", []) + [preceding_id]
         return {"id": f"inv-{len(self.created)}"}
 
     async def get_invoice(self, invoice_id):
@@ -672,3 +673,80 @@ class DraftSync(unittest.IsolatedAsyncioTestCase):
         entry, _ = await s.receive(SHOP_PAYPAL)
         await s.processor.process(entry.key)
         self.assertEqual(await s.processor.sync_drafts(), [])
+
+
+class BookingInvoice(unittest.IsolatedAsyncioTestCase):
+    """Rechnung zu einer Terminbuchung: entsteht aus dem Angebot und läuft sonst wie jede andere Rechnung."""
+
+    def setUp(self):
+        from core import booking_invoice as bi
+
+        self.data = bi.order_data(
+            offer="AN0042", created="2026-12-12T00:40:00+01:00", name="Anna Muster", company="Praxis Beispiel",
+            email="praxis@example.com", street="Hauptstr. 1", zip_code="30159", city="Hannover", item="KGG Schulter",
+            total=1700.0, days=[date(2027, 3, 1)], code="K7M2QX9D", quotation_id="q-1", extra_km=False, extra_stay=False)
+
+    def make(self, mode=MODE_AUTO, **kw):
+        s = Setup(mode, **kw)
+        self.built = []
+
+        async def booking_payload(entry):
+            self.built.append(entry.key)
+            return {"lineItems": ["aus dem Angebot"]}, "q-1"
+
+        s.processor._booking_invoice = booking_payload
+        return s
+
+    async def test_invoice_follows_the_quote_and_is_finalized(self):
+        s = self.make()
+        entry, new = await s.receive(self.data)
+        self.assertTrue(new)
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+        self.assertEqual(s.client.created, [({"lineItems": ["aus dem Angebot"]}, True)])
+        self.assertEqual(s.client.preceding, ["q-1"])
+        self.assertEqual(entry.invoice_number, "RE0001")
+        self.assertEqual((s.client.lookups, s.client.contacts_created, s.client.articles_created), ([], [], []))  # Angebot liefert alles
+
+    async def test_draft_only_stays_a_draft(self):
+        s = self.make()
+        entry, _ = await s.receive(self.data)
+        entry.draft_only = True
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, DRAFT)
+        self.assertFalse(s.client.created[0][1])
+        self.assertEqual(entry.pdf_path, "")
+
+    async def test_test_mode_creates_only_a_draft(self):
+        s = self.make(test_mode=True)
+        entry, _ = await s.receive(self.data)
+        await s.processor.process(entry.key)
+        self.assertEqual((entry.state, entry.test), (DRAFT, True))
+
+    async def test_approval_mode_waits_for_the_approval(self):
+        s = self.make(MODE_APPROVE)
+        entry, _ = await s.receive(self.data)
+        self.assertEqual(entry.state, PENDING)
+        self.assertEqual(s.client.created, [])
+        await s.processor.approve(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+
+    async def test_second_booking_message_creates_no_second_invoice(self):
+        s = self.make()
+        entry, _ = await s.receive(self.data)
+        await s.processor.process(entry.key)
+        _, new = await s.receive(self.data)
+        await s.processor.process(entry.key)
+        self.assertFalse(new)
+        self.assertEqual(len(s.client.created), 1)
+
+    async def test_error_is_logged_and_a_retry_does_not_start_over_after_the_invoice(self):
+        s = self.make()
+        entry, _ = await s.receive(self.data)
+        s.client.fail_number = 1
+        await s.processor.process(entry.key)
+        self.assertEqual(entry.state, ERROR)
+        await s.processor.retry(entry.key)
+        self.assertEqual(entry.state, INVOICED)
+        self.assertEqual(len(s.client.created), 1)  # die Rechnung war schon angelegt
+        self.assertEqual(self.built, [entry.key])
