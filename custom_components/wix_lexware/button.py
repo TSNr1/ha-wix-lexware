@@ -24,7 +24,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                         SelectedQuoteButton(manager, entry, "approve_selected_quote", "approve", "freigegeben, das Angebot entsteht"),
                         SelectedQuoteButton(manager, entry, "retry_selected_quote", "retry", "neu erstellt"),
                         SelectedQuoteButton(manager, entry, "reject_selected_quote", "reject", "abgelehnt"),
-                        CalendarButton(manager, entry, "sync_calendar", None), CalendarButton(manager, entry, "apply_calendar", True)])
+                        CalendarButton(manager, entry, "sync_calendar", None), CalendarButton(manager, entry, "apply_calendar", True),
+                        BookingButton(manager, entry)])
 
 
 class FetchButton(ButtonEntity):
@@ -192,3 +193,21 @@ class CalendarButton(ButtonEntity):
         await self._manager.async_calendar_sync(self._apply)
         persistent_notification.async_create(
             self.hass, self._manager.calendar_result, title="Kalenderabgleich", notification_id=f"{DOMAIN}_calendar_sync")
+
+
+class BookingButton(ButtonEntity):
+    """*Buchungen abrufen*: sieht sofort in Wix nach neuen Buchungen und trägt sie in den Kalender ein."""
+    _attr_has_entity_name = True
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        self._manager = manager
+        self._attr_translation_key = "fetch_bookings"
+        self._attr_unique_id = f"{entry.entry_id}_fetch_bookings"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name="Wix → Lexware", entry_type=DeviceEntryType.SERVICE)
+
+    async def async_press(self) -> None:
+        done = await self._manager.async_booking_sync()
+        persistent_notification.async_create(
+            self.hass, f"{len(done)} neue Buchung(en) in den Kalender eingetragen." if done else "Keine neuen Buchungen.",
+            title="Terminbuchung", notification_id=f"{DOMAIN}_booking_sync")

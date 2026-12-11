@@ -27,22 +27,26 @@ class Change:
     day: date
     old: str
     new: str
+    code: str = ""        # nur bei der Freigabe einer Buchung: Zugangscode der Buchung
+    record_id: str = ""   # ... und der Eintrag dazu in der Sammlung der Zugangscodes
+    offer: str = ""       # ... und die Angebotsnummer, unter der der Tag gebucht ist
 
 
 @dataclass
 class Plan:
     to_lock: list[Change] = field(default_factory=list)
     to_unlock: list[Change] = field(default_factory=list)
+    to_release: list[Change] = field(default_factory=list)   # gebuchte Tage, deren Kalendertermin gelöscht wurde
     booked: int = 0          # belegte Tage ab dem Prüfdatum (bleiben unberührt)
     considered: int = 0      # Tage der Tabelle ab dem Prüfdatum
     unknown: int = 0         # Tage mit einem anderen Status; sie bleiben unberührt
 
     @property
     def changes(self) -> list[Change]:
-        return [*self.to_lock, *self.to_unlock]
+        return [*self.to_lock, *self.to_unlock, *self.to_release]
 
     def __bool__(self) -> bool:
-        return bool(self.to_lock or self.to_unlock)
+        return bool(self.to_lock or self.to_unlock or self.to_release)
 
 
 def _parse(value: Any, zone: ZoneInfo) -> tuple[date, bool, time | None] | None:
@@ -141,4 +145,6 @@ def describe(plan: Plan) -> str:
         parts.append(f"Sperren ({len(plan.to_lock)}): {fmt(plan.to_lock)}")
     if plan.to_unlock:
         parts.append(f"Freigeben ({len(plan.to_unlock)}): {fmt(plan.to_unlock)}")
+    if plan.to_release:
+        parts.append(f"Buchung aufgelöst ({len(plan.to_release)}): {fmt(plan.to_release)}")
     return "\n".join(parts) if parts else "Nichts zu ändern."

@@ -150,6 +150,20 @@ Die Integration kann die Tabelle **Kurstage** in Wix (Seite *Inhouse-Buchung*) m
 
 Der Abgleich nutzt den Wix-Schlüssel der Integration; er braucht dafür die Berechtigung **Wix Data** (Lesen und Schreiben). Die Sammlung hat die ID `kurstage` mit den Feldern `tag` (Text, `JJJJ-MM-TT`) und `status` (`frei`, `belegt` oder `gesperrt`).
 
+## Terminbuchung: Buchung von der Wix-Seite in deinen Kalender
+
+Der Kunde bucht seine Tage nicht mehr über Doodle, sondern mit einem **persönlichen Link** direkt auf der Buchungsseite. Die Integration trägt die Buchung als Termin in deinen Kalender ein.
+
+- **Zugangscode pro Angebot:** Sobald ein Angebot fertig ist, legt die Integration in der Wix-Sammlung `zugangscodes` einen Code mit Angebotsnummer, Praxis, Adresse, Thema, Tagezahl und Endpreis an. Die Angebotsmail enthält den Link zur Buchungsseite mit diesem Code (Platzhalter `{booking_link}` im Mailtext). Ist keine Adresse der Buchungsseite eingestellt, bleibt der Doodle-Link.
+- **Code folgt dem Angebot:** Wird das Angebot in Lexware abgelehnt, ist der Code nicht mehr gültig. Ändert sich der Gesamtbetrag, wird er im Code nachgezogen.
+- **Abruf der Buchungen:** Die Integration fragt im eingestellten Takt (vorgegeben 2 Minuten, 1 bis 60) die gebuchten Codes ab und legt im gewählten Kalender je **zusammenhängendem Block** einen ganztägigen Termin an: Titel *Inhouse Thema Ort*, Ort mit Praxisname und Adresse, Notiz mit Kundennummer, Angebotsnummer und einer Markierungszeile `wix-lexware:CODE`. Dazu kommt eine Meldung aufs Handy. *Buchungen abrufen* startet den Abruf sofort.
+- **Fehler:** Klappt der Eintrag nicht, bleiben die Tage belegt, die Integration versucht es im nächsten Lauf erneut und meldet den Fehler einmal aufs Handy.
+- **Stornieren** geht nur über dich: Löschst du den Termin im Kalender, werden die Tage freigegeben. Das passiert erst, wenn seit der Eintragung mindestens 60 Minuten vergangen sind und der Termin in zwei Läufen hintereinander fehlt (der Home-Assistant-Kalender hinkt bis etwa 15 Minuten nach). Steht am Tag noch ein anderer Eintrag, wird er gesperrt statt frei. Der Code ist danach nicht mehr gültig.
+- **Getrennte Tage:** Ein Angebot deckt zusammenhängende Tage ab. Wählt der Kunde getrennte Tage, ergibt sich je zusätzlichem Block eine weitere Anreise. Die Seite zeigt den Hinweis mit dem Betrag (`zusatzKm` und `zusatzSpesen` im Code) und verlangt eine Bestätigung. Ohne Übernachtung entfällt der Aufschlag für die Anreise, weil man ohnehin jeden Tag fährt.
+- **Einstellen:** unter *Terminbuchung* die Adresse der Buchungsseite, der Kalender für die Termine und der Abruf-Takt. Der Buchungskalender muss zusätzlich beim *Kalenderabgleich* gewählt sein, sonst werden gelöschte Termine nicht erkannt und die Tage nie freigegeben.
+
+Die Sammlung `zugangscodes` hat die Felder `code`, `angebotsnummer`, `lexwareId`, `kundennummer`, `praxis`, `adresse`, `ort`, `thema`, `status` (`aktiv`, `gebucht`, `eingetragen`, `storniert`, `abgelehnt`), `tage`, `endpreis`, `zusatzKm`, `zusatzSpesen`, `termine`, `name`, `email`, `erstelltAm`, `verbrauchtAm` und `eingetragenAm`.
+
 ## Testmodus: erst probieren, dann echt
 
 Der Schalter **Testmodus** (Geräteseite *Wix → Lexware*) ist nach der Einrichtung **an**.

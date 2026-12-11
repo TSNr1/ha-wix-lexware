@@ -64,6 +64,7 @@ SENSORS = (
         attrs=lambda m: {
             "lock": [c.day.isoformat() for c in m.calendar_plan.to_lock] if m.calendar_plan else [],
             "unlock": [c.day.isoformat() for c in m.calendar_plan.to_unlock] if m.calendar_plan else [],
+            "release": [c.day.isoformat() for c in m.calendar_plan.to_release] if m.calendar_plan else [],
             "booked_days": m.calendar_plan.booked if m.calendar_plan else 0,
             "checked_at": m.calendar_checked_at.isoformat() if m.calendar_checked_at else None,
             "result": m.calendar_result, "error": m.calendar_error,

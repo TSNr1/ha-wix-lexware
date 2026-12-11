@@ -13,12 +13,13 @@ from email.message import EmailMessage
 from email.utils import formatdate
 from typing import Any, Awaitable, Callable, Mapping, Protocol
 
+from . import booking
 from .articles import ArticleRef
 from .attachments import attach, check_size
 from .contacts import emails_of, norm as norm_text, new_contact
 from .inhouse import (
-    ARTICLE_ROLES, Calculation, InhouseSettings, Inquiry, build_quotation, calculate, norm as norm_topic, parse_inquiry,
-    topic_key)
+    ARTICLE_ROLES, Calculation, InhouseSettings, Inquiry, booking_extras, build_quotation, calculate, norm as norm_topic,
+    parse_inquiry, topic_key)
 from .mail import fill
 from .models import Customer
 
@@ -34,7 +35,7 @@ MAIL_WAITING, MAIL_SENT, MAIL_FAILED = "waiting", "sent", "failed"
 
 DEFAULT_SUBJECT = "Ihr Angebot {number}"
 DEFAULT_BODY = ("Guten Tag {name},\n\nvielen Dank für Ihre Anfrage. Im Anhang finden Sie unser Angebot {number} "
-                "für „{topics}“.\n\nUm einen Termin abzustimmen, tragen Sie sich bitte hier ein: {doodle}\n\n"
+                "für „{topics}“.\n\nUm Ihren Termin zu buchen, nutzen Sie bitte Ihren persönlichen Link: {booking_link}\n\n"
                 "Das Angebot ist gültig bis {valid_until}. Bei Fragen antworten Sie einfach auf diese Mail.\n\n{signature}")
 STATE_LABELS = {RECEIVED: "Eingegangen", PENDING: "Wartet auf Freigabe", WORKING: "In Arbeit", CREATED: "Angebot fertig",
                 DRAFT: "Entwurf in Lexware", ERROR: "Fehler", REJECTED: "Abgelehnt", SKIPPED: "Übersprungen",
@@ -61,6 +62,12 @@ class Quote:
     mail_error: str = ""
     mail_to: str = ""
     mail_sent_at: str = ""
+    code: str = ""            # Zugangscode für die Terminbuchung
+    code_state: str = ""      # "" noch keiner, "published" in Wix gespeichert, "closed" Angebot abgelehnt
+    days: int = 0
+    extra_km: float = 0.0     # Kilometerpauschale einer Anreise (nur mit Übernachtung)
+    extra_stay: float = 0.0   # weiterer Spesensatz (nur ab der Kilometergrenze)
+    total: float = 0.0        # Endpreis für den Kunden
 
     def set(self, state: str, error: str = "") -> None:
         self.state, self.error = state, error
@@ -117,6 +124,7 @@ class QuoteConfig:
     subject: str = DEFAULT_SUBJECT
     body: str = DEFAULT_BODY
     doodle: str = ""
+    booking_url: str = ""   # Buchungsseite auf fieom.de; gesetzt: persönlicher Link mit Zugangscode statt Doodle
     sender: str = ""
     bcc: str = ""
     attachments: tuple[str, ...] = ()  # feste Anhänge der Angebotsmail (Dateinamen)
@@ -132,7 +140,9 @@ class QuoteProcessor:
         send: Callable[[EmailMessage, list[str]], Awaitable[None]],
         test_mode: bool = True,
         read_attachments: Callable[[tuple[str, ...]], Awaitable[list[tuple[str, bytes]]]] | None = None,
+        code_hook: Callable[[str, "Quote"], Awaitable[None]] | None = None,
     ) -> None:
+        self._code_hook = code_hook
         self.book, self.client, self.config, self.settings = book, client, config, settings
         self.test_mode = test_mode
         self._distance, self._persist, self._save_pdf = distance, persist, save_pdf
@@ -250,6 +260,8 @@ class QuoteProcessor:
         quote.review = "; ".join(dict.fromkeys(calc.review))
         quote.draft_only = bool(quote.review)
         payload = build_quotation(inquiry, calc, articles, self.settings, contact_id)
+        quote.days = calc.days
+        quote.extra_km, quote.extra_stay = booking_extras(calc, payload.get("lineItems") or [], articles)
         created = await self.client.create_quotation(payload, finalize=not (quote.test or quote.draft_only))
         quote.quotation_id = str(created["id"])
         await self._persist()
@@ -332,6 +344,10 @@ class QuoteProcessor:
                     else:
                         _LOGGER.warning("Angebot zu %s bei Lexware nicht abrufbar: %s", quote.key, err)
                     continue
+                try:
+                    await self._code_sync(quote, data)
+                except Exception as err:  # noqa: BLE001 - beim nächsten Abgleich noch einmal
+                    _LOGGER.warning("Zugangscode zu %s nicht aktualisiert: %s", quote.key, err)
                 status = str(data.get("voucherStatus") or "")
                 if quote.state != DRAFT or quote.test or not status or status == "draft":
                     continue
@@ -378,11 +394,12 @@ class QuoteProcessor:
             pass
         company = {k: str(v or "") for k, v in self.config.company.items()}
         signature = company.get("signature") or "Mit freundlichen Grüßen\n{company}"
+        link = self.booking_link(quote) or self.config.doodle
         values = {
             "number": quote.number or quote.key, "name": str(inq.get("last_name") or inq.get("practice") or ""),
             "first_name": str(inq.get("first_name") or ""), "last_name": str(inq.get("last_name") or ""),
             "practice": str(inq.get("practice") or ""), "topics": ", ".join(inq.get("topics") or ()),
-            "participants": str(inq.get("participants") or ""), "valid_until": until, "doodle": self.config.doodle,
+            "participants": str(inq.get("participants") or ""), "valid_until": until, "doodle": link, "booking_link": link,
             "today": datetime.now().strftime("%d.%m.%Y"), **{k: v for k, v in company.items() if k != "signature"}}
         values["signature"] = fill(signature, **values).strip()
         return values
@@ -397,6 +414,7 @@ class QuoteProcessor:
         if "@" not in address:
             raise ValueError(f"Anfrage {key}: Es ist keine E-Mail-Adresse bekannt")
         try:
+            await self.ensure_code(quote)
             values = self.mail_values(quote)
             try:
                 pdf = await self.client.get_quotation_pdf(quote.quotation_id)  # frisch, falls von Hand geändert
@@ -431,6 +449,52 @@ class QuoteProcessor:
                 continue
             result["sent" if done.mail_state == MAIL_SENT else "failed"].append(quote.key)
         return result
+
+    # --- Zugangscode für die Terminbuchung ---------------------------------------------------------------------
+
+    def booking_link(self, quote: Quote) -> str:
+        """Persönlicher Link zur Buchungsseite, sonst leer (dann gilt der Doodle-Link)."""
+        base = self.config.booking_url.strip()
+        if not base or not quote.code:
+            return ""
+        return f"{base}{'&' if '?' in base else '?'}code={quote.code}"
+
+    @staticmethod
+    def _gross(data: Mapping[str, Any]) -> float:
+        total = data.get("totalPrice") if isinstance(data.get("totalPrice"), Mapping) else {}
+        try:
+            return float(total.get("totalGrossAmount") if total.get("totalGrossAmount") is not None else total.get("totalNetAmount") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    async def ensure_code(self, quote: Quote) -> None:
+        """Legt für ein fertiges Angebot den Zugangscode an und speichert ihn samt Angebotsdaten in Wix. Ohne
+        Buchungsseite in den Einstellungen und bei Testanfragen geschieht nichts. Schlägt das Speichern fehl, geht die Mail
+        nicht raus: ein Link mit totem Code wäre schlimmer als eine verspätete Mail."""
+        if not self.config.booking_url.strip() or self._code_hook is None or quote.test or quote.code_state == "published":
+            return
+        if not quote.code:
+            quote.code = booking.new_code()
+        data = await self.client.get_quotation(quote.quotation_id)
+        quote.total = self._gross(data)
+        await self._code_hook("publish", quote)
+        quote.code_state = "published"
+        await self._persist()
+
+    async def _code_sync(self, quote: Quote, data: Mapping[str, Any]) -> None:
+        """Hält den Code in Wix auf dem Stand des Angebots: abgelehnt entwertet ihn, ein geänderter Endpreis wird nachgezogen."""
+        if self._code_hook is None or quote.code_state != "published":
+            return
+        if str(data.get("voucherStatus") or "") == "rejected":
+            await self._code_hook("reject", quote)
+            quote.code_state = "closed"
+            await self._persist()
+            return
+        total = self._gross(data)
+        if total and abs(total - quote.total) > 0.004:
+            quote.total = total
+            await self._code_hook("update", quote)
+            await self._persist()
 
     async def _mail_failed(self, quote: Quote, error: str) -> None:
         quote.mail_state, quote.mail_error = MAIL_FAILED, error

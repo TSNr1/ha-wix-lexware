@@ -2,6 +2,26 @@
 
 Alle wichtigen Änderungen an dieser Integration. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.19.0] - 2026-12-11
+
+Terminbuchung: Der Kunde bucht seine Tage mit einem persönlichen Link auf der Buchungsseite, und die Integration trägt die Buchung als ganztägigen Termin in deinen Kalender ein. Der Doodle-Link in der Angebotsmail entfällt, sobald die Adresse der Buchungsseite eingestellt ist.
+
+### Neu
+- **Zugangscode pro Angebot:** Zu jedem fertigen Angebot legt die Integration in der Wix-Sammlung `zugangscodes` einen Code an, mit Angebotsnummer, Kundennummer, Praxis, Adresse, Ort, Thema, Tagezahl und Endpreis. Die Angebotsmail enthält den persönlichen Buchungslink, im Mailtext steht dafür der Platzhalter `{booking_link}`. Kann der Code nicht angelegt werden, geht keine Mail mit totem Link hinaus; die Mail steht dann als fehlgeschlagen da und lässt sich erneut versuchen, der Code bleibt derselbe.
+- **Code folgt dem Angebot:** Lehnst du ein Angebot in Lexware ab, wird der Code geschlossen. Ändert sich der Gesamtbetrag, wird der Endpreis im Code nachgezogen. Testanfragen bekommen keinen Code.
+- **Abruf der Buchungen:** Neuer Einstellungsbereich *Terminbuchung* mit der Adresse der Buchungsseite, dem Kalender für die Termine und dem Abruf-Takt (vorgegeben 2 Minuten, einstellbar von 1 bis 60). Gebuchte Codes werden als ganztägige Termine im gewählten Kalender eingetragen, ein Termin je zusammenhängendem Block: Titel *Inhouse Thema Ort*, Ort mit Praxisname und Adresse, Notiz mit Kundennummer, Angebotsnummer und der Markierungszeile `wix-lexware:CODE`. Eine Meldung aufs Handy sagt, wer wann gebucht hat. Der neue Knopf *Buchungen abrufen* startet den Abruf sofort und steht auch auf dem Dashboard.
+- **Zusatzkosten bei getrennten Tagen:** Das Angebot deckt zusammenhängende Tage ab. Für jeden weiteren Block ergibt sich eine zusätzliche Anreise, im Code als `zusatzKm` und `zusatzSpesen` hinterlegt, damit die Buchungsseite den Betrag nennen und bestätigen lassen kann. Ohne Übernachtung fällt kein Aufschlag für die Anreise an, weil man ohnehin jeden Tag fährt.
+
+### Geändert
+- **Freigabe nach Löschen des Termins:** Der Kalenderabgleich gibt gebuchte Tage frei, wenn du den Buchungstermin im Kalender löschst. Damit ein Termin, der gerade erst angelegt wurde und im Home-Assistant-Kalender noch nicht auftaucht, nicht sofort wieder verschwindet, wartet er mindestens 60 Minuten nach der Eintragung und verlangt, dass der Termin in zwei Läufen hintereinander fehlt. Steht am Tag noch ein anderer Eintrag, wird er gesperrt statt frei; Name, E-Mail und Angebot werden geleert, der Code gilt danach nicht mehr. Das gilt nur, wenn der Buchungskalender auch beim Kalenderabgleich gewählt ist, sonst würden alle gebuchten Tage als gelöscht erscheinen.
+- Die Angebotsmail verweist standardmäßig auf den persönlichen Link statt auf Doodle.
+
+### Behoben
+- Zugangscodes verwenden keine leicht zu verwechselnden Zeichen (0, O, 1, I, L).
+
+### Sicherheit
+- Schreibzugriffe auf die Kurstage und die Zugangscodes laufen mit Bedingung auf den bisherigen Status, eine gleichzeitige Änderung auf der Wix-Seite wird nie überschrieben. Gebucht bleibt gebucht, solange der Termin im Kalender steht. Schlägt das Eintragen fehl, bleiben die Tage belegt.
+
 ## [0.18.0] - 2026-12-11
 
 Kalenderabgleich im Testmodus: Tage, an denen in deinen Kalendern etwas steht, werden in der Kurstage-Tabelle von Wix gesperrt und wieder freigegeben, wenn der Eintrag verschwindet. Zunächst zeigt der Abgleich nur, was er ändern würde.

@@ -79,6 +79,12 @@ QUOTE_ARTICLE_KEYS = {"handout": CONF_QUOTE_ART_HANDOUT, "km": CONF_QUOTE_ART_KM
 CONF_CAL_ENTITIES = "calendar_entities"     # Kalender, deren Einträge einen Tag sperren
 CONF_CAL_MINUTES = "calendar_sync_minutes"
 DEFAULT_CAL_MINUTES = 15
+# Terminbuchung über die Wix-Seite (Zugangscode pro Angebot, Eintrag der Buchung in den Kalender)
+CONF_BOOKING_URL = "booking_url"            # Adresse der Buchungsseite; gesetzt: Angebotsmail mit persönlichem Link statt Doodle
+CONF_BOOKING_CALENDAR = "booking_calendar"  # Kalender, in den Kundenbuchungen eingetragen werden
+CONF_BOOKING_MINUTES = "booking_minutes"
+DEFAULT_BOOKING_MINUTES = 2
+BOOKING_COLLECTION = "zugangscodes"         # ID der CMS-Sammlung in Wix mit den Zugangscodes und Buchungen
 CALENDAR_COLLECTION = "kurstage"            # ID der CMS-Sammlung in Wix: Felder tag (JJJJ-MM-TT) und status (frei, belegt, gesperrt)
 CONF_WEBHOOK_ID = "webhook_id"
 CONF_SECRET = "secret"

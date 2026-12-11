@@ -1330,7 +1330,7 @@ async def _options_menu(hass, **extra):
 
 async def test_options_are_a_menu_and_save_only_on_done(hass, aioclient_mock):
     entry, result = await _options_menu(hass)
-    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "quotes", "quote_topics", "quote_rules", "calendar", "test", "cleanup", "finish"]
+    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "quotes", "quote_topics", "quote_rules", "calendar", "booking", "test", "cleanup", "finish"]
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "invoice"})
     assert result["step_id"] == "invoice"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"payment_term_days": 21})
@@ -1758,3 +1758,124 @@ async def test_options_calendar_page_saves_entities_and_interval(hass, aioclient
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
     assert entry.options["calendar_entities"] == ["calendar.fieom", "calendar.urlaub"]
     assert entry.options["calendar_sync_minutes"] == 30
+
+
+# --- Terminbuchung: Buchung der Wix-Seite als Kalendertermin ---------------------------------------------------------
+
+CODE_ROW = {"dataItems": [{"id": "z-1", "dataCollectionId": "zugangscodes", "data": {
+    "_id": "z-1", "code": "K7M2QX9D", "angebotsnummer": "AN0042", "kundennummer": "10005", "praxis": "Praxis Beispiel",
+    "adresse": "Hauptstr. 1, 30159 Hannover", "ort": "Hannover", "thema": "KGG Schulter", "status": "gebucht",
+    "termine": "2099-06-29,2099-06-30,2099-07-05", "name": "Muster"}}], "pagingMetadata": {"hasNext": False}}
+
+
+async def _setup_booking(hass, aioclient_mock, hass_storage, error=None):
+    created, pushes = [], []
+
+    async def create_event(call):
+        if error:
+            raise HomeAssistantError(error)
+        created.append(dict(call.data))
+
+    async def push(call):
+        pushes.append(dict(call.data))
+
+    hass.services.async_register("calendar", "create_event", create_event)
+    hass.services.async_register("notify", "mobil", push)
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
+    aioclient_mock.post(f"{WIX}/wix-data/v2/items/query", json=CODE_ROW)
+    aioclient_mock.patch(re.compile(rf"{WIX}/wix-data/v2/items/.+"), json={"dataItem": {}})
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1", booking_calendar="calendar.fieom",
+                   booking_url="https://fieom.example/buchen", booking_minutes=60, notify_service="mobil")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    await hass.async_block_till_done()
+    return entry, created, pushes
+
+
+async def test_booking_creates_one_all_day_event_per_block(hass, aioclient_mock, hass_storage):
+    entry, created, pushes = await _setup_booking(hass, aioclient_mock, hass_storage)  # der erste Abruf läuft beim Start
+    assert len(created) == 2
+    first = created[0]
+    assert first["entity_id"] == "calendar.fieom" and first["summary"] == "Inhouse KGG Schulter Hannover"
+    assert (first["start_date"], first["end_date"]) == ("2099-06-29", "2099-07-01")  # Ende ausschließlich
+    assert first["location"] == "Praxis Beispiel, Hauptstr. 1, 30159 Hannover"
+    assert "Kundennummer: 10005" in first["description"] and "wix-lexware:K7M2QX9D" in first["description"]
+    assert (created[1]["start_date"], created[1]["end_date"]) == ("2099-07-05", "2099-07-06")
+    patch = [c for c in _patches(aioclient_mock) if str(c[1]).endswith("/z-1")][-1][2]
+    fields = {m["fieldPath"]: m["setFieldOptions"]["value"] for m in patch["patch"]["fieldModifications"]}
+    assert fields["status"] == "eingetragen" and "$date" in fields["eingetragenAm"]
+    assert patch["condition"] == {"filter": {"status": "gebucht"}}
+    assert len(pushes) == 1 and pushes[0]["title"] == "Neue Terminbuchung" and "Praxis Beispiel" in pushes[0]["message"]
+
+
+async def test_booking_does_not_create_the_same_event_twice(hass, aioclient_mock, hass_storage):
+    hass_storage["wix_lexware.orders"] = {"version": 1, "minor_version": 1, "key": "wix_lexware.orders", "data": {
+        "orders": {}, "booking_created": {"K7M2QX9D": ["2099-06-29"]}}}  # der erste Block ist von einem abgebrochenen Lauf schon da
+    entry, created, _ = await _setup_booking(hass, aioclient_mock, hass_storage)
+    assert [c["start_date"] for c in created] == ["2099-07-05"]
+    await entry.runtime_data.async_booking_sync()
+    assert [c["start_date"] for c in created] == ["2099-07-05"]  # auch ein weiterer Abruf legt nichts doppelt an
+
+
+async def test_booking_error_is_reported_once_and_retried(hass, aioclient_mock, hass_storage):
+    entry, created, pushes = await _setup_booking(hass, aioclient_mock, hass_storage, error="Kalender nicht erreichbar")
+    manager = entry.runtime_data
+    assert await manager.async_booking_sync() == []  # (der erste Versuch lief schon beim Start)
+    assert [p["title"] for p in pushes] == ["Buchung nicht im Kalender"]  # nur einmal gemeldet
+    assert "Kalender nicht erreichbar" in pushes[0]["message"]
+    assert not [c for c in _patches(aioclient_mock) if str(c[1]).endswith("/z-1")]  # Status bleibt "gebucht"
+
+
+async def test_booking_needs_calendar_and_wix(hass, aioclient_mock):
+    entry = await _setup_with_wix(hass, aioclient_mock)
+    assert entry.runtime_data.booking_configured is False
+    with pytest.raises(HomeAssistantError):
+        await entry.runtime_data.async_booking_sync()
+
+
+async def test_options_booking_page_saves_settings(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "booking"})
+    assert result["step_id"] == "booking"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"booking_url": "https://fieom.example/buchen", "booking_calendar": "calendar.fieom", "booking_minutes": 5})
+    assert result["step_id"] == "init"
+    await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert entry.options["booking_calendar"] == "calendar.fieom" and entry.options["booking_minutes"] == 5
+
+
+async def test_calendar_sync_releases_a_deleted_booking(hass, aioclient_mock, hass_storage):
+    rows = {"dataItems": [
+        {"id": f"i-{n}", "dataCollectionId": "kurstage", "data": {
+            "_id": f"i-{n}", "tag": day, "status": "belegt", "angebot": "AN0042", "name": "Muster", "email": "a@b.de"}}
+        for n, day in ((1, "2099-06-29"), (2, "2099-06-30"))], "pagingMetadata": {"hasNext": False}}
+    entered = {"dataItems": [{"id": "z-1", "dataCollectionId": "zugangscodes", "data": {
+        **CODE_ROW["dataItems"][0]["data"], "status": "eingetragen", "termine": "2099-06-29,2099-06-30",
+        "eingetragenAm": {"$date": "2020-01-01T00:00:00.000Z"}}}], "pagingMetadata": {"hasNext": False}}
+
+    async def query(method, url, data):
+        from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
+        collection = (data or {}).get("dataCollectionId")
+        return AiohttpClientMockResponse(method, url, json=entered if collection == "zugangscodes" else rows)
+
+    hass_storage["wix_lexware.orders"] = {"version": 1, "minor_version": 1, "key": "wix_lexware.orders",
+                                          "data": {"orders": {}, "calendar_test_mode": False, "booking_missing": {"K7M2QX9D": 1}}}
+    _fake_calendars(hass, {"calendar.fieom": [], "calendar.urlaub": []})
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
+    aioclient_mock.post(f"{WIX}/wix-data/v2/items/query", side_effect=query)
+    aioclient_mock.patch(re.compile(rf"{WIX}/wix-data/v2/items/.+"), json={"dataItem": {}})
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1", booking_calendar="calendar.fieom",
+                   booking_url="https://fieom.example/buchen", calendar_entities=["calendar.fieom", "calendar.urlaub"])
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    await hass.async_block_till_done()
+    by_item = {str(c[1]).rsplit("/", 1)[1]: c[2] for c in _patches(aioclient_mock)}
+    assert {"i-1", "i-2", "z-1"} <= set(by_item)
+    freed = {m["fieldPath"]: m["setFieldOptions"].get("value") for m in by_item["i-1"]["patch"]["fieldModifications"]}
+    assert freed["status"] == "frei" and not freed["name"] and not freed["angebot"]
+    assert by_item["i-1"]["condition"] == {"filter": {"status": "belegt"}}
+    code_fields = {m["fieldPath"]: m["setFieldOptions"].get("value") for m in by_item["z-1"]["patch"]["fieldModifications"]}
+    assert code_fields["status"] == "storniert"
+    assert "Buchungstag" in entry.runtime_data.calendar_result
