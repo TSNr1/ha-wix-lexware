@@ -59,6 +59,16 @@ SENSORS = (
         key="last_fetch", translation_key="last_fetch", device_class=SensorDeviceClass.TIMESTAMP,
         value=lambda m: m.last_fetch_at),
     WixLexwareSensorDescription(
+        key="calendar_changes", translation_key="calendar_changes", state_class=SensorStateClass.MEASUREMENT,
+        value=lambda m: len(m.calendar_plan.changes) if m.calendar_plan is not None else None,
+        attrs=lambda m: {
+            "lock": [c.day.isoformat() for c in m.calendar_plan.to_lock] if m.calendar_plan else [],
+            "unlock": [c.day.isoformat() for c in m.calendar_plan.to_unlock] if m.calendar_plan else [],
+            "booked_days": m.calendar_plan.booked if m.calendar_plan else 0,
+            "checked_at": m.calendar_checked_at.isoformat() if m.calendar_checked_at else None,
+            "result": m.calendar_result, "error": m.calendar_error,
+            "test_mode": m.calendar_test_mode}),
+    WixLexwareSensorDescription(
         key="last_invoice", translation_key="last_invoice",
         value=lambda m: (m.ledger.last_invoice().invoice_number if m.ledger.last_invoice() else None),
         attrs=lambda m: ({"order": m.ledger.last_invoice().key} if m.ledger.last_invoice() else {})),

@@ -75,6 +75,11 @@ CONF_QUOTE_SUBJECT = "quote_mail_subject"
 CONF_QUOTE_BODY = "quote_mail_body"
 CONF_QUOTE_DOODLE = "quote_doodle_url"
 QUOTE_ARTICLE_KEYS = {"handout": CONF_QUOTE_ART_HANDOUT, "km": CONF_QUOTE_ART_KM, "overnight": CONF_QUOTE_ART_NIGHT}
+# Kalenderabgleich (Kurstage in Wix sperren, wenn im Kalender etwas steht)
+CONF_CAL_ENTITIES = "calendar_entities"     # Kalender, deren Einträge einen Tag sperren
+CONF_CAL_MINUTES = "calendar_sync_minutes"
+DEFAULT_CAL_MINUTES = 15
+CALENDAR_COLLECTION = "kurstage"            # ID der CMS-Sammlung in Wix: Felder tag (JJJJ-MM-TT) und status (frei, belegt, gesperrt)
 CONF_WEBHOOK_ID = "webhook_id"
 CONF_SECRET = "secret"
 

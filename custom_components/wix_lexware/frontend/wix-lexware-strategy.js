@@ -124,7 +124,8 @@ In allen Fällen kommt eine Meldung aufs Handy. Den Entwurf prüfst du in Lexwar
 Die Signatur darf selbst Platzhalter enthalten.`],
   ["Meldungen & Einstellungen", "mdi:cog-outline", `- **Handy-Meldungen** kommen nur, wenn du eingreifen musst (Freigabe, Entwurf, Fehler, Testmodus an oder aus). Neue Bestellungen meldet schon die Wix-App.
 - Ist die **Dashboard-Adresse** eingetragen, öffnet das Antippen der Meldung in der Companion-App diese Seite.
-- Die **Einstellungen** sind ein Menü mit Bereichen: Verbindungen, Abläufe, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard, Testmodus, Aufräumen und drei Bereiche für Angebote (Formular und Texte, Themen und Artikel, Regeln). Gespeichert wird erst mit *Fertig – Einstellungen speichern*.
+- Die **Einstellungen** sind ein Menü mit Bereichen: Verbindungen, Abläufe, Rechnung, Rechnungsmail, Firmendaten, Meldungen und Dashboard, Kalenderabgleich, Testmodus, Aufräumen und drei Bereiche für Angebote (Formular und Texte, Themen und Artikel, Regeln). Gespeichert wird erst mit *Fertig – Einstellungen speichern*.
+- Der **Kalenderabgleich** sperrt Tage der Kurstage-Tabelle in Wix, an denen in einem gewählten Kalender etwas steht. Im Testmodus zeigt er nur, was er ändern würde; geschrieben wird erst mit *Kalender-Vorschau übernehmen*. Gebuchte Tage bleiben unberührt.
 - Beim Speichern der Mailseite meldet sich die Integration einmal am Mailserver an, ohne etwas zu verschicken.`],
   ["Dienste (Entwicklerwerkzeuge → Aktionen)", "mdi:tools", `| Dienst | Zweck |
 |---|---|
@@ -160,6 +161,8 @@ export const buildViews = (hass) => {
     ...tile(find("sensor", "last_fetch"), { name: "Letzter Abruf", icon: "mdi:cloud-download-outline" }),
     ...tile(find("switch", "test_mode"), { name: "Testmodus Rechnungen", icon: "mdi:flask-outline" }),
     ...tile(find("switch", "quote_test_mode"), { name: "Testmodus Angebote", icon: "mdi:flask-outline" }),
+    ...tile(find("sensor", "calendar_changes"), { name: "Kalender: offene Änderungen", icon: "mdi:calendar-sync-outline" }),
+    ...tile(find("switch", "calendar_test_mode"), { name: "Testmodus Kalenderabgleich", icon: "mdi:flask-outline" }),
     ...tile(find("switch", "auto_fetch"), { name: "Automatisch abrufen", icon: "mdi:sync" }),
     ...tile(find("switch", "auto_mail"), { name: "Mails automatisch verschicken", icon: "mdi:email-fast-outline" }),
     ...(update ? [{ type: "tile", entity: update, name: "Integration", grid_options: { columns: 12 } }] : []),
@@ -171,6 +174,9 @@ export const buildViews = (hass) => {
     ...pressTile(find("button", "fetch_shop"), "Shop abrufen", "mdi:cart-outline"),
     ...pressTile(find("button", "fetch_quotes"), "Anfragen abrufen", "mdi:form-select"),
     ...pressTile(find("button", "sync_payments"), "Zahlungen abgleichen", "mdi:cash-check"),
+    ...pressTile(find("button", "sync_calendar"), "Kalender abgleichen", "mdi:calendar-sync"),
+    ...pressTile(find("button", "apply_calendar"), "Kalender-Vorschau übernehmen", "mdi:calendar-check",
+      "Die angezeigten Tage jetzt in Wix sperren beziehungsweise freigeben?"),
     ...pressTile(find("button", "send_mails"), "Rechnungsmails verschicken", "mdi:email-fast-outline",
       "Alle wartenden Rechnungsmails jetzt an die Kunden verschicken?"),
     ...pressTile(find("button", "send_quote_mails"), "Angebotsmails verschicken", "mdi:email-arrow-right-outline",

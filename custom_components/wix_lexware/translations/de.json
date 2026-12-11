@@ -285,7 +285,8 @@
           "finish": "Fertig – Einstellungen speichern",
           "quotes": "Angebote aus Formularanfragen (Formular, Texte)",
           "quote_topics": "Angebote: Themen, Buchungsservices und Artikel zuordnen",
-          "quote_rules": "Angebote: Regeln (Tage, Übernachtung, Kilometer)"
+          "quote_rules": "Angebote: Regeln (Tage, Übernachtung, Kilometer)",
+          "calendar": "Kalenderabgleich (Kurstage in Wix sperren)"
         }
       },
       "quotes": {
@@ -354,6 +355,18 @@
           "quote_max_km": "Eine Entfernung darüber (oder 0 km) macht das Angebot zum Entwurf.",
           "quote_travel_entry": "Google Travel Time oder Waze Travel Time, die Entfernung kommt von der kürzesten Route.",
           "quote_origin": "Zum Beispiel deine Firmenadresse."
+        }
+      },
+      "calendar": {
+        "title": "Kalenderabgleich",
+        "description": "Sperrt Tage in der Kurstage-Tabelle von Wix, an denen in einem der Kalender etwas steht, und gibt sie wieder frei, wenn der Eintrag weg ist. Gebuchte Tage bleiben unberührt. Solange der Testmodus des Kalenderabgleichs an ist, wird nur gezeigt, was geändert würde.",
+        "data": {
+          "calendar_entities": "Kalender",
+          "calendar_sync_minutes": "Abgleich alle (Minuten)"
+        },
+        "data_description": {
+          "calendar_entities": "Jeder Eintrag in einem dieser Kalender sperrt den ganzen Tag, mehrtägige Einträge alle ihre Tage. Ohne Auswahl ist der Abgleich aus. Es zählen nur Tage ab heute, die es in der Tabelle schon gibt.",
+          "calendar_sync_minutes": "Die Kalender in Home Assistant werden selbst nur alle paar Minuten aktualisiert, ein kürzerer Takt bringt nichts. Vorgabe 15."
         }
       }
     },
@@ -428,6 +441,9 @@
       },
       "waiting_payments": {
         "name": "Zahlungen zur Bestätigung"
+      },
+      "calendar_changes": {
+        "name": "Kalenderabgleich: offene Änderungen"
       }
     },
     "switch": {
@@ -442,6 +458,9 @@
       },
       "quote_test_mode": {
         "name": "Testmodus Angebote"
+      },
+      "calendar_test_mode": {
+        "name": "Testmodus Kalenderabgleich"
       }
     },
     "button": {
@@ -483,6 +502,12 @@
       },
       "reject_selected_quote": {
         "name": "Gewählte Anfrage ablehnen"
+      },
+      "sync_calendar": {
+        "name": "Kalender abgleichen"
+      },
+      "apply_calendar": {
+        "name": "Kalender-Vorschau übernehmen"
       }
     },
     "select": {

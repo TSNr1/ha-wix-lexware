@@ -17,7 +17,8 @@ from .manager import WixLexwareManager
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     async_add_entities([TestModeSwitch(entry.runtime_data, entry), AutoFetchSwitch(entry.runtime_data, entry),
-                        AutoMailSwitch(entry.runtime_data, entry), QuoteTestModeSwitch(entry.runtime_data, entry)])
+                        AutoMailSwitch(entry.runtime_data, entry), QuoteTestModeSwitch(entry.runtime_data, entry),
+                        CalendarTestModeSwitch(entry.runtime_data, entry)])
 
 
 class TestModeSwitch(SwitchEntity):
@@ -109,3 +110,23 @@ class QuoteTestModeSwitch(TestModeSwitch):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._manager.async_set_quote_test_mode(False)
+
+
+class CalendarTestModeSwitch(TestModeSwitch):
+    """Testmodus des Kalenderabgleichs: nur Vorschau, geschrieben wird erst auf Knopfdruck. Aus: der Abgleich sperrt und gibt selbst frei."""
+    __test__ = False
+    _attr_translation_key = "calendar_test_mode"
+
+    def __init__(self, manager: WixLexwareManager, entry: ConfigEntry) -> None:
+        super().__init__(manager, entry)
+        self._attr_unique_id = f"{entry.entry_id}_calendar_test_mode"
+
+    @property
+    def is_on(self) -> bool:
+        return self._manager.calendar_test_mode
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._manager.async_set_calendar_test_mode(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._manager.async_set_calendar_test_mode(False)

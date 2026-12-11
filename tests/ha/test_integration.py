@@ -1330,7 +1330,7 @@ async def _options_menu(hass, **extra):
 
 async def test_options_are_a_menu_and_save_only_on_done(hass, aioclient_mock):
     entry, result = await _options_menu(hass)
-    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "quotes", "quote_topics", "quote_rules", "test", "cleanup", "finish"]
+    assert result["menu_options"] == ["connections", "workflow", "invoice", "mail", "company", "quotes", "quote_topics", "quote_rules", "calendar", "test", "cleanup", "finish"]
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "invoice"})
     assert result["step_id"] == "invoice"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"payment_term_days": 21})
@@ -1636,3 +1636,125 @@ async def test_quote_pdfs_are_saved_in_their_own_folder(hass, aioclient_mock):
     quote_path = Path(await manager._save_quote_pdf("AN0001", PDF))
     invoice_path = Path(await manager._save_pdf("RE0001", PDF))
     assert quote_path.parent.name == "angebote" and invoice_path.parent.name == "rechnungen"
+
+
+# --- Kalenderabgleich -------------------------------------------------------------------------------------------------
+
+CAL_ROWS = {"dataItems": [
+    {"id": "i-1", "dataCollectionId": "kurstage", "data": {"_id": "i-1", "tag": "2099-06-29", "status": "frei"}},
+    {"id": "i-2", "dataCollectionId": "kurstage", "data": {"_id": "i-2", "tag": "2099-06-30", "status": "gesperrt"}},
+    {"id": "i-3", "dataCollectionId": "kurstage", "data": {"_id": "i-3", "tag": "2099-07-01", "status": "belegt"}},
+    {"id": "i-4", "dataCollectionId": "kurstage", "data": {"_id": "i-4", "tag": "2099-07-02", "status": "frei"}},
+    {"id": "i-5", "dataCollectionId": "kurstage", "data": {"_id": "i-5", "tag": "2000-01-01", "status": "frei"}},
+], "pagingMetadata": {"hasNext": False}}
+
+
+def _fake_calendars(hass, events_by_entity=None, error=None):
+    from homeassistant.core import SupportsResponse
+
+    async def handler(call):
+        if error:
+            raise HomeAssistantError(error)
+        wanted = call.data["entity_id"]
+        return {entity: {"events": events_by_entity[entity]} for entity in wanted if entity in (events_by_entity or {})}
+
+    hass.services.async_register("calendar", "get_events", handler, supports_response=SupportsResponse.ONLY)
+
+
+def _patches(aioclient_mock):
+    return [c for c in aioclient_mock.mock_calls if c[0] == "PATCH"]
+
+
+async def _setup_calendar(hass, aioclient_mock, hass_storage, test_mode=True, events=None, error=None):
+    hass_storage["wix_lexware.orders"] = {"version": 1, "minor_version": 1, "key": "wix_lexware.orders",
+                                          "data": {"orders": {}, "calendar_test_mode": test_mode}}
+    _fake_calendars(hass, events if events is not None else {
+        "calendar.fieom": [{"start": "2099-06-29", "end": "2099-06-30"}, {"start": "2099-07-01", "end": "2099-07-02"}],
+        "calendar.urlaub": []}, error)
+    aioclient_mock.post(f"{WIX}/ecom/v1/orders/search", json={"orders": [], "metadata": {"hasNext": False}})
+    aioclient_mock.post(f"{WIX}/wix-data/v2/items/query", json=CAL_ROWS)
+    aioclient_mock.patch(re.compile(rf"{WIX}/wix-data/v2/items/.+"), json={"dataItem": {}})
+    entry = _entry("auto", wix_api_key="wix-key", wix_site_id="site-1",
+                   calendar_entities=["calendar.fieom", "calendar.urlaub"])
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_calendar_test_mode_only_previews_until_applied(hass, aioclient_mock, hass_storage):
+    entry = await _setup_calendar(hass, aioclient_mock, hass_storage)
+    sensor = _state(hass, entry, "calendar_changes")
+    assert sensor.state == "2"  # 29.06. sperren, 02.07. nichts; 30.06. freigeben: 29.06. und 30.06.
+    assert sensor.attributes["lock"] == ["2099-06-29"] and sensor.attributes["unlock"] == ["2099-06-30"]
+    assert sensor.attributes["booked_days"] == 1 and sensor.attributes["test_mode"] is True
+    assert _state(hass, entry, "calendar_test_mode", "switch").state == "on"
+    assert not _patches(aioclient_mock)  # Testmodus schreibt nichts
+
+    from homeassistant.helpers import entity_registry as er
+    button = er.async_get(hass).async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_apply_calendar")
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    await hass.async_block_till_done()
+
+    patches = _patches(aioclient_mock)
+    assert len(patches) == 2
+    by_item = {str(c[1]).rsplit("/", 1)[1]: c[2] for c in patches}
+    assert set(by_item) == {"i-1", "i-2"}  # belegt (i-3), frei ohne Eintrag (i-4) und Vergangenes (i-5) bleiben unberührt
+    lock = by_item["i-1"]
+    assert lock["patch"]["fieldModifications"] == [
+        {"fieldPath": "status", "action": "SET_FIELD", "setFieldOptions": {"value": "gesperrt"}}]
+    assert lock["condition"] == {"filter": {"status": "frei"}} and lock["dataCollectionId"] == "kurstage"
+    assert by_item["i-2"]["condition"] == {"filter": {"status": "gesperrt"}}
+    assert _state(hass, entry, "calendar_changes").state == "0"
+
+
+async def test_calendar_live_mode_writes_by_itself(hass, aioclient_mock, hass_storage):
+    entry = await _setup_calendar(hass, aioclient_mock, hass_storage, test_mode=False)
+    assert len(_patches(aioclient_mock)) == 2
+    assert _state(hass, entry, "calendar_test_mode", "switch").state == "off"
+    assert "1 Tag(e) gesperrt, 1 freigegeben" in entry.runtime_data.calendar_result
+
+
+async def test_unreadable_calendar_changes_nothing(hass, aioclient_mock, hass_storage):
+    entry = await _setup_calendar(hass, aioclient_mock, hass_storage, test_mode=False, error="Kalender weg")
+    assert not _patches(aioclient_mock)  # auch im Livebetrieb wird bei einem Lesefehler nichts freigegeben
+    assert "Kalender weg" in entry.runtime_data.calendar_error
+    assert _state(hass, entry, "calendar_changes").state == "unknown"
+
+
+async def test_missing_calendar_answer_aborts(hass, aioclient_mock, hass_storage):
+    entry = await _setup_calendar(hass, aioclient_mock, hass_storage, test_mode=False,
+                                  events={"calendar.fieom": [{"start": "2099-06-29", "end": "2099-06-30"}]})
+    assert not _patches(aioclient_mock)  # calendar.urlaub hat nicht geantwortet
+    assert "calendar.urlaub" in entry.runtime_data.calendar_error
+
+
+async def test_changed_day_is_skipped_when_wix_refuses_the_condition(hass, aioclient_mock, hass_storage):
+    entry = await _setup_calendar(hass, aioclient_mock, hass_storage)
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{WIX}/wix-data/v2/items/query", json=CAL_ROWS)
+    aioclient_mock.patch(f"{WIX}/wix-data/v2/items/i-1", status=412, json={"message": "condition failed"})
+    aioclient_mock.patch(f"{WIX}/wix-data/v2/items/i-2", json={"dataItem": {}})
+    await entry.runtime_data.async_calendar_sync(apply=True)
+    assert "1 freigegeben" in entry.runtime_data.calendar_result and "1 übersprungen" in entry.runtime_data.calendar_result
+    assert _state(hass, entry, "calendar_changes").state == "2"  # bleibt zur nächsten Prüfung stehen
+
+
+async def test_calendar_off_without_selection(hass, aioclient_mock):
+    entry = await _setup_with_wix(hass, aioclient_mock)
+    assert entry.runtime_data.calendar_configured is False
+    with pytest.raises(HomeAssistantError):
+        await entry.runtime_data.async_calendar_sync()
+
+
+async def test_options_calendar_page_saves_entities_and_interval(hass, aioclient_mock):
+    entry, result = await _options_menu(hass)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "calendar"})
+    assert result["step_id"] == "calendar"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"calendar_entities": ["calendar.fieom", "calendar.urlaub"], "calendar_sync_minutes": 30})
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "finish"})
+    assert entry.options["calendar_entities"] == ["calendar.fieom", "calendar.urlaub"]
+    assert entry.options["calendar_sync_minutes"] == 30

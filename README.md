@@ -136,6 +136,20 @@ Anfragen aus einem Wix-Formular werden zu Angeboten in Lexware Office. Die Integ
 - **Abgleich mit Lexware:** Bei jedem Abruf und mit *Zahlungen abgleichen* prüft die Integration die Angebote. Ein in Lexware gelöschtes Angebot steht als *In Lexware gelöscht* da, ein von dir fertiggestellter Entwurf wird als fertiges Angebot übernommen.
 - **Einzelne Anfrage:** Die Auswahl *Anfrage* (Gerät *Wix → Lexware*) listet Anfragen, die auf Freigabe warten, fehlgeschlagen oder in Lexware gelöscht sind. Die Knöpfe *Gewählte Anfrage freigeben*, *Gewählte Anfrage neu erstellen* und *Gewählte Anfrage ablehnen* wirken auf die gewählte Anfrage. Abgelehnte bleiben gespeichert (der Abruf nimmt sie nicht noch einmal an) und verschwinden nach 14 Tagen aus der Übersicht.
 
+## Kalenderabgleich: Kurstage in Wix sperren
+
+Die Integration kann die Tabelle **Kurstage** in Wix (Seite *Inhouse-Buchung*) mit deinen Home-Assistant-Kalendern abgleichen. Steht an einem Tag in einem der gewählten Kalender etwas, wird der Tag in Wix **gesperrt** und ist auf der Seite nicht mehr buchbar. Verschwindet der Eintrag, wird der Tag wieder **freigegeben**.
+
+- **Kalender und Takt** wählst du in den Einstellungen unter *Kalenderabgleich*. Ohne gewählten Kalender ist der Abgleich aus. Der Takt ist auf 15 Minuten gestellt, die Kalender in Home Assistant aktualisieren sich selbst nur in diesem Rhythmus.
+- **Jeder Eintrag sperrt den ganzen Tag**, ein mehrtägiger Eintrag alle seine Tage. Feiertage und Schulferien sperren für sich nichts.
+- **Betrachtet werden nur Tage ab heute**, die es in der Tabelle schon gibt. Neue Tage legt der Abgleich nicht an, vergangene fasst er nicht an.
+- **Gebuchte Tage (`belegt`) bleiben unberührt.** Der Abgleich wechselt nur zwischen `frei` und `gesperrt`. Er schreibt außerdem nur, wenn der Tag in Wix noch so aussieht wie bei der Prüfung; eine Buchung, die gerade eingeht, wird nie überschrieben.
+- **Ist ein Kalender nicht lesbar**, bricht der Lauf ab und meldet das. Es wird dann nichts freigegeben, denn ein unvollständiger Stand würde belegte Tage öffnen.
+- **Testmodus Kalenderabgleich** (Schalter, nach der Einrichtung **an**): Der Abgleich zeigt nur, was er sperren oder freigeben würde (Sensor *Kalenderabgleich: offene Änderungen*, Attribute `lock` und `unlock`). Geschrieben wird erst, wenn du *Kalender-Vorschau übernehmen* drückst. Ist der Testmodus aus, sperrt und gibt der Abgleich selbstständig frei.
+- *Kalender abgleichen* prüft sofort, ohne auf den Takt zu warten.
+
+Der Abgleich nutzt den Wix-Schlüssel der Integration; er braucht dafür die Berechtigung **Wix Data** (Lesen und Schreiben). Die Sammlung hat die ID `kurstage` mit den Feldern `tag` (Text, `JJJJ-MM-TT`) und `status` (`frei`, `belegt` oder `gesperrt`).
+
 ## Testmodus: erst probieren, dann echt
 
 Der Schalter **Testmodus** (Geräteseite *Wix → Lexware*) ist nach der Einrichtung **an**.
@@ -205,6 +219,7 @@ Dienste, die eine einzelne Bestellung betreffen, erwarten den Bestellschlüssel 
 | *Letzte Rechnung* | Nummer der zuletzt angelegten Rechnung |
 | *Letzter Abruf* | Zeitpunkt des letzten erfolgreichen Abrufs |
 | *Bestellübersicht* | alle Bestellungen und ihr Stand (Quelle für das Dashboard) |
+| *Kalenderabgleich: offene Änderungen* | Tage, die der Kalenderabgleich sperren oder freigeben würde (Attribute `lock`, `unlock`, Ergebnis, Fehler) |
 
 ## Noch offen
 

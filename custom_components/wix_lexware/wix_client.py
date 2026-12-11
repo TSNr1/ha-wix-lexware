@@ -1,4 +1,4 @@
-"""Zugriff auf die Wix-API (https://www.wixapis.com), nur lesend.
+"""Zugriff auf die Wix-API (https://www.wixapis.com), bis auf den Tagesstatus in der CMS-Sammlung nur lesend.
 
 Alle Bestellungen aus Stores, Bookings und Events, die über Wix eCommerce laufen, kommen über denselben Endpunkt.
 """
@@ -207,6 +207,45 @@ class WixClient:
                 return found
             body = {"query": {"cursorPaging": {"limit": PAGE_SIZE, "cursor": cursor}}}
         raise WixError("Zu viele Seiten bei der Abfrage der Formulareinsendungen")
+
+    async def query_items(self, collection: str, filter_: dict | None = None) -> list[dict]:
+        """Alle Einträge einer CMS-Sammlung (Wix Data), jeweils die Felder des Eintrags samt `_id`."""
+        found: list[dict] = []
+        body: dict[str, Any] = {"dataCollectionId": collection, "query": {"cursorPaging": {"limit": 1000}}}
+        if filter_:
+            body["query"]["filter"] = filter_
+        for _ in range(MAX_PAGES):
+            data = await self._json("POST", "/wix-data/v2/items/query", json=body)
+            for item in data.get("dataItems", []):
+                if isinstance(item, dict) and isinstance(item.get("data"), dict):
+                    found.append({**item["data"], "_id": item.get("id") or item["data"].get("_id")})
+            meta = data.get("pagingMetadata") or {}
+            cursor = (meta.get("cursors") or {}).get("next")
+            if not meta.get("hasNext") or not cursor:
+                return found
+            body = {"dataCollectionId": collection, "query": {"cursorPaging": {"limit": 1000, "cursor": cursor}}}
+        raise WixError(f"Zu viele Seiten bei der Abfrage der Sammlung {collection}")
+
+    async def set_item_fields(self, collection: str, item_id: str, fields: dict[str, Any], *, only_if: dict | None = None) -> bool:
+        """Setzt einzelne Felder eines Eintrags, alle anderen bleiben unverändert (PATCH, kein Ersetzen).
+
+        Mit `only_if` (ein Filter, etwa {"status": "frei"}) wird nur geschrieben, wenn der Eintrag noch so aussieht;
+        so überschreibt der Abgleich keine Buchung, die gerade eingegangen ist. Gibt zurück, ob geschrieben wurde.
+        """
+        body: dict[str, Any] = {
+            "dataCollectionId": collection,
+            "patch": {"dataItemId": item_id, "fieldModifications": [
+                {"fieldPath": name, "action": "SET_FIELD", "setFieldOptions": {"value": value}}
+                for name, value in fields.items()]}}
+        if only_if:
+            body["condition"] = {"filter": only_if}
+        try:
+            await self._json("PATCH", f"/wix-data/v2/items/{item_id}", json=body)
+        except WixError as err:
+            if only_if and err.status in (400, 404, 409, 412):  # Bedingung nicht erfüllt: der Eintrag hat sich inzwischen geändert
+                return False
+            raise
+        return True
 
     async def list_services(self) -> list[dict]:
         """Buchungsservices (Wix Bookings) mit Name und Dauer, für die Zuordnung der Themen."""
