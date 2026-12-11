@@ -247,6 +247,13 @@ class WixClient:
             raise
         return True
 
+    async def insert_item(self, collection: str, data: dict[str, Any]) -> str:
+        """Legt einen Eintrag in einer CMS-Sammlung an und gibt seine ID zurück."""
+        body = {"dataCollectionId": collection, "dataItem": {"data": data}}
+        result = await self._json("POST", "/wix-data/v2/items", json=body)
+        item = result.get("dataItem") if isinstance(result.get("dataItem"), dict) else {}
+        return str(item.get("id") or (item.get("data") or {}).get("_id") or "")
+
     async def list_services(self) -> list[dict]:
         """Buchungsservices (Wix Bookings) mit Name und Dauer, für die Zuordnung der Themen."""
         found: list[dict] = []

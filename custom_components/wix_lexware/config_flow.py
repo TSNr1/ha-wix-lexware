@@ -24,7 +24,8 @@ from .const import (
     CONF_QUOTE_MODE, CONF_QUOTE_MAIL_MODE, CONF_QUOTE_START, CONF_QUOTE_FORM, CONF_QUOTE_FIELDS, CONF_QUOTE_MAP, CONF_QUOTE_NIGHTS,
     CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE, CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS,
     CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
-    CONF_CAL_ENTITIES, CONF_CAL_MINUTES, DEFAULT_CAL_MINUTES,
+    CONF_CAL_ENTITIES, CONF_CAL_MINUTES, DEFAULT_CAL_MINUTES, CONF_BOOKING_URL, CONF_BOOKING_CALENDAR, CONF_BOOKING_MINUTES,
+    DEFAULT_BOOKING_MINUTES,
     CONF_PDF_KEEP_DAYS, CONF_WEBHOOK_ID, DEFAULT_PAYMENT_DAYS, DEFAULT_PDF_KEEP_DAYS, DEFAULT_POLL_MINUTES, DOMAIN, TAX_NOTES,
 )
 from .core.attachments import names_of
@@ -42,7 +43,7 @@ from .wix_client import WixAuthError, WixClient, WixError
 CONF_SMTP_CHECK = "smtp_check"  # nur im Dialog: Mailkonto beim Speichern prüfen, wird nicht gespeichert
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _NUMBERS = (CONF_PAYMENT_DAYS, CONF_SMTP_PORT, CONF_POLL_MINUTES, CONF_PDF_KEEP_DAYS, CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE,
-            CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS, CONF_CAL_MINUTES)
+            CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS, CONF_CAL_MINUTES, CONF_BOOKING_MINUTES)
 _MULTILINE = (CONF_MAIL_BODY, CONF_COMPANY_SIGNATURE, CONF_CLOSING_TEXT, CONF_COMPANY_ADDRESS, CONF_COMPANY_BANK,
               CONF_QUOTE_FIELDS, CONF_QUOTE_MAP, CONF_QUOTE_NIGHTS, CONF_QUOTE_BODY)
 _OBSOLETE_OPTIONS = ("quote_topics", "quote_article_hours")  # 0.16.0/0.16.1: ersetzt durch die Zuordnung je Thema
@@ -186,6 +187,10 @@ def _fields(step: str, hass: HomeAssistant, extra: dict[str, list[tuple[str, str
         f[vol.Optional(CONF_CAL_ENTITIES)] = selector.EntitySelector(
             selector.EntitySelectorConfig(domain="calendar", multiple=True))
         f[vol.Required(CONF_CAL_MINUTES, default=DEFAULT_CAL_MINUTES)] = _number(5, 1440, 5, "min")
+    elif step == "booking":
+        f[vol.Optional(CONF_BOOKING_URL)] = _text()
+        f[vol.Optional(CONF_BOOKING_CALENDAR)] = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar"))
+        f[vol.Required(CONF_BOOKING_MINUTES, default=DEFAULT_BOOKING_MINUTES)] = _number(1, 60, 1, "min")
     elif step == "quote_topic":
         f[vol.Optional("service")] = _pick(extra.get("services", []), current("services"))
         f[vol.Optional("article")] = _pick(extra.get("articles", []), current("articles"))
@@ -414,7 +419,7 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
         menu.append("company")
         if _fields("notify", self.hass):
             menu.append("notify")
-        menu += ["quotes", "quote_topics", "quote_rules", "calendar", "test", "cleanup", "finish"]
+        menu += ["quotes", "quote_topics", "quote_rules", "calendar", "booking", "test", "cleanup", "finish"]
         return self.async_show_menu(step_id="init", menu_options=menu)
 
     async def _edit(self, step: str, user_input: dict[str, Any] | None,
@@ -563,6 +568,9 @@ class WixLexwareOptionsFlow(_Steps, OptionsFlow):
 
     async def async_step_calendar(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._edit("calendar", user_input)
+
+    async def async_step_booking(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._edit("booking", user_input)
 
     async def async_step_test(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._edit("test", user_input)

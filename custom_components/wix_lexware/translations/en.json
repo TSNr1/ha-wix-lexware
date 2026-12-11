@@ -286,7 +286,8 @@
           "quotes": "Quotes from form requests (form, texts)",
           "quote_topics": "Quotes: assign topics, booking services and articles",
           "quote_rules": "Quotes: rules (days, overnight stays, kilometres)",
-          "calendar": "Calendar sync (block course days in Wix)"
+          "calendar": "Calendar sync (block course days in Wix)",
+          "booking": "Booking (access code and calendar entry)"
         }
       },
       "quotes": {
@@ -316,8 +317,8 @@
           "quote_fields": "One line per field: role, equals sign, key of the form field. Roles: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics, notes (free text from the customer: then only a draft is created and you get a notification).",
           "quote_nights": "One line per topic: text in the form, equals sign, number of overnight stays. Without a line the number of days applies.",
           "quote_validity_days": "That many days from the quote date.",
-          "quote_doodle_url": "Appears in the mail where the placeholder doodle is.",
-          "quote_mail_body": "Placeholders: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature and the company data.",
+          "quote_doodle_url": "Only used while no booking page is set under Booking. Appears in the mail where the placeholder doodle is.",
+          "quote_mail_body": "Placeholders: number, name, first_name, last_name, practice, topics, participants, valid_until, booking_link (personal link to the booking page, otherwise the Doodle link), doodle, today, signature and the company data.",
           "quote_article_handout": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article.",
           "quote_article_km": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article.",
           "quote_article_overnight": "Suggested from the note of the article in Lexware (line “Rolle: …”); you can change it. Price, unit and tax note come from the article.",
@@ -367,6 +368,20 @@
         "data_description": {
           "calendar_entities": "Every entry in one of these calendars blocks the whole day; multi-day entries block all their days. Without a selection the sync is off. Only days from today on that already exist in the table count.",
           "calendar_sync_minutes": "Home Assistant itself refreshes calendars only every few minutes, so a shorter interval gains nothing. Default 15."
+        }
+      },
+      "booking": {
+        "title": "Booking",
+        "description": "Sets how customers book their dates. With the address of the booking page every quote gets a personal access code, and the quote mail contains the link to it instead of the Doodle link. Every booking is entered as an all-day event in the chosen calendar and reported to your phone.",
+        "data": {
+          "booking_url": "Address of the booking page",
+          "booking_calendar": "Calendar for bookings",
+          "booking_minutes": "Check for bookings every (minutes)"
+        },
+        "data_description": {
+          "booking_url": "For example the address of the page on fieom.de. Leave empty to keep using the Doodle link. The placeholders booking_link and doodle in the quote mail then carry the personal link.",
+          "booking_calendar": "New bookings appear here as all-day events. Nothing is entered without a selection.",
+          "booking_minutes": "How often the integration looks for new bookings in Wix. The days are taken in Wix at once, only the calendar entry comes later. Default 2."
         }
       }
     },
@@ -508,6 +523,9 @@
       },
       "apply_calendar": {
         "name": "Apply calendar preview"
+      },
+      "fetch_bookings": {
+        "name": "Fetch bookings"
       }
     },
     "select": {

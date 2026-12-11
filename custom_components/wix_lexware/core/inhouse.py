@@ -176,6 +176,8 @@ class Calculation:
     km_one_way: float | None = None
     km_total: Decimal = Decimal(0)
     handouts: int = 0
+    stay: bool = False        # mit Übernachtung: eine Anreise für alle Tage
+    extra_day: bool = False   # ab der Kilometergrenze ein zusätzlicher Spesentag
     review: list[str] = field(default_factory=list)  # Gründe, warum nur ein Entwurf entstehen soll
 
     def quantities(self) -> dict[str, Decimal]:
@@ -215,10 +217,12 @@ def calculate(inquiry: Inquiry, settings: InhouseSettings, km_one_way: float | N
     multi = calc.days > 1
     threshold = settings.overnight_multi_km if multi else settings.overnight_single_km
     stay = threshold > 0 and km_one_way >= threshold
+    calc.stay = stay
     if stay:
         calc.nights = sum(settings.topic_nights.get(norm(topic), days) for topic, days in days_per_topic)
     if settings.extra_day_km > 0 and km_one_way >= settings.extra_day_km:
         calc.nights += 1
+        calc.extra_day = True
     trips = 1 if stay else max(calc.days, 1)  # ohne Übernachtung fährt man jeden Tag hin und zurück
     calc.km_total = (Decimal(str(km_one_way)) * 2 * trips).quantize(TENTH, rounding=ROUND_HALF_UP)
     return calc
@@ -294,6 +298,25 @@ def build_quotation(inquiry: Inquiry, calc: Calculation, articles: Mapping[str, 
         "title": "Angebot",
         "remark": " ".join(remark),
     }
+
+
+def booking_extras(calc: Calculation, lines: list[dict], articles: Mapping[str, ArticleRef]) -> tuple[float, float]:
+    """(Kilometerpauschale einer Anreise, weiterer Spesensatz) für den Zusatzkosten-Hinweis auf der Buchungsseite.
+
+    Nur mit Übernachtung gibt es eine einzige Anreise für alle Tage; ohne Übernachtung fährt man ohnehin jeden Tag und
+    getrennte Tage kosten nichts extra. Den weiteren Spesensatz gibt es nur ab der Kilometergrenze für den Zusatztag."""
+    def price(line: dict) -> Decimal:
+        unit = line.get("unitPrice") or {}
+        return Decimal(str(unit.get("grossAmount") if unit.get("grossAmount") is not None else unit.get("netAmount") or 0))
+
+    def find(role: str) -> dict | None:
+        ref = articles.get(role)
+        return next((ln for ln in lines if ref is not None and ln.get("id") == ref.id), None)
+
+    km_line, stay_line = find("km"), find("overnight")
+    extra_km = price(km_line) * Decimal(str(km_line.get("quantity") or 0)) if (calc.stay and km_line) else Decimal(0)
+    extra_stay = price(stay_line) if (calc.extra_day and stay_line) else Decimal(0)
+    return float(extra_km.quantize(CENT, rounding=ROUND_HALF_UP)), float(extra_stay.quantize(CENT, rounding=ROUND_HALF_UP))
 
 
 def km_from_response(response: Mapping[str, Any]) -> float | None:

@@ -37,6 +37,7 @@ from .const import (
     CONF_QUOTE_UE_DAY, CONF_QUOTE_MINUTES_UE, CONF_QUOTE_KM_A, CONF_QUOTE_KM_B, CONF_QUOTE_KM_C, CONF_QUOTE_KM_MAX, CONF_QUOTE_VALID_DAYS,
     CONF_QUOTE_TRAVEL, CONF_QUOTE_ORIGIN, CONF_QUOTE_SUBJECT, CONF_QUOTE_BODY, CONF_QUOTE_DOODLE, QUOTE_ARTICLE_KEYS,
     CALENDAR_COLLECTION, CONF_CAL_ENTITIES, CONF_CAL_MINUTES, DEFAULT_CAL_MINUTES,
+    BOOKING_COLLECTION, CONF_BOOKING_CALENDAR, CONF_BOOKING_MINUTES, CONF_BOOKING_URL, DEFAULT_BOOKING_MINUTES,
 )
 from .core.ledger import RECEIVED, SKIPPED, WORKING, Entry, Ledger
 from .core.lexware import InvoiceSettings
@@ -49,7 +50,7 @@ from .core.wix_shop import convert as convert_shop_order
 from .core.processor import MODE_APPROVE, MODE_AUTO, Processor
 from .core.inhouse import InhouseSettings, InquiryError, field_map_from, km_from_response, norm as norm_topic, nights_from, service_minutes
 from .core.mapping import rows_from, ue_by_topic, usable_services
-from .core import calendar_sync
+from .core import booking, calendar_sync
 from .core.attachments import AttachmentError, is_plain_name, names_of
 from .core.quotes import (
     DEFAULT_BODY as QUOTE_DEFAULT_BODY, DEFAULT_SUBJECT as QUOTE_DEFAULT_SUBJECT, MODE_OFF as QUOTE_OFF, PENDING as QUOTE_PENDING,
@@ -102,6 +103,11 @@ class WixLexwareManager:
         self.calendar_error = ""
         self._calendar_lock = asyncio.Lock()
         self._unsub_calendar: CALLBACK_TYPE | None = None
+        self.booking_created: dict[str, list[str]] = {}   # Zugangscode -> Anfangstage der schon angelegten Kalendertermine
+        self.booking_missing: dict[str, int] = {}         # Zugangscode -> Läufe in Folge, in denen der Termin fehlte
+        self._booking_lock = asyncio.Lock()
+        self._booking_errors: set[str] = set()            # gemeldete Fehler, jede Störung nur einmal
+        self._unsub_booking: CALLBACK_TYPE | None = None
 
     @property
     def test_mode(self) -> bool:
@@ -160,7 +166,7 @@ class WixLexwareManager:
             test_from=date.fromisoformat(c[CONF_TEST_FROM]) if c.get(CONF_TEST_FROM) else None,
             test_to=date.fromisoformat(c[CONF_TEST_TO]) if c.get(CONF_TEST_TO) else None,
             subject=str(c.get(CONF_QUOTE_SUBJECT) or QUOTE_DEFAULT_SUBJECT), body=str(c.get(CONF_QUOTE_BODY) or QUOTE_DEFAULT_BODY),
-            doodle=str(c.get(CONF_QUOTE_DOODLE) or ""), sender=str(c.get(CONF_MAIL_FROM) or user), bcc=str(c.get(CONF_MAIL_BCC) or ""),
+            doodle=str(c.get(CONF_QUOTE_DOODLE) or ""), booking_url=str(c.get(CONF_BOOKING_URL) or ""), sender=str(c.get(CONF_MAIL_FROM) or user), bcc=str(c.get(CONF_MAIL_BCC) or ""),
             attachments=names_of(c.get(CONF_ATTACH_QUOTES)),
             company={name: str(c.get(key) or "") for name, key in COMPANY_FIELDS.items()})
 
@@ -227,6 +233,8 @@ class WixLexwareManager:
         raw_at = (stored or {}).get("last_fetch_at")
         self.last_fetch_at = datetime.fromisoformat(raw_at) if raw_at else None
         self.calendar_test_mode = bool((stored or {}).get("calendar_test_mode", True))
+        self.booking_created = {str(k): [str(d) for d in v] for k, v in ((stored or {}).get("booking_created") or {}).items()}
+        self.booking_missing = {str(k): int(v) for k, v in ((stored or {}).get("booking_missing") or {}).items()}
         client = LexwareClient(async_get_clientsession(self.hass), config[CONF_API_KEY])
         self._lexware = client
         if config.get(CONF_WIX_API_KEY):
@@ -263,7 +271,8 @@ class WixLexwareManager:
         self.quotes = QuoteProcessor(
             self.quote_book, client, self._quote_config(), self._inhouse_settings(), self._distance,
             persist=self._persist, save_pdf=self._save_quote_pdf, notify=self._notify, send=self._smtp_send,
-            test_mode=bool((stored or {}).get("quote_test_mode", True)), read_attachments=self._read_attachments)
+            test_mode=bool((stored or {}).get("quote_test_mode", True)), read_attachments=self._read_attachments,
+            code_hook=self._code_hook)
         await self.hass.async_add_executor_job(lambda: Path(self.hass.config.path(*ATTACH_DIR)).mkdir(parents=True, exist_ok=True))
         await self._reconsider_skipped((stored or {}).get("start_date_applied"))
         webhook.async_register(
@@ -286,6 +295,10 @@ class WixLexwareManager:
             self._unsub_calendar = async_track_time_interval(
                 self.hass, self._calendar_tick, timedelta(minutes=self.calendar_minutes))
             self.entry.async_create_background_task(self.hass, self._calendar_tick(None), f"{DOMAIN}_calendar_first")
+        if self.booking_configured:
+            self._unsub_booking = async_track_time_interval(
+                self.hass, self._booking_tick, timedelta(minutes=self.booking_minutes))
+            self.entry.async_create_background_task(self.hass, self._booking_tick(None), f"{DOMAIN}_booking_first")
 
     async def _reconsider_skipped(self, applied: str | None) -> None:
         """Wird das Startdatum nach vorn verschoben, werden Bestellungen wieder geprüft, die wegen des alten
@@ -311,6 +324,9 @@ class WixLexwareManager:
         if self._unsub_calendar is not None:
             self._unsub_calendar()
             self._unsub_calendar = None
+        if self._unsub_booking is not None:
+            self._unsub_booking()
+            self._unsub_booking = None
         if self._unsub_cleanup is not None:
             self._unsub_cleanup()
             self._unsub_cleanup = None
@@ -436,7 +452,8 @@ class WixLexwareManager:
         await self._store.async_save({
             **self.ledger.dump(), "test_mode": self.test_mode, "auto_fetch": self.auto_fetch,
             "mail_auto": self.mail_auto, "mail_auto_base": self._mail_auto_base,
-            "last_fetch": self.last_fetch, "calendar_test_mode": self.calendar_test_mode, "quotes": self.quote_book.dump(), "quote_test_mode": self.quote_test_mode,
+            "last_fetch": self.last_fetch, "calendar_test_mode": self.calendar_test_mode, "booking_created": self.booking_created,
+            "booking_missing": self.booking_missing, "quotes": self.quote_book.dump(), "quote_test_mode": self.quote_test_mode,
             "start_date_applied": self.processor.start_date.isoformat() if self.processor and self.processor.start_date else None,
             "last_fetch_at": self.last_fetch_at.isoformat() if self.last_fetch_at else None})
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
@@ -957,21 +974,47 @@ class WixLexwareManager:
             today = datetime.now(zone).date()
             rows = await self.wix.query_items(CALENDAR_COLLECTION)
             window = calendar_sync.range_for(rows, today, zone)
-            blocked = calendar_sync.blocked_days(await self._calendar_events(*window), zone) if window else set()
+            events = await self._calendar_events(*window) if window else []
+            blocked = calendar_sync.blocked_days(events, zone)
             plan = calendar_sync.make_plan(rows, blocked, today)
+            records: dict[str, dict] = {}
+            # Gebuchte Tage, deren Termin im Kalender gelöscht wurde. Das geht nur, wenn der Buchungskalender mitgelesen wird,
+            # sonst würde jeder gebuchte Tag als gelöscht gelten.
+            if window and self.booking_calendar and self.booking_calendar in self.calendar_entities:
+                found = await self.wix.query_items(BOOKING_COLLECTION, {"status": booking.ENTERED})
+                records = {str(r.get("_id")): r for r in found}
+                plan.to_release, self.booking_missing, _ = booking.release_plan(
+                    found, events, blocked, rows, today, dt_util.utcnow(), self.booking_missing, zone)
+                await self._persist()
             self.calendar_plan, self.calendar_checked_at, self.calendar_error = plan, dt_util.utcnow(), ""
             self.calendar_result = ""
             if write and plan:
                 locked = freed = skipped = 0
+                written: dict[str, set[date]] = {}
                 for change in plan.changes:
+                    fields: dict[str, Any] = {"status": change.new}
+                    if change.code:  # Buchung aufgelöst: Name, E-Mail und Angebot vom Tag nehmen
+                        fields.update({"name": "", "email": "", "angebot": ""})
                     # Nur schreiben, wenn der Tag noch so aussieht wie bei der Prüfung (etwa eine Buchung, die gerade kam).
-                    if await self.wix.set_item_fields(
-                            CALENDAR_COLLECTION, change.item_id, {"status": change.new}, only_if={"status": change.old}):
-                        locked += change.new == calendar_sync.LOCKED
-                        freed += change.new == calendar_sync.FREE
+                    if await self.wix.set_item_fields(CALENDAR_COLLECTION, change.item_id, fields, only_if={"status": change.old}):
+                        if change.code:
+                            written.setdefault(change.record_id, set()).add(change.day)
+                        else:
+                            locked += change.new == calendar_sync.LOCKED
+                            freed += change.new == calendar_sync.FREE
                     else:
                         skipped += 1
+                cancelled: list[str] = []
+                for record_id, days in written.items():
+                    record = records.get(record_id) or {}
+                    left = [d for d in booking.parse_days(record.get("termine")) if d not in days]
+                    patch: dict[str, Any] = {"termine": booking.join_days(left)}
+                    if not left:
+                        patch["status"] = booking.CANCELLED
+                    await self.wix.set_item_fields(BOOKING_COLLECTION, record_id, patch)
+                    cancelled.append(str(record.get("praxis") or record.get("code") or record_id))
                 self.calendar_result = (f"{locked} Tag(e) gesperrt, {freed} freigegeben"
+                                        + (f", {sum(len(d) for d in written.values())} Buchungstag(e) aufgelöst ({', '.join(cancelled)})" if written else "")
                                         + (f", {skipped} übersprungen, weil sie sich inzwischen geändert hatten" if skipped else ""))
                 if not skipped:
                     self.calendar_plan = calendar_sync.Plan(booked=plan.booked, considered=plan.considered, unknown=plan.unknown)
@@ -993,6 +1036,120 @@ class WixLexwareManager:
                 self.calendar_error = str(err)
                 async_dispatcher_send(self.hass, SIGNAL_UPDATE)
                 await self._notify("Kalenderabgleich fehlgeschlagen", f"{err} Der nächste Lauf folgt automatisch.")
+
+    # --- Terminbuchung: Zugangscode, Kalendereintrag, Freigabe ---------------------------------------------------
+
+    @property
+    def booking_calendar(self) -> str:
+        return str(self._config.get(CONF_BOOKING_CALENDAR) or "")
+
+    @property
+    def booking_configured(self) -> bool:
+        return bool(self.booking_calendar) and self.wix is not None
+
+    @property
+    def booking_minutes(self) -> int:
+        return max(1, int(self._config.get(CONF_BOOKING_MINUTES, DEFAULT_BOOKING_MINUTES)))
+
+    async def _code_hook(self, action: str, quote: Any) -> None:
+        """Pflegt den Eintrag eines Angebots in der Sammlung der Zugangscodes (anlegen, Preis ändern, entwerten)."""
+        if self.wix is None:
+            raise HomeAssistantError("Für den Zugangscode fehlt der Wix-Schlüssel (Einstellungen der Integration)")
+        found = await self.wix.query_items(BOOKING_COLLECTION, {"code": quote.code})
+        item = found[0] if found else None
+        if action == "publish":
+            record = await self._code_record(quote)
+            if item:  # schon vorhanden (ein früherer Versuch kam durch): Zustand und Buchung bleiben, wie sie sind
+                for key in ("status", "erstelltAm"):
+                    record.pop(key, None)
+                await self.wix.set_item_fields(BOOKING_COLLECTION, str(item["_id"]), record)
+            else:
+                await self.wix.insert_item(BOOKING_COLLECTION, record)
+        elif item is None:
+            return
+        elif action == "update":
+            await self.wix.set_item_fields(BOOKING_COLLECTION, str(item["_id"]), {"endpreis": round(float(quote.total), 2)})
+        elif action == "reject" and str(item.get("status") or "") == booking.ACTIVE:
+            await self.wix.set_item_fields(
+                BOOKING_COLLECTION, str(item["_id"]), {"status": booking.REJECTED}, only_if={"status": booking.ACTIVE})
+
+    async def _code_record(self, quote: Any) -> dict[str, Any]:
+        inquiry = quote.inquiry or {}
+        number = ""
+        if quote.contact_id and self._lexware is not None:
+            try:
+                contact = await self._lexware.get_contact(quote.contact_id)
+                number = str(((contact.get("roles") or {}).get("customer") or {}).get("number") or "")
+            except Exception as err:  # noqa: BLE001 - ohne Kundennummer geht es trotzdem
+                _LOGGER.warning("Kundennummer zu %s nicht abrufbar: %s", quote.key, err)
+        city = str(inquiry.get("city") or "")
+        address = ", ".join(p for p in (str(inquiry.get("street") or ""), f"{inquiry.get('zip') or ''} {city}".strip()) if p)
+        practice = str(inquiry.get("practice") or " ".join(
+            p for p in (inquiry.get("first_name"), inquiry.get("last_name")) if p) or "")
+        return booking.code_record(
+            code=quote.code, number=quote.number or quote.key, lexware_id=quote.quotation_id, customer_number=number,
+            practice=practice, address=address, city=city, topics=", ".join(inquiry.get("topics") or ()), days=int(quote.days or 0),
+            total=quote.total, extra_km=quote.extra_km, extra_stay=quote.extra_stay, now=dt_util.utcnow())
+
+    async def async_booking_sync(self) -> list[str]:
+        """Trägt neue Buchungen der Wix-Seite als ganztägige Termine in den Kalender ein und meldet sie aufs Handy.
+        Gibt die Zugangscodes der eingetragenen Buchungen zurück."""
+        if self.wix is None:
+            raise HomeAssistantError("Für die Terminbuchung fehlt der Wix-Schlüssel (Einstellungen der Integration)")
+        if not self.booking_calendar:
+            raise HomeAssistantError("Für die Terminbuchung ist kein Kalender gewählt (Einstellungen, Terminbuchung)")
+        done: list[str] = []
+        async with self._booking_lock:
+            for record in await self.wix.query_items(BOOKING_COLLECTION, {"status": booking.BOOKED_CODE}):
+                code = str(record.get("code") or "")
+                try:
+                    specs = booking.event_specs(record)
+                    if not specs:
+                        raise HomeAssistantError(f"Die Buchung {code} enthält keine Tage")
+                    made = self.booking_created.setdefault(code, [])
+                    for spec in specs:
+                        if spec.start.isoformat() in made:
+                            continue  # dieser Termin ist schon angelegt, ein früherer Versuch brach danach ab
+                        data: dict[str, Any] = {
+                            "entity_id": self.booking_calendar, "summary": spec.summary, "description": spec.description,
+                            "start_date": spec.start.isoformat(), "end_date": spec.end.isoformat()}
+                        if spec.location:
+                            data["location"] = spec.location
+                        await self.hass.services.async_call("calendar", "create_event", data, blocking=True)
+                        made.append(spec.start.isoformat())
+                        await self._persist()
+                    await self.wix.set_item_fields(
+                        BOOKING_COLLECTION, str(record["_id"]),
+                        {"status": booking.ENTERED, "eingetragenAm": booking.stamp(dt_util.utcnow())},
+                        only_if={"status": booking.BOOKED_CODE})
+                except Exception as err:  # noqa: BLE001 - die Buchung bleibt stehen, der nächste Lauf versucht es noch einmal
+                    _LOGGER.warning("Buchung %s nicht in den Kalender eingetragen: %s", code, err)
+                    key = f"{code}:{err}"
+                    if key not in self._booking_errors:
+                        self._booking_errors.add(key)
+                        await self._notify(
+                            "Buchung nicht im Kalender", f"{record.get('praxis') or code}: {err}. Die Tage sind belegt, "
+                            "der Eintrag wird beim nächsten Abruf noch einmal versucht.")
+                    continue
+                done.append(code)
+                days = booking.parse_days(record.get("termine"))
+                span = (f"{days[0]:%d.%m.%Y}" if len(days) == 1 else f"{days[0]:%d.%m.} bis {days[-1]:%d.%m.%Y}") if days else ""
+                await self._notify(
+                    "Neue Terminbuchung", f"{record.get('praxis') or record.get('name') or code}, {record.get('thema') or ''}: "
+                    f"{span}. Der Termin steht im Kalender.")
+        if done:
+            async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+        return done
+
+    async def _booking_tick(self, _now: datetime | None) -> None:
+        try:
+            await self.async_booking_sync()
+        except Exception as err:  # noqa: BLE001 - ein fehlgeschlagener Lauf darf den nächsten nicht verhindern
+            _LOGGER.warning("Abruf der Buchungen fehlgeschlagen: %s", err)
+            key = f"abruf:{err}"
+            if key not in self._booking_errors:
+                self._booking_errors.add(key)
+                await self._notify("Abruf der Buchungen fehlgeschlagen", f"{err} Der nächste Abruf folgt automatisch.")
 
     def entry_by_key(self, key: str) -> Entry | None:
         return self.ledger.entries.get(key)

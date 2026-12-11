@@ -175,6 +175,7 @@ export const buildViews = (hass) => {
     ...pressTile(find("button", "fetch_quotes"), "Anfragen abrufen", "mdi:form-select"),
     ...pressTile(find("button", "sync_payments"), "Zahlungen abgleichen", "mdi:cash-check"),
     ...pressTile(find("button", "sync_calendar"), "Kalender abgleichen", "mdi:calendar-sync"),
+    ...pressTile(find("button", "fetch_bookings"), "Buchungen abrufen", "mdi:calendar-plus"),
     ...pressTile(find("button", "apply_calendar"), "Kalender-Vorschau übernehmen", "mdi:calendar-check",
       "Die angezeigten Tage jetzt in Wix sperren beziehungsweise freigeben?"),
     ...pressTile(find("button", "send_mails"), "Rechnungsmails verschicken", "mdi:email-fast-outline",

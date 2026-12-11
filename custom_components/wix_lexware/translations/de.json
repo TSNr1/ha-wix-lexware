@@ -286,7 +286,8 @@
           "quotes": "Angebote aus Formularanfragen (Formular, Texte)",
           "quote_topics": "Angebote: Themen, Buchungsservices und Artikel zuordnen",
           "quote_rules": "Angebote: Regeln (Tage, Übernachtung, Kilometer)",
-          "calendar": "Kalenderabgleich (Kurstage in Wix sperren)"
+          "calendar": "Kalenderabgleich (Kurstage in Wix sperren)",
+          "booking": "Terminbuchung (Zugangscode und Kalendereintrag)"
         }
       },
       "quotes": {
@@ -316,8 +317,8 @@
           "quote_fields": "Eine Zeile je Feld: Rolle, Gleichheitszeichen, Schlüssel des Formularfelds. Rollen: last_name, first_name, full_name, email, phone, practice, address, street, zip, city, participants, topics, notes (Freitext des Kunden: dann entsteht nur ein Entwurf und du bekommst eine Meldung).",
           "quote_nights": "Eine Zeile je Thema: Text im Formular, Gleichheitszeichen, Anzahl Übernachtungen. Ohne Zeile gilt die Anzahl der Tage.",
           "quote_validity_days": "So viele Tage ab dem Angebotsdatum.",
-          "quote_doodle_url": "Steht in der Mail an der Stelle des Platzhalters doodle.",
-          "quote_mail_body": "Platzhalter: number, name, first_name, last_name, practice, topics, participants, valid_until, doodle, today, signature und die Firmendaten.",
+          "quote_doodle_url": "Gilt nur, solange unter Terminbuchung keine Buchungsseite eingetragen ist. Steht in der Mail an der Stelle des Platzhalters doodle.",
+          "quote_mail_body": "Platzhalter: number, name, first_name, last_name, practice, topics, participants, valid_until, booking_link (persönlicher Link zur Buchungsseite, sonst der Doodle-Link), doodle, today, signature und die Firmendaten.",
           "quote_article_handout": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel.",
           "quote_article_km": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel.",
           "quote_article_overnight": "Wird aus der Notiz des Artikels in Lexware vorgeschlagen (Zeile „Rolle: …“), du kannst ihn ändern. Preis, Einheit und Steuerhinweis kommen aus dem Artikel.",
@@ -367,6 +368,20 @@
         "data_description": {
           "calendar_entities": "Jeder Eintrag in einem dieser Kalender sperrt den ganzen Tag, mehrtägige Einträge alle ihre Tage. Ohne Auswahl ist der Abgleich aus. Es zählen nur Tage ab heute, die es in der Tabelle schon gibt.",
           "calendar_sync_minutes": "Die Kalender in Home Assistant werden selbst nur alle paar Minuten aktualisiert, ein kürzerer Takt bringt nichts. Vorgabe 15."
+        }
+      },
+      "booking": {
+        "title": "Terminbuchung",
+        "description": "Hier legst du fest, wie Kunden ihren Termin buchen. Mit der Adresse der Buchungsseite bekommt jedes Angebot einen persönlichen Zugangscode, und die Angebotsmail enthält den Link dazu statt des Doodle-Links. Jede Buchung trägt die Integration als ganztägigen Termin in den gewählten Kalender ein und meldet sie aufs Handy.",
+        "data": {
+          "booking_url": "Adresse der Buchungsseite",
+          "booking_calendar": "Kalender für Buchungen",
+          "booking_minutes": "Buchungen abrufen alle (Minuten)"
+        },
+        "data_description": {
+          "booking_url": "Zum Beispiel die Adresse der Seite auf fieom.de. Leer lassen, dann gilt weiter der Doodle-Link. Der Platzhalter booking_link in der Angebotsmail (und doodle) enthält dann den persönlichen Link.",
+          "booking_calendar": "Hier erscheinen neue Buchungen als ganztägige Termine. Ohne Auswahl wird nichts eingetragen.",
+          "booking_minutes": "Wie oft die Integration in Wix nach neuen Buchungen sieht. Die Tage sind in Wix sofort belegt, nur der Kalendereintrag kommt später. Vorgabe 2."
         }
       }
     },
@@ -508,6 +523,9 @@
       },
       "apply_calendar": {
         "name": "Kalender-Vorschau übernehmen"
+      },
+      "fetch_bookings": {
+        "name": "Buchungen abrufen"
       }
     },
     "select": {

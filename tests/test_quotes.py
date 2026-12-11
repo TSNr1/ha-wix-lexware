@@ -27,7 +27,7 @@ class Client:
     def __init__(self):
         self.created, self.contacts = [], []
         self.customers = []
-        self.gone, self.status = False, "draft"
+        self.gone, self.status, self.total = False, "draft", 1234.5
 
     async def create_quotation(self, payload, finalize):
         self.created.append((payload, finalize))
@@ -36,7 +36,8 @@ class Client:
     async def get_quotation(self, qid):
         if self.gone:
             raise LexwareGone()
-        return {"voucherNumber": "AN0001", "expirationDate": "2027-01-07T00:00:00.000+01:00", "voucherStatus": self.status}
+        return {"voucherNumber": "AN0001", "expirationDate": "2027-01-07T00:00:00.000+01:00", "voucherStatus": self.status,
+                "totalPrice": {"totalGrossAmount": self.total}}
 
     async def get_quotation_pdf(self, qid):
         return b"%PDF"
@@ -60,12 +61,13 @@ def sub(i="s1", topics=("KGG",), km_ok=True, participants="8", created="2026-12-
         "n": "Muster", "v": "Max", "m": "a@b.de", "p": "Praxis", "t": list(topics), "z": participants, "w": wishes}}
 
 
-def make(mode=MODE_AUTO, mail=MODE_AUTO, test=False, km=55.0, start=None, topic_articles=None):
+def make(mode=MODE_AUTO, mail=MODE_AUTO, test=False, km=55.0, start=None, topic_articles=None, booking_url="", hook=None):
     client, sent, notes = Client(), [], []
     cfg = QuoteConfig(mode=mode, mail_mode=mail, article_ids={"handout": "d", "km": "k", "overnight": "o"},
                       topic_articles={norm("KGG"): "h", norm("Screening"): "s"} if topic_articles is None else topic_articles,
                       field_map={"last_name": "n", "first_name": "v", "email": "m", "practice": "p", "topics": "t",
-                                 "participants": "z", "notes": "w"}, start_date=start, doodle="https://doodle.example/x", sender="me@x.de")
+                                 "participants": "z", "notes": "w"}, start_date=start, doodle="https://doodle.example/x", sender="me@x.de",
+                      booking_url=booking_url)
     settings = InhouseSettings(ue_per_day=10, overnight_multi_km=100, topic_ue={norm("KGG"): Decimal(40), norm("Screening"): Decimal(10)})
 
     async def distance(inq):
@@ -75,7 +77,7 @@ def make(mode=MODE_AUTO, mail=MODE_AUTO, test=False, km=55.0, start=None, topic_
     async def save(name, data): return f"/tmp/{name}.pdf"
     async def notify(t, m): notes.append((t, m))
     async def send(msg, rcpt): sent.append((msg, rcpt))
-    proc = QuoteProcessor(QuoteBook(), client, cfg, settings, distance, noop, save, notify, send, test_mode=test)
+    proc = QuoteProcessor(QuoteBook(), client, cfg, settings, distance, noop, save, notify, send, test_mode=test, code_hook=hook)
     return proc, client, sent, notes
 
 
@@ -268,6 +270,91 @@ class SyncTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BookingCodeTest(unittest.TestCase):
+    URL = "https://fieom.example/buchen"
+
+    def _make(self, fail=False, **kw):
+        calls, state = [], {"fail": fail}
+
+        async def hook(action, quote):
+            if state["fail"]:
+                raise RuntimeError("Wix nicht erreichbar")
+            calls.append((action, quote.code, quote.total))
+
+        proc, client, sent, notes = make(booking_url=self.URL, hook=hook, **kw)
+        self.state = state
+        return proc, client, sent, notes, calls
+
+    def test_mail_carries_the_personal_link_and_the_code_is_published(self):
+        proc, client, sent, _, calls = self._make(km=150.0)
+        quote, _ = run(proc.receive(sub()))
+        quote = run(proc.process(quote.key))
+        self.assertEqual(len(quote.code), 8)
+        self.assertEqual(calls, [("publish", quote.code, 1234.5)])
+        self.assertEqual(quote.code_state, "published")
+        body = sent[0][0].get_body().get_content()
+        self.assertIn(f"{self.URL}?code={quote.code}", body)
+        self.assertNotIn("doodle.example", body)
+        self.assertEqual(quote.days, 4)
+        self.assertEqual((quote.extra_km, quote.extra_stay), (150.0, 0.0))  # Übernachtung: eine Anreise = Hin- und Rückfahrt
+
+    def test_no_extra_trip_without_overnight_stay(self):
+        proc, *_ = self._make(km=55.0)
+        quote, _ = run(proc.receive(sub()))
+        quote = run(proc.process(quote.key))
+        self.assertEqual((quote.extra_km, quote.extra_stay), (0.0, 0.0))
+
+    def test_link_with_existing_query(self):
+        proc, *_ = self._make()
+        proc.config = proc.config.__class__(**{**proc.config.__dict__, "booking_url": self.URL + "?lang=de"})
+        quote, _ = run(proc.receive(sub()))
+        run(proc.process(quote.key))
+        self.assertTrue(proc.booking_link(quote).startswith(self.URL + "?lang=de&code="))
+
+    def test_publish_failure_stops_the_mail(self):
+        proc, client, sent, notes, calls = self._make(fail=True)
+        quote, _ = run(proc.receive(sub()))
+        quote = run(proc.process(quote.key))
+        self.assertEqual((quote.mail_state, sent, quote.code_state), ("failed", [], ""))
+        self.assertIn("Wix nicht erreichbar", quote.mail_error)
+        self.state["fail"] = False
+        run(proc.send_mail(quote.key))  # beim zweiten Versuch klappt es, derselbe Code bleibt
+        self.assertEqual((quote.mail_state, len(sent), len(calls)), ("sent", 1, 1))
+
+    def test_without_booking_page_the_doodle_link_stays(self):
+        proc, client, sent, _ = make()
+        quote, _ = run(proc.receive(sub()))
+        quote = run(proc.process(quote.key))
+        self.assertEqual((quote.code, quote.code_state), ("", ""))
+        self.assertIn("doodle.example", sent[0][0].get_body().get_content())
+
+    def test_test_requests_get_no_code(self):
+        proc, client, sent, _, calls = self._make(test=True)
+        quote, _ = run(proc.receive(sub()))
+        run(proc.process(quote.key))
+        self.assertEqual((calls, quote.code), ([], ""))
+
+    def test_rejected_offer_closes_the_code(self):
+        proc, client, sent, _, calls = self._make()
+        quote, _ = run(proc.receive(sub()))
+        run(proc.process(quote.key))
+        client.status = "rejected"
+        run(proc.sync())
+        self.assertEqual((calls[-1][0], quote.code_state), ("reject", "closed"))
+        run(proc.sync())
+        self.assertEqual(len(calls), 2)  # danach keine weiteren Aufrufe
+
+    def test_changed_price_is_passed_on(self):
+        proc, client, sent, _, calls = self._make()
+        quote, _ = run(proc.receive(sub()))
+        run(proc.process(quote.key))
+        client.total = 1500.0
+        run(proc.sync())
+        self.assertEqual(calls[-1], ("update", quote.code, 1500.0))
+        run(proc.sync())
+        self.assertEqual(len(calls), 2)
 
 
 class FixedAttachmentsTest(unittest.TestCase):
